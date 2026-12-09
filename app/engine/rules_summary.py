@@ -237,7 +237,10 @@ def build_rules_summary(
     }
     used = list(dict.fromkeys(k for c in cats for k in c.setting_keys))
     narrower = any(
-        (row.brand_id is not None or row.location_id is not None) and row.key in _VOUCHER_KEYS
+        (row.brand_id is not None or row.location_id is not None)
+        and row.key in _VOUCHER_KEYS
+        and row.key in settings
+        and row.value < settings[row.key]
         for row in setting_rows
     )
     pack_updated = business_date(pack_row.updated_at, settings)

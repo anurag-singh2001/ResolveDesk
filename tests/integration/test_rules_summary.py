@@ -9,7 +9,7 @@ import pytest
 from sqlalchemy import select, update
 
 from app.core.db import tenant_session
-from app.core.i18n import LANGUAGES
+from app.core.i18n import LANGUAGES, t
 from app.core.models import (
     Case,
     Customer,
@@ -246,13 +246,19 @@ def test_a_lower_brand_limit_is_mentioned_and_the_org_only_summary_says_nothing(
                 s.delete(row)
         s.flush()
         assert build_rules_summary(s, "en", now, staff=False).narrower_note is None
-        brand = s.scalar(select(Transaction.brand_id).limit(1))
-        s.add(
-            TenantSetting(
-                tenant_id=tid, key="voucher_auto_approve_max_paise", value=5000, brand_id=brand
-            )
-        )
-        s.flush()
-        for lang in LANGUAGES:
-            assert build_rules_summary(s, lang, now, staff=False).narrower_note
+        order = s.scalars(select(Transaction).limit(1)).one()
+        key = "voucher_auto_approve_max_paise"
+        org_limit = effective_settings(s)[key]
+        for scope in ({"brand_id": order.brand_id}, {"location_id": order.location_id}):
+            override = TenantSetting(tenant_id=tid, key=key, value=org_limit, **scope)
+            s.add(override)
+            for value in (org_limit, org_limit + 1, org_limit - 1):
+                override.value = value
+                s.flush()
+                for lang in LANGUAGES:
+                    summary = build_rules_summary(s, lang, now, staff=False)
+                    expected = t("rules.narrower", lang) if value < org_limit else None
+                    assert summary.narrower_note == expected
+            s.delete(override)
+            s.flush()
         raise _Rollback
