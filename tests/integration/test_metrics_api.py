@@ -5,12 +5,12 @@ Runs for every tenant folder and never names one: scope comes from each user's r
 
 import uuid
 from dataclasses import replace
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 
 import pytest
 from fastapi import Depends
 
-from app.api.deps import _request_session, get_tenant_context
+from app.api.deps import _request_session, get_clock, get_tenant_context
 from tests.helpers import login
 
 URL = "/insights/metrics"
@@ -146,6 +146,8 @@ def test_brand_limited_caller_sees_only_their_brand(api, seeded_history, tenant)
 
 def test_paise_are_ints_and_derived_values_are_consistent(api, seeded_history, tenant):
     hq = _hdr(api, seeded_history[tenant.name], "hq_owner")
+    end = seeded_history[tenant.name].simulation.end_date
+    api.app.dependency_overrides[get_clock] = lambda: datetime.combine(end, time.min, tzinfo=UTC)
     body = api.get(URL, params={"days": 60}, headers=hq).json()
     assert body["decision_sla_minutes"] > 0
     points = body["groups"][0]["points"]
