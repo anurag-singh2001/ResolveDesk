@@ -65,6 +65,55 @@ describe("Cases to handle", () => {
     await waitFor(() => expect(within(nav).queryByText("1")).not.toBeInTheDocument());
   });
 
+  it("the old Approvals link lands here, filtered to what waits for a decision", async () => {
+    const { fn } = setup();
+    renderApp("/approvals");
+    await screen.findByRole("heading", { name: "Cases to handle" });
+    await waitFor(() => {
+      const urls = fn.mock.calls.map((c) => new URL(String(c[0]))).filter((u) => u.pathname === "/cases/queue");
+      expect(urls.some((u) => u.searchParams.get("reason") === "awaiting_approval")).toBe(true);
+    });
+    expect(screen.getByLabelText("Reason")).toHaveValue("awaiting_approval");
+    expect(within(await screen.findByTestId("side-nav")).queryByText("Approvals")).not.toBeInTheDocument();
+  });
+
+  it("narrows to one outlet and offers only the outlets in the list", async () => {
+    seedSession();
+    mockFetch({
+      "GET /me": { body: makeMe("location_manager") },
+      "GET /cases/queue": { body: [item, { ...item, case_id: "c-2", location_name: "Hill Road", reason: "Other outlet" }] },
+      "GET /meta/categories": { body: { categories: ["missing_items"], free_text: false } },
+      "GET /approvals": { body: [] },
+    });
+    renderApp("/queue");
+    expect(await screen.findByText("Other outlet")).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText("Outlet"), "Main Street");
+    expect(screen.queryByText("Other outlet")).not.toBeInTheDocument();
+    expect(screen.getByText("Needs a manager")).toBeInTheDocument();
+  });
+
+  it("sorts by amount, filters by action and shows the risk", async () => {
+    seedSession();
+    mockFetch({
+      "GET /me": { body: makeMe("location_manager") },
+      "GET /cases/queue": {
+        body: [
+          { ...item, amount_paise: 100, action: "refund", risk: "high", reason: "Small" },
+          { ...item, case_id: "c-2", amount_paise: 900, action: "free_item_voucher", reason: "Large" },
+        ],
+      },
+      "GET /meta/categories": { body: { categories: ["missing_items"], free_text: false } },
+      "GET /approvals": { body: [] },
+    });
+    renderApp("/queue");
+    expect(await screen.findByText("High risk")).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText("Sort"), "amount_desc");
+    const cells = screen.getAllByRole("row").map((r) => r.textContent ?? "");
+    expect(cells.findIndex((t) => t.includes("Large"))).toBeLessThan(cells.findIndex((t) => t.includes("Small")));
+    await userEvent.selectOptions(screen.getByLabelText("Action"), "refund");
+    expect(screen.queryByText("Large")).not.toBeInTheDocument();
+  });
+
   it("filters are sent to the server", async () => {
     const { fn } = setup();
     renderApp("/queue");

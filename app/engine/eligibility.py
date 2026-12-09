@@ -16,6 +16,7 @@ from app.core.models import (
     ActionProposal,
     Approval,
     Case,
+    Execution,
     Payment,
     RefundOperation,
     Transaction,
@@ -26,6 +27,19 @@ HOLDING_STATUSES = ("reserved", "submitted", "succeeded", "unknown", "pending_re
 CAPTURED_STATUSES = ("captured", "partially_refunded")
 
 
+def refunded_paise(
+    session: Session, transaction_id: uuid.UUID, exclude_proposal: uuid.UUID | None = None
+) -> int:
+    """Refunds on this order that are paid or may yet be paid, by any case."""
+    held = select(func.coalesce(func.sum(RefundOperation.amount_paise), 0)).where(
+        RefundOperation.transaction_id == transaction_id,
+        RefundOperation.status.in_(HOLDING_STATUSES),
+    )
+    if exclude_proposal is not None:
+        held = held.where(RefundOperation.proposal_id != exclude_proposal)
+    return int(session.scalar(held))
+
+
 def refundable_paise(
     session: Session, transaction_id: uuid.UUID, exclude_proposal: uuid.UUID | None = None
 ) -> int:
@@ -34,13 +48,7 @@ def refundable_paise(
             Payment.transaction_id == transaction_id, Payment.status.in_(CAPTURED_STATUSES)
         )
     )
-    held = select(func.coalesce(func.sum(RefundOperation.amount_paise), 0)).where(
-        RefundOperation.transaction_id == transaction_id,
-        RefundOperation.status.in_(HOLDING_STATUSES),
-    )
-    if exclude_proposal is not None:
-        held = held.where(RefundOperation.proposal_id != exclude_proposal)
-    return int(captured) - int(session.scalar(held))
+    return int(captured) - refunded_paise(session, transaction_id, exclude_proposal)
 
 
 FAIR_USE_WINDOW = timedelta(days=30)
@@ -108,6 +116,27 @@ def is_aggregator_order(order: Transaction, settings: dict) -> bool:
     return str(order.source or "").strip().lower() in names
 
 
+def vouchers_on_order(
+    session: Session, transaction_id: uuid.UUID, exclude_proposal: uuid.UUID | None = None
+) -> int:
+    """Vouchers issued or being issued for this order, by any case. A failed one that was never
+    sent does not count. The proposal under review is left out so a retry can finish."""
+    query = (
+        select(func.count())
+        .select_from(Execution)
+        .join(ActionProposal, ActionProposal.id == Execution.proposal_id)
+        .join(Case, Case.id == ActionProposal.case_id)
+        .where(
+            Case.transaction_id == transaction_id,
+            ActionProposal.action == "free_item_voucher",
+            Execution.status != "failed",
+        )
+    )
+    if exclude_proposal is not None:
+        query = query.where(ActionProposal.id != exclude_proposal)
+    return int(session.scalar(query))
+
+
 def order_facts(
     session: Session,
     transaction_id: uuid.UUID,
@@ -130,5 +159,7 @@ def order_facts(
         settings=settings,
         order_total_paise=order.total_paise,
         refundable_paise=refundable_paise(session, order.id, exclude_proposal),
+        refunded_paise=refunded_paise(session, order.id, exclude_proposal),
+        vouchers_on_order=vouchers_on_order(session, order.id, exclude_proposal),
     )
     return order, facts

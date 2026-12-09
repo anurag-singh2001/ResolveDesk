@@ -123,6 +123,7 @@ export interface RulesSummary {
   settings_updated: string | null;
   in_force_since: string;
   in_force_text: string;
+  narrower_note?: string | null;
   categories: CategoryRule[];
   settings: RuleSetting[];
 }
@@ -174,8 +175,17 @@ export interface CustomerMessage {
   text: string;
 }
 
+/** Staff only: who to contact about a case. Customers never receive this. */
+export interface CaseCustomer {
+  ref: string;
+  name: string;
+  phone: string | null;
+  email: string | null;
+}
+
 export interface Case {
   id: string;
+  customer?: CaseCustomer | null;
   transaction_id: string | null;
   order_ref?: string | null; // NEW
   category: string | null;
@@ -272,6 +282,8 @@ export interface QueueItem {
   language: string;
   amount_paise: number | null;
   proposal_id: string | null;
+  action?: string | null;
+  risk?: string | null;
 }
 
 export interface PendingApproval {
@@ -531,7 +543,7 @@ export interface DataHeld {
   contact: PrivacyContact;
 }
 
-export type ErasureStage = "received" | "deferred" | "done" | "withdrawn";
+export type ErasureStage = "received" | "deferred" | "done" | "withdrawn" | "rejected";
 export interface ExportField {
   label: string;
   value: string;
@@ -561,7 +573,7 @@ export interface ReadableExport {
 export interface ErasureRequest {
   id: string;
   kind: string;
-  status: "pending_approval" | "deferred" | "completed" | "withdrawn";
+  status: "pending_approval" | "deferred" | "completed" | "withdrawn" | "rejected";
   stage: ErasureStage;
   stage_label: string;
   stage_text: string;

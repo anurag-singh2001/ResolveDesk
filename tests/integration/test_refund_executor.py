@@ -127,6 +127,18 @@ def small(w):
     return max(1, min(w["cap"], w["settings"]["refund_without_escalation_paise"]) // 2)
 
 
+def approve_up_to_order_cap(app_engine, w):
+    # Two separately approved payouts together exhaust the tenant's per-order limit.
+    first = w["cap"] // 2
+    proposals = []
+    for amount in (first, w["cap"] - first):
+        if amount:
+            pid = propose(app_engine, w, amount)
+            approve(app_engine, w, pid)
+            proposals.append(pid)
+    return proposals
+
+
 # --- happy path --------------------------------------------------------------------------
 
 
@@ -165,20 +177,15 @@ def test_running_again_returns_the_same_result_without_a_second_call(app_engine,
 def test_over_refund_is_blocked(app_engine, world):
     """Approved proposals that together exceed what was paid: the later one is refused."""
     w = world
-    pids, remaining = [], w["total"]
-    while remaining > 0:
-        amount = min(w["cap"], remaining)
-        pid = propose(app_engine, w, amount)
-        approve(app_engine, w, pid, ctx=w["hq"])
-        pids.append(pid)
-        remaining -= amount
+    pids = approve_up_to_order_cap(app_engine, w)
     extra = propose(app_engine, w, 1)
     approve(app_engine, w, extra)  # approvable now: nothing is reserved yet
     for pid in pids:
         assert execute_refund(app_engine, w["hq"], pid).status == "succeeded"
-    with pytest.raises(ExecutionRefused, match="refundable balance"):
+    reason = "refundable balance" if w["cap"] == w["total"] else "counting earlier refunds"
+    with pytest.raises(ExecutionRefused, match=reason):
         execute_refund(app_engine, w["hq"], extra)
-    assert sum(r.amount_paise for r in ledger(app_engine, w)) == w["total"]
+    assert sum(r.amount_paise for r in ledger(app_engine, w)) == w["cap"]
     assert len(provider_ops(w)) == len(pids)
 
 
@@ -187,8 +194,6 @@ def test_approval_is_refused_when_the_balance_is_already_used(app_engine, world)
     first = propose(app_engine, w, w["cap"])
     approve(app_engine, w, first)
     execute_refund(app_engine, w["hq"], first)
-    if w["cap"] < w["total"]:
-        pytest.skip("cap leaves balance; covered by test_over_refund_is_blocked")
     late = propose(app_engine, w, 1)
     with pytest.raises(NotEligible):
         approve(app_engine, w, late)
@@ -529,12 +534,7 @@ def test_an_approved_refund_refused_at_execution_is_recorded_not_lost(app_engine
     from app.engine.case_status import case_status
 
     w = world
-    used, remaining = [], w["total"]
-    while remaining > 0:  # approved refunds that use the whole order
-        amount = min(w["cap"], remaining)
-        used.append(propose(app_engine, w, amount))
-        approve(app_engine, w, used[-1])
-        remaining -= amount
+    used = approve_up_to_order_cap(app_engine, w)
     late = propose(app_engine, w, 1)
     approve(app_engine, w, late)  # approvable: nothing reserved yet
     for pid in used:
@@ -594,12 +594,7 @@ def test_a_confirmed_refund_stays_confirmed_when_another_proposal_escalates_the_
     w = world
     refused = propose(app_engine, w, 1)
     approve(app_engine, w, refused)
-    used, remaining = [], w["total"]
-    while remaining > 0:  # newer approved refunds that use the whole order
-        amount = min(w["cap"], remaining)
-        used.append(propose(app_engine, w, amount))
-        approve(app_engine, w, used[-1])
-        remaining -= amount
+    used = approve_up_to_order_cap(app_engine, w)
     for pid in used:
         assert lifecycle.execute_and_verify(app_engine, w["tid"], pid) == "resolved"
     assert lifecycle.execute_approved(app_engine, w["tid"], refused) == "escalated"
@@ -615,12 +610,7 @@ def test_refused_refund_is_never_sent_and_verified_as_such(app_engine, world):
     from app.engine.verifier import verify_refund
 
     w = world
-    used, remaining = [], w["total"]
-    while remaining > 0:
-        amount = min(w["cap"], remaining)
-        used.append(propose(app_engine, w, amount))
-        approve(app_engine, w, used[-1])
-        remaining -= amount
+    used = approve_up_to_order_cap(app_engine, w)
     late = propose(app_engine, w, 1)
     approve(app_engine, w, late)
     for pid in used:
