@@ -218,3 +218,13 @@ No page restyle needed: all 22 pages already use ChaiUI components (S7.D1/D2 wai
 - [x] S11.2 Segments and cohorts (8 SP, Sonnet builder) -- done when: segments/cohorts built from consented data, both tenants -- d9cda60, 1446f70, c86cca0; segments page seen on BrewCo 2026-11-01; STILL OPEN, Spice Route (growth now on, a902a69) not yet seen -- 2026-11-01: HQ and location manager walked, small cells hidden, tests and safety review done; open only on the DPDP owner decision about non-consented customers in aggregate totals -- CLOSED 2026-11-01: owner accepted aggregate counts; consent still required to contact; not counsel-checked
 - [x] S11.3 Campaign calendar and offer ROI with holdout attribution (8 SP, Sonnet builder, Safety: consent/messaging) -- done when: calendar over existing growth campaigns; ROI against a holdout -- SPLIT (owner accepted): S11.3a calendar built b207832, seen on BrewCo, Spice Route not yet; S11.3b ROI with holdout NOT built; finding: Spice Route campaign flow has no end-to-end test -- CLOSED 2026-11-01: calendar b207832, ROI 12d19de and ea6c618, migration 0036; test_growth_roi_api 8 passed 8 skipped, test_growth 30 passed 8 skipped; safety review no blockers. Skips: the spice_route tenant has no eligible campaign audience in test data, so ROI and the campaign flow are proven on one tenant only
 - [x] S11.4 Brand-level growth signals (5 SP, Sonnet builder) -- done when: brand signals shown to HQ; both tenants -- 372014b; seen on BrewCo 2026-11-01; STILL OPEN, Spice Route not yet seen -- VERIFIED 2026-11-01: three brands on one tenant and one brand on the other, HQ only, negative drop fixed, 19 tests passed
+
+## Sprint 13 · Hardening
+
+Verified 13 of 28 SP on 9 December 2026. The [Sprint 13 acceptance review](sprints/sprint-13.md#acceptance-review-9-december-2026) records evidence, carry-over owners and next actions.
+
+- [x] S13.1 Regression, chart test stability and merge (5 SP). Release 6b2564b.
+- [x] S13.2 Contact audit and privacy rejection (8 SP). Both tenants verified, including concurrent views and localized rejection reasons, in 1922f34.
+- [~] S13.3 BrewCo wrong-item evaluation and voucher-limit note (5 SP). Limit comparisons verified in 8635408. Live bc-wrong-002 result outstanding.
+- [~] S13.4 Demo reseed, Spice Route ROI and staff mobile walkthrough (5 SP). Staff mobile walkthrough recorded. Offer expiry, demo reseed and displayed measurement need evidence.
+- [~] S13.5 Queue controls, order-card language and demo sweep (5 SP). Component checks passed. Demo sweep needs a run record.

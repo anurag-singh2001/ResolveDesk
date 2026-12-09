@@ -53,6 +53,7 @@ v1 is complete (Sprints 0-6 closed, merged to main at cf6a861, CI green). The ow
 | 10 | 24 | 16 | S10.3 ticked (2f84f23); S10.1 needs a real scratch run, S10.2 needs a safety report; 16 SP open |
 | 11 | 24 | 8 | S11.1 ticked; S11.2, S11.3a, S11.4 built and seen on BrewCo only; S11.3b ROI not built; 21 SP open |
 | 12 | ~30 | | |
+| 13 | 28 | 13 | S13.1 and S13.2 verified. See the [Sprint 13 acceptance review](sprints/sprint-13.md#acceptance-review-9-december-2026) for the remaining 15 SP. |
 
 Capacity assumption: about 40 SP per 2-day sprint with 2-3 parallel builders. Revise from actual velocity after Sprint 7.
 

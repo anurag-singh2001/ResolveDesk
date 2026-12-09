@@ -47,3 +47,30 @@ Held under live attack: forged, tampered, unsigned and garbage tokens; tenant to
 ## Open for review
 
 New Hindi and Hinglish text was not in the approved review: `rules.narrower`, `erase.reject.*`, `erase.stage.rejected*`, the Order card labels.
+
+## Acceptance review, 9 December 2026
+
+**13 of 28 story points verified.** S13.1 and S13.2 are complete. The three remaining stories carry 5 points each. The acceptance criteria in the original story table still apply.
+
+| Story | Evidence | Remaining work and owner |
+|---|---|---|
+| S13.1 · 5/5 | The chart tests preload the lazy module. Release 6b2564b passed all 19 backend batches after the refund batch rerun (2,746 passed, 17 skipped). [Release PR](https://github.com/anurag-singh2001/ResolveDesk/pull/1) · [main CI](https://github.com/anurag-singh2001/ResolveDesk/actions/runs/48218013868) | Complete. |
+| S13.2 · 8/8 | 1922f34 serializes audit writes for each tenant, staff member and case, and measures the rolling hour with the database clock. Fourteen focused checks passed across both tenants. Concurrent polls with an advanced demo clock produced one empty-payload audit row. HQ rejection requires an allowed reason, preserves customer data, closes the request, shows the reason in en/hi/hi-Latn and allows a new request. A stale approval cannot reverse rejection. | Complete. Native-language editorial review is tracked separately below. |
+| S13.3 · 0/5 | 8635408 compares brand and outlet voucher limits with the effective organisation limit. The rules-summary module passed 14 cases covering both tenants, all three languages and lower, equal and higher overrides. The last documented live result for bc-wrong-002 escalated the case. | Eval runner: run the protected scratch check and live scenario below. Record the expected free-item voucher, observed outcome, first divergent step if any, commit and report. |
+| S13.4 · 0/5 | The November walkthrough recorded all staff pages fitting 375px and a scratch campaign reaching sending. The Growth, ROI, manual spend and calendar components passed their focused checks. A displayed Spice Route measurement on the named demo is outstanding. | Demo operator: identify the demo and check the O0005931 offer status and reseed history. After the offer expires, perform the approved reseed if still needed. Walk Spice Route through Measure and record the campaign and displayed ROI or insufficient-data result. |
+| S13.5 · 0/5 | Queue and case page component tests cover amount sorting, action filtering, risk and the customer's order-card language. Together with the Growth checks above, six web suites passed 53 tests. | Demo operator: check the named demo's job history for the one-shot sweep. If outstanding, run the documented sweep once and record target, time and counts. |
+
+**Live evaluation.** The cloud session had disposable test databases but no configured live model credentials or protected eval target. With those configured, run `uv run python -m evals.run --require-scratch --tenant brewco --only bc-wrong-002 --pipeline agents`. If this identifies a prompt or policy change, check the first divergence, add a regression and compare both tenants before promotion.
+
+**Demo and owner follow-up.** The named demo was unavailable for this closeout. The demo operator also owns the payment-timeout walkthrough, one manual spend, and an approval with an actual calendar overlap. Record the observed result beside the existing demo script. The owner still needs to review the new Hindi/Hinglish copy and the ₹60,000 cloud-kitchen campaign budget.
+
+**Review and retrospective.** The safety reviewer found no outstanding issue in the audit and rules-summary diffs. The test runner reported 14 focused privacy checks and 14 rules-summary checks passing. On 1922f34, all 19 backend batches passed on isolated PostgreSQL databases (2,746 passed, 17 skipped, zero failures). Ruff lint and formatting passed. The web suite passed 257 tests and the production build succeeded. For the next sprint, capture the target, commit and report when an eval or demo walkthrough is performed so it can be distinguished from automated test coverage.
+
+| Participant | Done | Next | Blocked by |
+|---|---|---|---|
+| Coordinator / scrum master | Reconciled all five stories with the release and current checks. | Keep the three carry-over story IDs and estimates in the next planning review. | Named demo and live evaluation evidence. |
+| S13.2 builder / safety reviewer | Audited deduplication under concurrent reads; verified 1922f34 with localized rejection checks. | Recheck if the audit or privacy paths change. | None. |
+| S13.3 builder / eval runner | Verified lower, equal and higher scoped limits in 8635408. Checked live eval prerequisites. | Run bc-wrong-002 and record expected vs observed. | Protected eval target and model credentials. |
+| Test runner / demo operator | Checked release tests and current web suites. Located the remaining demo-only steps. | Observe Spice Route Measure and the demo sweep. | Access to the named demo. |
+| Business analyst | No new research requested. | Record the budget rationale if the owner revises it. | None. |
+| Owner | Prior reseed condition is recorded in this sprint. | Review new wording and confirm the campaign budget. | Current offer status needed for the reseed. |
