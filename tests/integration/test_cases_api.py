@@ -2,11 +2,14 @@
 "a refund resolves via API with no LLM, for both tenants")."""
 
 import uuid
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import delete, func, select, update
 
 from app.actions.base import get_action
+from app.api.deps import get_clock
 from app.config import get_settings
 from app.core.db import tenant_session
 from app.core.models import (
@@ -699,8 +702,12 @@ def test_staff_view_of_contact_details_is_audited_once_and_holds_none_of_them(
     opened = _open(api, f)
     url = f"/cases/{opened['id']}"
     api.get(url, headers=f["customer"])
-    for _ in range(3):  # the page polls: one row, not one per poll
-        assert api.get(url, headers=f["hq"]).status_code == 200
+    # Concurrent polls share a real audit window even when the demo clock is advanced.
+    api.app.dependency_overrides[get_clock] = lambda: datetime.now(UTC) + timedelta(days=2)
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        polls = [pool.submit(api.get, url, headers=f["hq"]) for _ in range(3)]
+        assert all(poll.result().status_code == 200 for poll in polls)
+    assert api.get(url, headers=f["hq"]).status_code == 200
     with tenant_session(f["tid"], app_engine) as s:
         rows = list(
             s.scalars(

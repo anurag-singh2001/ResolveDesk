@@ -556,15 +556,17 @@ def set_case_owner(
 CONTACT_VIEW_WINDOW = timedelta(hours=1)
 
 
-def _audit_contact_view(db: Session, ctx: TenantContext, case: Case, now: datetime) -> None:
+def _audit_contact_view(db: Session, ctx: TenantContext, case: Case) -> None:
     """Who saw this customer's phone and email. One row per person, case and hour, because the
     page polls. The row names the case only, never the details themselves."""
+    key = f"case-contact:{ctx.tenant_id}:{case.id}:{ctx.user_id}"
+    db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(key, 0))))
     seen = db.scalar(
         select(func.count()).where(
             AuditEvent.event == "case.customer_details_viewed",
             AuditEvent.entity_id == case.id,
             AuditEvent.actor_id == str(ctx.user_id),
-            AuditEvent.occurred_at >= now - CONTACT_VIEW_WINDOW,
+            AuditEvent.occurred_at >= func.now() - CONTACT_VIEW_WINDOW,
         )
     )
     if seen:
@@ -611,7 +613,7 @@ def get_case(
     why = decision_sources(db, ctx, proposal, lang) if proposal is not None else None
     person = db.get(Customer, case.customer_id) if ctx.role != "customer" else None
     if person is not None:
-        _audit_contact_view(db, ctx, case, now)
+        _audit_contact_view(db, ctx, case)
     return CaseDetailOut(
         **out.model_dump(),
         basis=why.basis if why else [],

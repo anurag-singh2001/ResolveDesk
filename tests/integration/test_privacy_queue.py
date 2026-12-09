@@ -14,6 +14,7 @@ from sqlalchemy import select, update
 
 from app.api.deps import get_clock
 from app.core.db import tenant_session
+from app.core.i18n import t
 from app.core.models import AuditEvent, Case, Customer, DataRequest, Ticket
 from app.core.tenant_config import load_tenant, tenant_dirs
 from app.engine import data_rights as privacy
@@ -485,7 +486,13 @@ def test_rejecting_erases_nothing_tells_the_customer_and_leaves_the_queue(
     assert seen["status"] == "rejected" and seen["stage"] == "rejected"
     assert seen["can_withdraw"] is False
     assert seen["reason_code"] == "legal_hold"
-    assert seen["stage_text"] != ""
+    for lang in ("en", "hi", "hi-Latn"):
+        with tenant_session(tid, app_engine) as s:
+            s.get(Customer, cid).preferred_language = lang
+        localized = api.get("/me/erasure-request", headers=auth).json()
+        assert localized["stage_text"] == t("erase.stage.rejected.text", lang) + t(
+            "erase.reject.legal_hold", lang
+        )
     # A rejection is not final for the customer: they can ask again.
     again = api.post("/me/erasure-request", json={}, headers=auth)
     assert again.status_code == 201 and again.json()["id"] != req["id"]
