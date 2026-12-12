@@ -41,7 +41,7 @@ package = false
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
-addopts = "-ra --strict-markers"
+addopts = "--import-mode=importlib -ra --strict-markers"
 markers = [
     "isolation: cross-tenant / cross-scope access tests",
     "chaos: concurrency and failure-injection tests",
