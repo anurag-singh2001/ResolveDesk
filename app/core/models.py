@@ -983,9 +983,16 @@ class PolicyDocument(TenantOwned, Base):
         UniqueConstraint("tenant_id", "doc_key", name="uq_policy_documents_key"),
         ForeignKeyConstraint(["tenant_id", "brand_id"], ["brands.tenant_id", "brands.id"]),
         ForeignKeyConstraint(["tenant_id", "location_id"], ["locations.tenant_id", "locations.id"]),
+        _fk("uploaded_by", "users"),
         CheckConstraint("brand_id IS NULL OR location_id IS NULL", name="ck_policy_one_scope"),
         CheckConstraint(
             "effective_to IS NULL OR effective_to > effective_from", name="ck_policy_window"
+        ),
+        CheckConstraint(
+            "status IN ('draft', 'published', 'revoked')", name="ck_policy_document_status"
+        ),
+        CheckConstraint(
+            "source_type IN ('markdown', 'pdf')", name="ck_policy_document_source_type"
         ),
     )
 
@@ -999,6 +1006,10 @@ class PolicyDocument(TenantOwned, Base):
     effective_to: Mapped[date | None] = mapped_column(Date)
     source_uri: Mapped[str] = mapped_column(String(300), nullable=False)
     content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    source_type: Mapped[str] = mapped_column(String(16), nullable=False, server_default="markdown")
+    status: Mapped[str] = mapped_column(String(16), nullable=False, server_default="published")
+    uploaded_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    page_count: Mapped[int | None] = mapped_column(Integer)
 
 
 class PolicyChunk(TenantOwned, Base):

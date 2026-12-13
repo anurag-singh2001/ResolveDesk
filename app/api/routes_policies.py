@@ -5,11 +5,14 @@ plain text. Any signed-in role may read; RLS confines the session to one organiz
 another tenant's document is simply absent (404, hard rule 8).
 """
 
+import re
+import uuid
 from datetime import date, datetime
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from pydantic import BaseModel
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_clock, get_tenant_context, not_found, tenant_db
@@ -18,6 +21,8 @@ from app.core.models import Brand, Location, PolicyChunk, PolicyDocument
 from app.core.tenancy import TenantContext
 from app.engine.remedy_choice import customer_language
 from app.engine.rules_summary import RulesSummary, build_rules_summary
+from app.rag.embeddings import FastEmbedder
+from app.rag.pdf_policy import MAX_PDF_BYTES, PdfPolicyError, parse_policy_pdf
 
 router = APIRouter(tags=["policies"])
 
@@ -27,6 +32,8 @@ class SectionOut(BaseModel):
     anchor: str  # in-page anchor "<doc>-<id>", used as /policies#<anchor>
     title: str
     text: str
+    page_start: int | None = None
+    page_end: int | None = None
 
 
 class PolicyOut(BaseModel):
@@ -46,6 +53,30 @@ class PolicySectionOut(SectionOut):
     version: int
     in_force_from: date
     in_force_to: date | None
+
+
+class ManagedPolicyOut(BaseModel):
+    doc_key: str
+    title: str
+    topic: str
+    version: int
+    status: str
+    source_type: str
+    in_force_from: date
+    in_force_to: date | None
+    scope: str
+    page_count: int | None
+    chunk_count: int
+
+
+class PolicyScopeOption(BaseModel):
+    slug: str
+    name: str
+
+
+class PolicyScopesOut(BaseModel):
+    brands: list[PolicyScopeOption]
+    locations: list[PolicyScopeOption]
 
 
 def _number(section_ref: str) -> str:
@@ -77,9 +108,12 @@ def _scope_label(doc: PolicyDocument, brands: dict, locations: dict) -> str:
 
 def _sections(db: Session, doc: PolicyDocument) -> list[SectionOut]:
     rows = db.execute(
-        select(PolicyChunk.section_ref, PolicyChunk.heading, PolicyChunk.content).where(
-            PolicyChunk.document_id == doc.id
-        )
+        select(
+            PolicyChunk.section_ref,
+            PolicyChunk.heading,
+            PolicyChunk.content,
+            PolicyChunk.meta,
+        ).where(PolicyChunk.document_id == doc.id)
     ).all()
     out = [
         SectionOut(
@@ -87,17 +121,56 @@ def _sections(db: Session, doc: PolicyDocument) -> list[SectionOut]:
             anchor=anchor_for(doc.doc_key, _number(ref)),
             title=heading,
             text=content,
+            page_start=meta.get("page_start") if isinstance(meta, dict) else None,
+            page_end=meta.get("page_end") if isinstance(meta, dict) else None,
         )
-        for ref, heading, content in rows
+        for ref, heading, content, meta in rows
     ]
     return sorted(out, key=lambda s: _order(s.id))
 
 
 def _visible(doc: PolicyDocument, ctx: TenantContext) -> bool:
     """Staff scoped to some locations do not see another outlet's own policy."""
+    if doc.source_type == "pdf" and not ctx.is_staff:
+        return False
+    if doc.brand_id is not None and ctx.role != "hq_owner" and doc.brand_id not in ctx.brand_ids:
+        return False
     if doc.location_id is None or not ctx.is_staff:
         return True
     return ctx.can_see_location(doc.location_id)
+
+
+def _require_hq(ctx: TenantContext) -> None:
+    if ctx.role != "hq_owner":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "hq_owner only")
+
+
+def _doc_key(title: str, version: int) -> str:
+    # Opaque IDs keep internal document titles out of customer-facing case citation URLs.
+    return f"pdf_{uuid.uuid4().hex}"
+
+
+def _managed_out(db: Session, doc: PolicyDocument) -> ManagedPolicyOut:
+    brands, locations = _scope_names(db)
+    count = (
+        db.scalar(
+            select(func.count()).select_from(PolicyChunk).where(PolicyChunk.document_id == doc.id)
+        )
+        or 0
+    )
+    return ManagedPolicyOut(
+        doc_key=doc.doc_key,
+        title=doc.title,
+        topic=doc.topic,
+        version=doc.version,
+        status=doc.status,
+        source_type=doc.source_type,
+        in_force_from=doc.effective_from,
+        in_force_to=doc.effective_to,
+        scope=_scope_label(doc, brands, locations),
+        page_count=doc.page_count,
+        chunk_count=count,
+    )
 
 
 @router.get("/policies")
@@ -111,6 +184,7 @@ def list_policies(
     docs = db.scalars(
         select(PolicyDocument)
         .where(
+            PolicyDocument.status == "published",
             PolicyDocument.effective_from <= today,
             or_(PolicyDocument.effective_to.is_(None), PolicyDocument.effective_to > today),
         )
@@ -159,7 +233,7 @@ def get_policy_section(
     """One section by document and number. Older versions resolve too, so a decision made under
     them can still link to its source."""
     doc = db.scalar(select(PolicyDocument).where(PolicyDocument.doc_key == doc_key))
-    if doc is None or not _visible(doc, ctx):
+    if doc is None or doc.status != "published" or not _visible(doc, ctx):
         raise not_found()
     found = next((s for s in _sections(db, doc) if s.id == section), None)
     if found is None:
@@ -172,3 +246,166 @@ def get_policy_section(
         in_force_from=doc.effective_from,
         in_force_to=doc.effective_to,
     )
+
+
+@router.get("/policies/manage", response_model=list[ManagedPolicyOut])
+def manage_policies(
+    ctx: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(tenant_db),
+) -> list[ManagedPolicyOut]:
+    """Tenant HQ owner sees draft, published and revoked document metadata."""
+    _require_hq(ctx)
+    docs = db.scalars(
+        select(PolicyDocument).order_by(PolicyDocument.title, PolicyDocument.id)
+    ).all()
+    return [_managed_out(db, doc) for doc in docs]
+
+
+@router.get("/policies/scopes", response_model=PolicyScopesOut)
+def policy_scopes(
+    ctx: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(tenant_db),
+) -> PolicyScopesOut:
+    """Scope choices come from the authenticated tenant's configuration, never the request."""
+    _require_hq(ctx)
+    brands = db.execute(select(Brand.slug, Brand.name).order_by(Brand.name)).all()
+    locations = db.execute(select(Location.slug, Location.name).order_by(Location.name)).all()
+    return PolicyScopesOut(
+        brands=[PolicyScopeOption(slug=slug, name=name) for slug, name in brands],
+        locations=[PolicyScopeOption(slug=slug, name=name) for slug, name in locations],
+    )
+
+
+@router.post("/policies/uploads", status_code=status.HTTP_201_CREATED)
+async def upload_policy_pdf(
+    file: Annotated[UploadFile, File(...)],
+    title: Annotated[str, Form(min_length=2, max_length=200)],
+    topic: Annotated[str, Form(min_length=2, max_length=64)],
+    version: Annotated[int, Form(ge=1)],
+    effective_from: Annotated[date, Form(...)],
+    effective_to: Annotated[date | None, Form()] = None,
+    scope: Annotated[str, Form()] = "org",
+    scope_slug: Annotated[str | None, Form(max_length=100)] = None,
+    ctx: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(tenant_db),
+) -> ManagedPolicyOut:
+    """Extract and embed a business policy PDF as a draft. Publishing is a separate action.
+
+    The original bytes are never persisted. Metadata scope resolves against this authenticated
+    tenant; the caller cannot supply tenant_id. Only text PDFs are supported in v1.
+    """
+    _require_hq(ctx)
+    if file.content_type not in {"application/pdf", "application/octet-stream"}:
+        raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "Upload must be a PDF")
+    data = await file.read(MAX_PDF_BYTES + 1)
+    try:
+        parsed = parse_policy_pdf(data)
+    except PdfPolicyError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from None
+    if effective_to is not None and effective_to <= effective_from:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Invalid effective date range")
+    if not re.fullmatch(r"[a-z0-9_ -]+", topic.lower()):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Invalid topic")
+    if scope not in {"org", "brand", "location"}:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Invalid scope")
+    if scope == "org":
+        if scope_slug:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_ENTITY, "Organization scope has no slug"
+            )
+        brand_id = location_id = None
+    elif not scope_slug:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Scope slug is required")
+    elif scope == "brand":
+        brand_id = db.scalar(select(Brand.id).where(Brand.slug == scope_slug))
+        location_id = None
+        if brand_id is None:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Unknown brand scope")
+    else:
+        location_id = db.scalar(select(Location.id).where(Location.slug == scope_slug))
+        brand_id = None
+        if location_id is None:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Unknown location scope")
+
+    # Chunk+embed all pages before any policy rows are written; failure leaves no partial draft.
+    inputs = [f"{title}. {chunk.heading}. {chunk.content}" for chunk in parsed.chunks]
+    embedder = FastEmbedder()
+    vectors = embedder.embed(inputs)
+    key = _doc_key(title, version)
+    doc_id = uuid.uuid4()
+    doc = PolicyDocument(
+        id=doc_id,
+        tenant_id=ctx.tenant_id,
+        doc_key=key,
+        title=title.strip(),
+        topic=topic.strip().lower().replace(" ", "_"),
+        version=version,
+        brand_id=brand_id,
+        location_id=location_id,
+        effective_from=effective_from,
+        effective_to=effective_to,
+        source_uri=f"upload:{doc_id}",
+        content_hash=parsed.content_hash,
+        source_type="pdf",
+        status="draft",
+        uploaded_by=ctx.user_id,
+        page_count=parsed.page_count,
+    )
+    db.add(doc)
+    db.flush()  # Persist the parent row before inserting chunks under its composite FK.
+    for chunk, vector in zip(parsed.chunks, vectors, strict=True):
+        ref = f"{key}#{chunk.number}"
+        db.add(
+            PolicyChunk(
+                tenant_id=ctx.tenant_id,
+                document_id=doc_id,
+                section_ref=ref,
+                heading=chunk.heading,
+                content=chunk.content,
+                embedding=vector,
+                meta={
+                    "number": str(chunk.number),
+                    "page_start": chunk.page_start,
+                    "page_end": chunk.page_end,
+                    "model": embedder.model_id,
+                },
+            )
+        )
+    db.flush()
+    return _managed_out(db, doc)
+
+
+@router.post("/policies/{doc_key}/publish", response_model=ManagedPolicyOut)
+def publish_policy(
+    doc_key: str,
+    ctx: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(tenant_db),
+) -> ManagedPolicyOut:
+    _require_hq(ctx)
+    doc = db.scalar(select(PolicyDocument).where(PolicyDocument.doc_key == doc_key))
+    if doc is None:
+        raise not_found()
+    if doc.status != "draft":
+        raise HTTPException(status.HTTP_409_CONFLICT, "Only draft policies can be published")
+    doc.status = "published"
+    db.flush()
+    return _managed_out(db, doc)
+
+
+@router.post("/policies/{doc_key}/revoke", response_model=ManagedPolicyOut)
+def revoke_policy(
+    doc_key: str,
+    ctx: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(tenant_db),
+) -> ManagedPolicyOut:
+    _require_hq(ctx)
+    doc = db.scalar(select(PolicyDocument).where(PolicyDocument.doc_key == doc_key))
+    if doc is None:
+        raise not_found()
+    if doc.source_type != "pdf":
+        raise HTTPException(status.HTTP_409_CONFLICT, "Only uploaded PDF policies can be revoked")
+    if doc.status == "revoked":
+        raise HTTPException(status.HTTP_409_CONFLICT, "Policy is already revoked")
+    doc.status = "revoked"
+    db.flush()
+    return _managed_out(db, doc)

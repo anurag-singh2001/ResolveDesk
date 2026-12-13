@@ -86,6 +86,27 @@ export interface PolicyDoc {
   sections: PolicySection[];
 }
 
+export type ManagedPolicyStatus = "draft" | "quarantined" | "published" | "revoked";
+
+export interface ManagedPolicyDoc {
+  doc_key: string;
+  title: string;
+  topic: string;
+  version: number;
+  in_force_from: string;
+  in_force_to: string | null;
+  scope: string;
+  status: ManagedPolicyStatus;
+  page_count: number | null;
+  chunk_count: number;
+  source_type: "markdown" | "pdf";
+}
+
+export interface PolicyScopes {
+  brands: Array<{ slug: string; name: string }>;
+  locations: Array<{ slug: string; name: string }>;
+}
+
 export interface RuleLine {
   code: string;
   kind: "voucher" | "refund" | "refund_missing" | "apology";

@@ -8,6 +8,7 @@ import { Badge, Card, EmptyState, ErrorState, Loading, PageHeader } from "../com
 import { humanize } from "../lib/format";
 import { isStaff } from "../lib/roles";
 import { useApi } from "../lib/useApi";
+import { PolicyPdfManager } from "./PolicyPdfManager";
 
 const ANCHOR = /^(.+)-(\d[\d.]*)$/;
 
@@ -62,6 +63,7 @@ export function PoliciesPage() {
         }
       />
       <RulesSummarySection staff={staff} />
+      {me?.role === "hq_owner" && <PolicyPdfManager />}
       {hash && !known && <OlderSection anchor={decodeURIComponent(hash)} />}
       {docs.length === 0 ? (
         <EmptyState title="No policies are published yet" />

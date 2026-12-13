@@ -407,7 +407,8 @@ def retrieve_policies(deps: Deps, state: CaseState, query: str) -> CaseState:
         )
     w["citations"] = [
         {"section_ref": c.section_ref, "version": c.version, "scope": c.scope,
-         "heading": c.heading, "text": c.text, "doc_key": c.doc_key, "topic": c.topic}
+         "heading": c.heading, "text": c.text, "doc_key": c.doc_key, "topic": c.topic,
+         "page_start": c.page_start, "page_end": c.page_end}
         for c in findings.citations
     ]  # fmt: skip
     if findings.missing:

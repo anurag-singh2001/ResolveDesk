@@ -1,4 +1,5 @@
-import { screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import type { PolicyDoc, Role, RulesSummary } from "../api/types";
 import { makeMe, mockFetch, renderApp, seedSession } from "../test/utils";
@@ -73,6 +74,81 @@ function setup(role: Role, summary: RulesSummary = rules) {
 }
 
 describe("policies page", () => {
+  it("shows PDF management to the HQ owner", async () => {
+    seedSession();
+    mockFetch({
+      "GET /me": { body: makeMe("hq_owner") },
+      "GET /policies": { body: docs },
+      "GET /policies/rules-summary": { body: rules },
+      "GET /policies/manage": { body: [] },
+      "GET /policies/scopes": { body: { brands: [{ slug: "brand-a", name: "Brand A" }], locations: [{ slug: "location-a", name: "Location A" }] } },
+    });
+    renderApp("/policies");
+    expect(await screen.findByRole("heading", { name: "Business PDF policies" })).toBeInTheDocument();
+    expect(screen.getByLabelText(/^PDF file/)).toHaveAttribute("accept", "application/pdf,.pdf");
+  });
+
+  it("does not show PDF management to customers", async () => {
+    setup("customer");
+    renderApp("/policies");
+    await screen.findByRole("heading", { name: "Our policies" });
+    expect(screen.queryByTestId("pdf-policy-manager")).toBeNull();
+  });
+
+  it("does not show publish or revoke controls for canonical Markdown policies", async () => {
+    seedSession();
+    mockFetch({
+      "GET /me": { body: makeMe("hq_owner") },
+      "GET /policies": { body: docs },
+      "GET /policies/rules-summary": { body: rules },
+      "GET /policies/scopes": { body: { brands: [], locations: [] } },
+      "GET /policies/manage": {
+        body: [{
+          doc_key: "late_delivery_v3",
+          title: "Late delivery policy",
+          topic: "late_delivery",
+          version: 3,
+          in_force_from: "2026-09-01",
+          in_force_to: null,
+          scope: "org",
+          status: "published",
+          page_count: null,
+          chunk_count: 3,
+          source_type: "markdown",
+        }],
+      },
+    });
+    renderApp("/policies");
+    await screen.findByRole("heading", { name: "Business PDF policies" });
+    expect(await screen.findByText("No business PDFs uploaded yet")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Revoke" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Publish" })).toBeNull();
+  });
+
+  it("uploads the PDF as multipart metadata and explains the draft is not searchable", async () => {
+    const requests = mockFetch({
+      "GET /me": { body: makeMe("hq_owner") },
+      "GET /policies": { body: docs },
+      "GET /policies/rules-summary": { body: rules },
+      "GET /policies/manage": { body: [] },
+      "GET /policies/scopes": { body: { brands: [], locations: [] } },
+      "POST /policies/uploads": { status: 201, body: { doc_key: "late_policy", title: "Late policy", status: "draft" } },
+    });
+    seedSession();
+    renderApp("/policies");
+    await screen.findByRole("heading", { name: "Business PDF policies" });
+    const user = userEvent.setup();
+    await user.upload(screen.getByLabelText(/^PDF file/), new File(["policy text"], "policy.pdf", { type: "application/pdf" }));
+    fireEvent.change(screen.getByLabelText("Document title"), { target: { value: "Late policy" } });
+    fireEvent.change(screen.getByLabelText("Topic key"), { target: { value: "late_delivery" } });
+    fireEvent.submit(screen.getByRole("button", { name: "Upload PDF for review" }).closest("form") as HTMLFormElement);
+    expect(await screen.findByText(/not searchable or visible to customers until published/i)).toBeInTheDocument();
+    const upload = requests.calls.find((call) => call.path === "/policies/uploads");
+    expect(upload?.body).toBeInstanceOf(FormData);
+    expect((upload?.body as FormData).get("file")).toBeInstanceOf(File);
+    expect((upload?.body as FormData).get("scope")).toBe("org");
+  });
+
   it("shows documents and sections with an anchor per section, without the version, to a customer", async () => {
     setup("customer");
     renderApp("/policies");

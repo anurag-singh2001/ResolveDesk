@@ -38,6 +38,8 @@ class Citation:
     text: str
     score: float
     untrusted: bool = True  # hard rule 9
+    page_start: int | None = None
+    page_end: int | None = None
 
 
 @dataclass(frozen=True)
@@ -74,6 +76,7 @@ def search_policies(
     if location_id is not None:
         in_scope.append(PolicyDocument.location_id == location_id)
     query_docs = select(PolicyDocument).where(
+        PolicyDocument.status == "published",
         PolicyDocument.effective_from <= as_of,
         or_(PolicyDocument.effective_to.is_(None), PolicyDocument.effective_to > as_of),
         or_(*in_scope),
@@ -144,6 +147,8 @@ def search_policies(
             heading=chunk.heading,
             text=chunk.content,
             score=round(1.0 - float(dist), 4),
+            page_start=chunk.meta.get("page_start") if isinstance(chunk.meta, dict) else None,
+            page_end=chunk.meta.get("page_end") if isinstance(chunk.meta, dict) else None,
         )
         for chunk, dist in rows
     ]

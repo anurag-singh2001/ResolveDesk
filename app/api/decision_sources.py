@@ -29,6 +29,8 @@ class SourceOut(BaseModel):
     section_changed: bool
     policy_revised: bool = False  # the section exists, in a newer version of the document
     note: str | None  # the fixed "section changed" line, in the reader's language
+    page_start: int | None = None
+    page_end: int | None = None
 
 
 class DecisionSourcesOut(BaseModel):
@@ -111,23 +113,25 @@ def _resolve(
         if doc_key
         else None
     )  # RLS: another tenant's document is simply absent
-    if doc is None or not _visible(doc, ctx):
+    # PDF text is never exposed by generic policy browsing to customers. A customer may receive
+    # a safe title/section/page reference from their own authenticated case's cited proposal.
+    safe_case_pdf_citation = doc is not None and doc.source_type == "pdf" and ctx.role == "customer"
+    if doc is None or (not _visible(doc, ctx) and not safe_case_pdf_citation):
         return SourceOut(
             doc_key=None, version=version, document_title=None, section_id=None,
             href="/policies", section_changed=True, note=t("source.changed", language),
         )  # fmt: skip
     number = _number(section_ref)
-    exists = (
-        db.scalar(
-            select(PolicyChunk.id).where(
-                PolicyChunk.document_id == doc.id, PolicyChunk.section_ref == section_ref
-            )
+    chunk = db.execute(
+        select(PolicyChunk.id, PolicyChunk.meta).where(
+            PolicyChunk.document_id == doc.id, PolicyChunk.section_ref == section_ref
         )
-        is not None
-    )
-    if not exists or not number:
+    ).first()
+    if chunk is None or not number:
         return SourceOut(
-            doc_key=doc.doc_key, version=version or doc.version, document_title=doc.title,
+            doc_key=doc.doc_key,
+            version=version or doc.version,
+            document_title=("Business policy" if safe_case_pdf_citation else doc.title),
             section_id=None, href=f"/policies#{doc.doc_key}", section_changed=True,
             note=t("source.changed", language),
         )  # fmt: skip
@@ -135,8 +139,11 @@ def _resolve(
     # current section and say the policy has changed.
     revised = version is not None and version != doc.version
     return SourceOut(
-        doc_key=doc.doc_key, version=version or doc.version, document_title=doc.title,
+        doc_key=doc.doc_key, version=version or doc.version,
+        document_title=("Business policy" if safe_case_pdf_citation else doc.title),
         section_id=number, href=f"/policies#{anchor_for(doc.doc_key, number)}",
         section_changed=False, policy_revised=revised,
         note=t("source.version_changed", language) if revised else None,
+        page_start=(chunk.meta or {}).get("page_start"),
+        page_end=(chunk.meta or {}).get("page_end"),
     )  # fmt: skip

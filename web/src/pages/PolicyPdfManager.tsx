@@ -1,0 +1,189 @@
+import { useState, type FormEvent } from "react";
+import { api } from "../api/endpoints";
+import { errorMessage } from "../api/client";
+import type { ManagedPolicyDoc } from "../api/types";
+import { Alert, Badge, Button, Card, EmptyState, Loading } from "../components/ui";
+import { useApi } from "../lib/useApi";
+
+const today = new Date().toISOString().slice(0, 10);
+
+export function PolicyPdfManager() {
+  const { data, error, loading, reload } = useApi(() => api.managedPolicies(), []);
+  const { data: scopes, error: scopesError } = useApi(() => api.policyScopes(), []);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const uploadedPdfs = data?.filter((doc) => doc.source_type === "pdf") ?? [];
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const formEl = event.currentTarget;
+    const values = new FormData(formEl);
+    const fileInput = formEl.elements.namedItem("file");
+    const file = fileInput instanceof HTMLInputElement ? fileInput.files?.[0] : undefined;
+    if (!file || !file.size) {
+      setProblem("Choose a PDF file to upload.");
+      return;
+    }
+    if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
+      setProblem("Choose a PDF file.");
+      return;
+    }
+    const scope = String(values.get("scope"));
+    const scopeSlug = String(values.get("scope_slug") ?? "").trim();
+    if (scope !== "org" && !scopeSlug) {
+      setProblem("Enter the brand or location slug for this document’s scope.");
+      return;
+    }
+    const payload = new FormData();
+    payload.append("file", file);
+    for (const key of ["title", "topic", "version", "effective_from", "effective_to", "scope"]) {
+      const value = String(values.get(key) ?? "").trim();
+      if (value) payload.append(key, value);
+    }
+    if (scope !== "org") payload.append("scope_slug", scopeSlug);
+
+    setBusy(true);
+    setProblem(null);
+    setMessage(null);
+    try {
+      await api.uploadPolicyPdf(payload);
+      formEl.reset();
+      setMessage("PDF uploaded for review. It is not searchable or visible to customers until published.");
+      reload();
+    } catch (err) {
+      setProblem(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function changeStatus(doc: ManagedPolicyDoc, action: "publish" | "revoke") {
+    setBusy(true);
+    setProblem(null);
+    setMessage(null);
+    try {
+      if (action === "publish") await api.publishPolicy(doc.doc_key);
+      else await api.revokePolicy(doc.doc_key);
+      setMessage(action === "publish" ? `${doc.title} is published.` : `${doc.title} has been revoked.`);
+      reload();
+    } catch (err) {
+      setProblem(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section aria-labelledby="pdf-policy-manager-title" className="mt-8 space-y-4" data-testid="pdf-policy-manager">
+      <div>
+        <h2 id="pdf-policy-manager-title" className="font-montserrat text-lg font-semibold text-foreground">Business PDF policies</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Upload tenant policy, SOP, and catalogue PDFs. New files stay in draft until you publish them; only published files can be used in answers.
+        </p>
+      </div>
+      {message && <Alert tone="success">{message}</Alert>}
+      {problem && <Alert>{problem}</Alert>}
+      <Card className="p-5 sm:p-6">
+        <form className="grid gap-4 sm:grid-cols-2" onSubmit={(event) => void submit(event)}>
+          <label className="text-sm font-medium text-foreground sm:col-span-2">
+            PDF file
+            <input required name="file" type="file" accept="application/pdf,.pdf" className="mt-1.5 block w-full rounded-md border border-border p-2 text-sm" />
+            <span className="mt-1 block text-xs font-normal text-muted-foreground">Use business policy, SOP, or catalogue content. The server checks file safety and extractable text.</span>
+          </label>
+          <label className="text-sm font-medium text-foreground">
+            Document title
+            <input required name="title" maxLength={160} className="mt-1.5 block h-10 w-full rounded-md border border-border bg-background px-3 font-normal" />
+          </label>
+          <label className="text-sm font-medium text-foreground">
+            Topic key
+            <input required name="topic" maxLength={80} placeholder="late_delivery" className="mt-1.5 block h-10 w-full rounded-md border border-border bg-background px-3 font-normal" />
+          </label>
+          <label className="text-sm font-medium text-foreground">
+            Version
+            <input required name="version" type="number" min="1" step="1" defaultValue="1" className="mt-1.5 block h-10 w-full rounded-md border border-border bg-background px-3 font-normal" />
+          </label>
+          <label className="text-sm font-medium text-foreground">
+            Applies from
+            <input required name="effective_from" type="date" defaultValue={today} className="mt-1.5 block h-10 w-full rounded-md border border-border bg-background px-3 font-normal" />
+          </label>
+          <label className="text-sm font-medium text-foreground">
+            Applies until (optional)
+            <input name="effective_to" type="date" className="mt-1.5 block h-10 w-full rounded-md border border-border bg-background px-3 font-normal" />
+          </label>
+          <ScopeSelector scopes={scopes} scopesError={!!scopesError} />
+          <div className="sm:col-span-2">
+            <Button type="submit" loading={busy}>Upload PDF for review</Button>
+          </div>
+        </form>
+      </Card>
+      <div>
+        <h3 className="font-montserrat text-base font-semibold text-foreground">Uploaded documents</h3>
+        {loading ? <Loading label="Loading uploaded policies…" /> : error ? (
+          <Alert>Could not load uploaded documents: {errorMessage(error)}</Alert>
+        ) : !uploadedPdfs.length ? (
+          <EmptyState title="No business PDFs uploaded yet" />
+        ) : (
+          <div className="mt-3 space-y-3">
+            {uploadedPdfs.map((doc) => (
+              <Card key={doc.doc_key} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h4 className="font-medium text-foreground">{doc.title}</h4>
+                    <Badge tone={doc.status === "published" ? "success" : doc.status === "revoked" ? "muted" : "warning"}>{doc.status}</Badge>
+                  </div>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {doc.topic} · v{doc.version} · {doc.scope} · {doc.page_count ?? "—"} pages · {doc.chunk_count} chunks · from {doc.in_force_from}{doc.in_force_to ? ` to ${doc.in_force_to}` : ""}
+                  </p>
+                  {doc.status !== "published" && <p className="mt-1 text-xs text-muted-foreground">Not searchable or customer-visible until published.</p>}
+                </div>
+                <div className="flex gap-2">
+                  {(doc.status === "draft" || doc.status === "quarantined") && (
+                    <Button type="button" variant="soft" disabled={busy} onClick={() => void changeStatus(doc, "publish")}>Publish</Button>
+                  )}
+                  {doc.status === "published" && (
+                    <Button type="button" variant="danger" disabled={busy} onClick={() => void changeStatus(doc, "revoke")}>Revoke</Button>
+                  )}
+                </div>
+              </Card>
+            ))}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function ScopeSelector({
+  scopes,
+  scopesError,
+}: {
+  scopes: { brands: Array<{ slug: string; name: string }>; locations: Array<{ slug: string; name: string }> } | undefined;
+  scopesError: boolean;
+}) {
+  const [scope, setScope] = useState("org");
+  const options = scope === "brand" ? scopes?.brands ?? [] : scope === "location" ? scopes?.locations ?? [] : [];
+  return (
+    <>
+      <label className="text-sm font-medium text-foreground">
+        Business scope
+        <select name="scope" value={scope} onChange={(event) => setScope(event.target.value)} className="mt-1.5 block h-10 w-full rounded-md border border-border bg-background px-3 font-normal">
+          <option value="org">Whole business</option>
+          <option value="brand">One brand</option>
+          <option value="location">One location</option>
+        </select>
+      </label>
+      {scope !== "org" && (
+        <label className="text-sm font-medium text-foreground">
+          {scope === "brand" ? "Brand" : "Location"}
+          <select required name="scope_slug" disabled={!options.length} className="mt-1.5 block h-10 w-full rounded-md border border-border bg-background px-3 font-normal">
+            <option value="">Choose {scope === "brand" ? "a brand" : "a location"}</option>
+            {options.map((option) => <option key={option.slug} value={option.slug}>{option.name}</option>)}
+          </select>
+          {scopesError && <span className="mt-1 block text-xs font-normal text-red-700">Business scopes could not be loaded. Try refreshing before uploading.</span>}
+          {!scopesError && !options.length && <span className="mt-1 block text-xs font-normal text-muted-foreground">No {scope} scopes are configured for this business.</span>}
+        </label>
+      )}
+    </>
+  );
+}

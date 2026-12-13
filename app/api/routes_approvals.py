@@ -47,6 +47,8 @@ class CitationOut(BaseModel):
     section_ref: str
     doc_key: str | None = None
     version: int | None = None
+    page_start: int | None = None
+    page_end: int | None = None
 
 
 class PendingOut(BaseModel):
@@ -90,6 +92,8 @@ def _citations(raw: object) -> list[CitationOut]:
                     section_ref=c["section_ref"],
                     doc_key=c["doc_key"] if isinstance(c.get("doc_key"), str) else None,
                     version=version if type(version) is int else None,
+                    page_start=c.get("page_start") if type(c.get("page_start")) is int else None,
+                    page_end=c.get("page_end") if type(c.get("page_end")) is int else None,
                 )
             )
     return out

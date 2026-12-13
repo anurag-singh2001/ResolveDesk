@@ -24,7 +24,7 @@ export function mockFetch(routes: Record<string, Handler | { status?: number; bo
       method,
       path: url.pathname,
       headers: (init?.headers ?? {}) as Record<string, string>,
-      body: init?.body ? JSON.parse(String(init.body)) : undefined,
+      body: init?.body instanceof FormData ? init.body : init?.body ? JSON.parse(String(init.body)) : undefined,
     };
     calls.push(call);
     const route = routes[`${method} ${url.pathname}`];
