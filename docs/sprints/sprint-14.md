@@ -79,3 +79,9 @@ These are not added to the 15 SP carry-over scope. The demo operator and owner m
 | Pytest collection fix | Added `--import-mode=importlib` to the pytest options; collection now proceeds past duplicate module names. |
 
 No S13 story is closed by these checks. S13.1 and S13.2 retain their previously recorded evidence; S13.3, S13.4 and S13.5 remain `[~]`. The unit, lint and web results do not replace the blocked database, live-eval, demo or browser acceptance checks.
+
+## Read-only environment and demo verification, 13 December 2026
+
+`scripts.db_check` succeeded for both configured endpoints. `DATABASE_URL` connects to `resolvedesk_s7b`; `TEST_DATABASE_URL` connects to `resolvedesk_test`. Both report role `resolvedesk_app`, `superuser=false`, `bypassrls=false`, and `vector=true`. These connectivity checks do not authorize using either database as the S13.3 evaluation scratch target.
+
+Read-only tenant-scoped queries against `DATABASE_URL` found no BrewCo order `O0005931`, no cases or offers for that order, no tenant job runs for either tenant, and no Spice Route campaigns or playbook measurement rows. Therefore the required named demo data and sweep history were not available to verify S13.4/S13.5. No seed, reseed, sweep, or write was performed. Keep S13.4 and S13.5 `[~]` and blocked pending confirmed demo target/data and job history. S13.3 remains blocked pending a separately approved protected eval scratch target and model-call budget; no live evaluation was run.

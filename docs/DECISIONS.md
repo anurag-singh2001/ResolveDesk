@@ -716,3 +716,9 @@ The owner approved every recommendation in docs/research/owner-decisions-money-p
 - Decision: `growth_campaign_budget_paise` default for the cloud kitchen pack goes from 1000000 to 6000000.
 - Why: Spice Route's default win-back audience costs more than the old limit, so no campaign could be proposed. Dummy data; the owner should confirm the figure before real use.
 - Rejected: a smaller default offer, which would change the BrewCo walk too.
+
+## 2026-12-13 — PDF scope and customer access for Sprint 15
+- Decision: v1 PDF support is limited to approved tenant business policy, SOP, and catalogue documents. Customer-facing policy explanations are permitted only in the customer's own authenticated case context.
+- Why: the source documents support ResolveDesk's business customer-support relationship; the agent should not become a general-purpose PDF chatbot, and customer data must remain scoped to the authenticated person and case.
+- Alternative rejected: arbitrary tenant PDF Q&A or general customer policy chat detached from an authenticated case.
+- Still open: upload/review/publish roles, file-size and extraction limits, scanning/quarantine, retention/deletion, exact safe citation display, policy precedence, and eval target/budget. See `docs/sprints/sprint-15.md`.
