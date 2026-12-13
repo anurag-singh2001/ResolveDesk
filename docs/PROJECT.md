@@ -67,7 +67,7 @@ Real integrations, chargebacks, fraud decisions, partial returns spanning orders
 | Tests | pytest, pytest-asyncio, httpx |
 | UI | React + TypeScript + Tailwind (Vite) in `web/`; Streamlit debug UI in `ui/` |
 | Lint/format | ruff |
-| Database hosting | Neon (hosted Postgres 16 + pgvector); branches `main` (dev/demo) and `test` (pytest). No Docker. |
+| Database hosting | Neon (hosted Postgres + pgvector). Local config verified 2026-12-13: app/demo (`resolvedesk_s7b`) and tests (`resolvedesk_test`) are separate PostgreSQL databases on the same endpoint/branch; a separate Neon test branch is not configured here. See [Sprint 14 environment audit](sprints/sprint-14.md). No Docker. |
 | Dev env | `uv` for Python deps, Makefile (GNU make; on Windows via winget `ezwinports.make`) |
 
 ### LLM providers (all free tiers / local)
