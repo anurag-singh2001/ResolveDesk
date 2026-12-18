@@ -160,7 +160,13 @@ def visible_case(db: Session, ctx: TenantContext, case_id: uuid.UUID) -> Case:
     if case is None:
         raise not_found()
     if ctx.role == "customer":
-        owner = db.scalar(select(Customer.user_id).where(Customer.id == case.customer_id))
+        # A valid case owner is insufficient if a stale link points to someone else's order.
+        ownership = select(Customer.user_id).where(Customer.id == case.customer_id)
+        if case.transaction_id is not None:
+            ownership = ownership.join(Transaction, Transaction.customer_id == Customer.id).where(
+                Transaction.id == case.transaction_id
+            )
+        owner = db.scalar(ownership)
         if owner != ctx.user_id:
             raise not_found()
         return case
@@ -366,7 +372,11 @@ def list_cases(
     query = select(Case).order_by(Case.opened_at.desc(), Case.id).limit(limit)
     if ctx.role == "customer":
         own = select(Customer.id).where(Customer.user_id == ctx.user_id)
-        query = query.where(Case.customer_id.in_(own))
+        linked = select(Transaction.id).where(Transaction.customer_id == Case.customer_id)
+        query = query.where(
+            Case.customer_id.in_(own),
+            Case.transaction_id.is_(None) | Case.transaction_id.in_(linked),
+        )
     elif ctx.role != "hq_owner":
         visible = select(Transaction.id).where(ctx.visible_orders())
         query = query.where(Case.transaction_id.in_(visible))

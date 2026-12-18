@@ -64,7 +64,9 @@ def ingest_policies(
         if stale:
             removed = s.execute(
                 delete(PolicyDocument).where(
-                    PolicyDocument.tenant_id == tid, PolicyDocument.doc_key.in_(stale)
+                    PolicyDocument.tenant_id == tid,
+                    PolicyDocument.source_type == "markdown",
+                    PolicyDocument.doc_key.in_(stale),
                 )
             ).rowcount
         it = iter(vectors)
@@ -77,7 +79,9 @@ def ingest_policies(
             # or renumbered section can't linger.
             s.execute(
                 delete(PolicyDocument).where(
-                    PolicyDocument.tenant_id == tid, PolicyDocument.id == doc_id
+                    PolicyDocument.tenant_id == tid,
+                    PolicyDocument.source_type == "markdown",
+                    PolicyDocument.id == doc_id,
                 )
             )
             brand_id, location_id = scopes[f.meta.id]
@@ -124,7 +128,7 @@ def _existing(session, tid) -> dict[str, str]:
     return dict(
         session.execute(
             select(PolicyDocument.doc_key, PolicyDocument.content_hash).where(
-                PolicyDocument.tenant_id == tid
+                PolicyDocument.tenant_id == tid, PolicyDocument.source_type == "markdown"
             )
         ).all()
     )

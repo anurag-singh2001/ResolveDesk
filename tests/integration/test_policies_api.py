@@ -46,17 +46,33 @@ def _users(cfg):
     return customer.email, hq.email
 
 
-def test_lists_current_documents_with_sections_for_customer_and_staff(api, ingested, tenant):
+def test_lists_current_documents_with_sections_for_customer_and_staff(
+    api, app_engine, ingested, tenant
+):
     cfg = ingested[tenant.name]
     expected = {f.meta.id: f for f in _in_force(tenant)}
     assert expected
-    for email in _users(cfg):
+    today = datetime.now(UTC).date()
+    with tenant_session(tenant_id_for(cfg.slug), app_engine) as db:
+        uploads = set(
+            db.scalars(
+                select(PolicyDocument.doc_key).where(
+                    PolicyDocument.source_type == "pdf",
+                    PolicyDocument.status == "published",
+                    PolicyDocument.effective_from <= today,
+                    PolicyDocument.effective_to.is_(None) | (PolicyDocument.effective_to > today),
+                )
+            )
+        )
+    customer, hq = _users(cfg)
+    for email in (customer, hq):
         resp = api.get("/policies", headers=login(api, cfg.slug, email))
         assert resp.status_code == 200, resp.text
         docs = {d["id"]: d for d in resp.json()}
         # Brand/location-scoped docs may be hidden from scoped staff; org docs always show.
         org = {k for k, f in expected.items() if f.meta.scope == "org"}
-        assert org <= set(docs) <= set(expected)
+        assert org <= set(docs)
+        assert set(docs) - set(expected) == (uploads if email == hq else set())
         for key in org:
             d, f = docs[key], expected[key]
             assert d["version"] == f.meta.version

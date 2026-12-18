@@ -81,22 +81,19 @@ class PendingOut(BaseModel):
     queue_reason: str | None = None
 
 
-def _citations(raw: object) -> list[CitationOut]:
-    """Stored proposal citations, keeping only well-formed entries (never the policy text)."""
-    out = []
-    for c in raw if isinstance(raw, list) else []:
-        if isinstance(c, dict) and isinstance(c.get("section_ref"), str):
-            version = c.get("version")
-            out.append(
-                CitationOut(
-                    section_ref=c["section_ref"],
-                    doc_key=c["doc_key"] if isinstance(c.get("doc_key"), str) else None,
-                    version=version if type(version) is int else None,
-                    page_start=c.get("page_start") if type(c.get("page_start")) is int else None,
-                    page_end=c.get("page_end") if type(c.get("page_end")) is int else None,
-                )
-            )
-    return out
+def _citations(sources: list[SourceOut]) -> list[CitationOut]:
+    """Build the legacy approval field from the same visible sections as the links."""
+    return [
+        CitationOut(
+            section_ref=f"{s.doc_key}#{s.section_id}",
+            doc_key=s.doc_key,
+            version=s.version,
+            page_start=s.page_start,
+            page_end=s.page_end,
+        )
+        for s in sources
+        if s.doc_key and s.section_id
+    ]
 
 
 # Sorts over stored columns only: a pending proposal has no expiry yet (an approval's 4-hour
@@ -172,7 +169,9 @@ def pending_approvals(
                 amount_paise=proposal.amount_paise,
                 order_ref=order.external_ref if order else None,
                 order_total_paise=order.total_paise if order else None,
-                reason=proposal.reason,
+                reason="Review the order and policy checks before deciding."
+                if why.withheld
+                else proposal.reason,
                 checks=result.checks,
                 eligible=result.ok,
                 errors=result.errors,
@@ -184,7 +183,7 @@ def pending_approvals(
                     else None
                 ),
                 location_name=location_name,
-                citations=_citations(proposal.citations),
+                citations=_citations(why.sources),
                 basis=why.basis,
                 sources=why.sources,
                 offer=staff_offer(db, proposal.id, real_now),

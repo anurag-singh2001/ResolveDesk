@@ -182,7 +182,13 @@ def test_reingest_applies_changes_removals_and_model_switches(
         assert stats.removed == 1 and stats.written == 1
         with tenant_session(tenant_id_for(slug), app_engine) as s:
             keys = set(s.scalars(select(PolicyDocument.doc_key)))
-            refs = set(s.scalars(select(PolicyChunk.section_ref)))
+            refs = set(
+                s.scalars(
+                    select(PolicyChunk.section_ref)
+                    .join(PolicyDocument, PolicyDocument.id == PolicyChunk.document_id)
+                    .where(PolicyDocument.source_type == "markdown")
+                )
+            )
         assert gone_id not in keys
         expected = {sec.section_ref for f in policy_files(work) for sec in f.sections}
         assert refs == expected  # no stale chunk survives a removed file or section

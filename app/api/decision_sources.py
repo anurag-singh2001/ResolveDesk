@@ -36,6 +36,8 @@ class SourceOut(BaseModel):
 class DecisionSourcesOut(BaseModel):
     basis: list[str]  # which rule set the amount, one plain line each
     sources: list[SourceOut]
+    # Internal signal for approval screens. A stored explanation may quote hidden evidence.
+    withheld: bool = False
 
 
 def basis_lines(proposal: ActionProposal, language: str) -> list[str]:
@@ -87,17 +89,29 @@ def decision_sources(
     see its case."""
     out: list[SourceOut] = []
     seen: set[tuple] = set()
+    # Legacy model drafts may quote a document they retrieved but never cited.
+    withheld = proposal.run_id is not None or not isinstance(proposal.citations, list)
     raw = proposal.citations if isinstance(proposal.citations, list) else []
     for c in raw:
-        if not isinstance(c, dict) or not isinstance(c.get("section_ref"), str):
+        if (
+            not isinstance(c, dict)
+            or not isinstance(c.get("section_ref"), str)
+            or not isinstance(c.get("doc_key"), str)
+            or not c["section_ref"].startswith(c["doc_key"] + "#")
+        ):
+            withheld = True
             continue
-        doc_key = c["doc_key"] if isinstance(c.get("doc_key"), str) else None
+        doc_key = c["doc_key"]
         version = c.get("version") if type(c.get("version")) is int else None
         if (doc_key, c["section_ref"]) in seen:
             continue
         seen.add((doc_key, c["section_ref"]))
-        out.append(_resolve(db, ctx, doc_key, c["section_ref"], version, language))
-    return DecisionSourcesOut(basis=basis_lines(proposal, language), sources=out)
+        source = _resolve(db, ctx, doc_key, c["section_ref"], version, language)
+        if source is None or source.doc_key is None:
+            withheld = True
+        if source is not None:
+            out.append(source)
+    return DecisionSourcesOut(basis=basis_lines(proposal, language), sources=out, withheld=withheld)
 
 
 def _resolve(
@@ -107,18 +121,21 @@ def _resolve(
     section_ref: str,
     version: int | None,
     language: str,
-) -> SourceOut:
+) -> SourceOut | None:
     doc = (
         db.scalar(select(PolicyDocument).where(PolicyDocument.doc_key == doc_key))
         if doc_key
         else None
     )  # RLS: another tenant's document is simply absent
-    # PDF text is never exposed by generic policy browsing to customers. A customer may receive
-    # a safe title/section/page reference from their own authenticated case's cited proposal.
-    safe_case_pdf_citation = doc is not None and doc.source_type == "pdf" and ctx.role == "customer"
-    if doc is None or (not _visible(doc, ctx) and not safe_case_pdf_citation):
+    # Publication alone does not approve PDF evidence for decisions. Also suppress deleted
+    # uploads (the server assigns pdf_ keys), before looking up any content or page metadata.
+    if doc is None and doc_key and doc_key.startswith("pdf_"):
+        return None
+    if doc is not None and (doc.source_type != "markdown" or doc.status != "published"):
+        return None
+    if doc is None or not _visible(doc, ctx):
         return SourceOut(
-            doc_key=None, version=version, document_title=None, section_id=None,
+            doc_key=None, version=None, document_title=None, section_id=None,
             href="/policies", section_changed=True, note=t("source.changed", language),
         )  # fmt: skip
     number = _number(section_ref)
@@ -131,7 +148,7 @@ def _resolve(
         return SourceOut(
             doc_key=doc.doc_key,
             version=version or doc.version,
-            document_title=("Business policy" if safe_case_pdf_citation else doc.title),
+            document_title=doc.title,
             section_id=None, href=f"/policies#{doc.doc_key}", section_changed=True,
             note=t("source.changed", language),
         )  # fmt: skip
@@ -140,7 +157,7 @@ def _resolve(
     revised = version is not None and version != doc.version
     return SourceOut(
         doc_key=doc.doc_key, version=version or doc.version,
-        document_title=("Business policy" if safe_case_pdf_citation else doc.title),
+        document_title=doc.title,
         section_id=number, href=f"/policies#{anchor_for(doc.doc_key, number)}",
         section_changed=False, policy_revised=revised,
         note=t("source.version_changed", language) if revised else None,

@@ -262,7 +262,4 @@ def test_customer_pdf_case_citation_hides_internal_title_when_section_is_missing
             doc.version,
             "en",
         )
-    assert source.document_title == "Business policy"
-    assert "Internal escalation" not in (source.document_title or "")
-    assert "internal" not in (source.doc_key or "").lower()
-    assert "staff" not in source.href.lower()
+    assert source is None

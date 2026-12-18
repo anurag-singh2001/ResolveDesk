@@ -68,6 +68,7 @@ def search_policies(
     location_id: uuid.UUID | None = None,
     topic: str | None = None,
     k: int = 4,
+    include_pdfs: bool = False,
 ) -> PolicyFindings:
     """`topic` narrows the search; `missing` is then about that topic specifically."""
     in_scope = [PolicyDocument.brand_id.is_(None) & PolicyDocument.location_id.is_(None)]
@@ -81,6 +82,10 @@ def search_policies(
         or_(PolicyDocument.effective_to.is_(None), PolicyDocument.effective_to > as_of),
         or_(*in_scope),
     )
+    # Staff indexing checks may opt in. Keep unreviewed PDF chunks, titles and conflicts
+    # out of case workflows before ranking, so they cannot displace permitted Markdown.
+    if not include_pdfs:
+        query_docs = query_docs.where(PolicyDocument.source_type == "markdown")
     if topic is not None:
         query_docs = query_docs.where(PolicyDocument.topic == topic)
     docs = session.scalars(query_docs).all()
