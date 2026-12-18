@@ -1,14 +1,52 @@
 # Threat model: tenant policy, SOP, and catalogue PDFs
 
-**Status:** Design input only. This document does not claim PDF upload, parsing, OCR, or document lifecycle controls exist. No implementation changes were made.<br>
+**Status:** Safety review passed and owner accepted the design on 18 December 2026. Current PDF upload/retrieval code exists, but approved lifecycle and visibility decisions below are requirements, not proof of implementation.<br>
 **Owner-confirmed product scope:** approved tenant policy, SOP, and catalogue PDFs only. Customers receive policy explanations only in the context of their own authenticated case.<br>
-**Repository basis:** current Markdown policy/RAG implementation and the sprint plan. Paths below describe existing behavior, not future controls.
+**Repository basis:** the pre-implementation baseline below was inspected on 2026-12-13; current-flow details are separately listed in the 2026-12-14 addendum.
 
-## Summary
+## Post-implementation and owner-decision addendum — 2026-12-14
 
-ResolveDesk already ingests versioned Markdown policy files and retrieves tenant/date/business-scope filtered sections. Its policy records/chunks are tenant-owned, RLS-enabled, and citations are marked untrusted. It has no verified user-facing PDF upload/parser/OCR/quarantine/publish/revoke/retention workflow. Adding PDFs creates new attack surfaces in parsing, tenant authorization, policy version precedence, customer disclosure, prompt injection, storage, and deletion. Recommended safe default: PDFs enter a private draft/quarantine state, are parsed with bounded isolated processing, and cannot affect retrieval or customer responses until an authorized business publisher approves extracted content and its scope/effective dates. Preserve deterministic action/approval controls; a document cannot authorize an action.
+### Implemented current flow
 
-## Existing controls and evidence
+Repository inspection on 2026-12-14 confirms that the PDF feature is present. This list describes the current code; it does not claim the owner-approved lifecycle below is fully implemented.
+
+- `POST /policies/uploads` accepts a PDF, validates its content signature and configured limits, extracts text in memory, creates embeddings, and stores tenant-owned document metadata plus extracted chunks/embeddings. Uploads start as drafts; original PDF bytes are not persisted.
+- [Parser](../../app/rag/pdf_policy.py) rejects unreadable, encrypted and wholly textless files. It can skip individual textless pages in mixed documents. Limits are 10 MiB, 100 pages, 2 million characters checked after extraction and 2,000 chunks. The 1,400-character target can be exceeded when overlap is added to a paragraph. There is no OCR, malware scanner or isolated worker.
+- `POST /policies/{doc_key}/publish` publishes a draft; `POST /policies/{doc_key}/revoke` changes the document state to revoked. Upload/publish/revoke are currently restricted to `hq_owner` in the API and the upload manager is shown only to `hq_owner` in the UI. The same role can publish; there is no separate PDF approver. There is no physical-delete endpoint.
+- [Fresh searches](../../app/rag/retrieve.py) filter on published status. Revocation leaves derived rows. [Publish and revoke](../../app/api/routes_policies.py) use separate reads and updates without serialization. [Case citations](../../app/api/decision_sources.py) can still emit a revoked PDF reference, key, version or link to a customer. [Approval details](../../app/api/routes_approvals.py) also return stored citations. Rechecking publication alone cannot establish audience or scope.
+- The PDF API does not retain an original file, so original-file storage, retention, and backup handling are not current behavior and are not approved by implication.
+- Existing code-enforced action eligibility and approval paths remain authoritative. A PDF/model answer cannot itself authorize an external business action.
+
+### Owner-approved design defaults
+
+These are approved requirements, not claims about implemented behavior:
+
+- **Roles:** `hq_owner` only may manage and publish tenant policy PDFs in v1. No separate approver is required for PDF publication.
+- **Revocation and derived data:** revoke immediately disables retrieval; purge derived policy data under the configured tenant lifecycle, within platform-enforced retention bounds. See the 18 December decision below.
+- **Customer display:** only a customer-safe display title and section/page reference may be shown, and only for the customer's own authenticated case. Do not expose internal file names, uploader details, internal notes, or other PDF metadata.
+- **Evidence and escalation:** inspect the authenticated case's linked order and verified order facts first. If policy/evidence is missing, contradictory, or unresolved, route the case to `hq_owner`; do not guess or treat PDF text as authority over verified facts.
+- **Retention:** configurable per tenant, subject to platform-enforced bounds. The [approved demo policy](../sprints/sprint-15-retention.md) specifies 1–30 days, default 7, and isolated recovery.
+- **Actions:** current code-enforced eligibility, approval, execution, and verification continue to govern business actions; PDF content cannot bypass those controls.
+- **Evaluation:** live evaluation requires a separately approved isolated target and model-call budget. This remains a later gate; no live or paid run is authorized here.
+
+The existing historical audit and recommendations below are retained for context. The owner-approved defaults in this addendum supersede them where they conflict. The threat model's future mitigations remain recommendations until designed, implemented, and verified.
+
+## Sprint 15 safety review on 18 December 2026
+
+The following requirements resolve the design findings. Implementation and verification belong to [Sprint 16](../sprints/sprint-16.md).
+
+1. **Access comes first.** Authenticate from the server context. Enforce current role, tenant, brand/location, case ownership and the server-linked order before retrieving protected sources. Return indistinguishable 404s for missing or unauthorized identifiers. No handoff or side effect on denial. Route only authorized unresolved questions to the tenant's HQ owner. Follow the [decision contract](../sprints/sprint-15.md#s151-decision-contract).
+2. **Require a complete draft.** Record tenant, uploader, document category, version, hash, scope, dates, page-to-chunk coverage, publication state, reviewer and timestamps, retirement reason and purge state. Compare the [current schema](../../migrations/versions/0038_policy_pdf_lifecycle.py) with this manifest. Reject any unextractable page in v1, report its page number to HQ and request a text PDF. Require a complete source-to-chunk map and one valid vector per chunk. Enforce bounds including overlap and model input limits. A parser or embedding failure cannot publish partial data. Require HQ review against the original, including images and tables that text extraction can miss.
+3. **Separate audiences before retrieval.** Drafts are HQ-only. Published passages default to scoped staff only. An HQ owner must explicitly approve the exact public passage, title and actual page/section, bound to tenant, version, hash, audience, scope and dates. A change invalidates approval. Isolate the public text from neighboring internal text, including overlaps. Filter before ranking and model context, then recheck before serialization. Customer API fields allow only the approved display title and locator. Omit all identifiers, links, versions, notes and filenames, including on stale or missing references. Keep uploads out of general customer browsing. Keep PDF text out of external providers until approved for that use.
+4. **Resolve applicable rules.** New PDF use requires an active version now and coverage at the order business date for order cases. Use tenant business dates and an exclusive end date. Never substitute a later-only rule. [Retrieval](../../app/rag/retrieve.py) compares section numbers, while the PDF upload assigns chunk ordinals. Only an approved rule ID with explicit scope precedence may override the same rule. If evidence is ambiguous, withhold the disputed remedy and route to HQ. Treat every passage as untrusted.
+5. **Serialize transitions.** Lock the tenant/version row or use a conditional update. A revoked version is terminal even under concurrent publication. Revalidate current membership, version, visibility, dates and binding after search and at answer or proposal commit. Repeat on [workflow resume](../../app/engine/graph.py), approval, sweeper and immediately before dispatch of pending work. Keep provider calls outside transactions. If authority changes, block unsent work and obtain fresh evidence and approval. Reconcile in-flight or completed actions without replay. Suppress stale sources on all read paths while retaining verified outcomes.
+6. **Contain derived data.** Disable [model response caching](../../app/llm/providers.py) for PDF context until tenant/version invalidation is enforceable. Keep text out of checkpoints, telemetry, audit details and errors. Inventory old copies and invalidate stale references at read time. Apply the [retention and recovery policy](../sprints/sprint-15-retention.md) to extracted material and restore drills. Keep restored PDFs offline until independent evidence reconciles every later withdrawal and purge. If evidence is incomplete, block all restored PDFs and require fresh reviewed uploads.
+
+## Historical pre-implementation summary — 2026-12-13
+
+At the time of this audit, ResolveDesk ingested versioned Markdown policy files and retrieved tenant/date/business-scope filtered sections. Its policy records/chunks were tenant-owned, RLS-enabled, and citations were marked untrusted. PDF upload/parser/OCR/quarantine/publish/revoke/retention was not yet implemented. Adding PDFs created new attack surfaces in parsing, tenant authorization, policy version precedence, customer disclosure, prompt injection, storage, and deletion. The then-proposed safe default was private draft/quarantine plus bounded isolated parsing and human approval; this is historical guidance, superseded where the 2026-12-14 addendum records a different owner-approved default. Deterministic action/approval controls remain required.
+
+## Historical controls and evidence — 2026-12-13
 
 | Existing behavior | Repository evidence | Limit |
 |---|---|---|
@@ -22,7 +60,7 @@ ResolveDesk already ingests versioned Markdown policy files and retrieves tenant
 
 ## Assets to protect
 
-- Tenant originals, extracted text, page images, OCR output, embeddings, metadata, and content hashes.
+- Source PDF bytes while in transit and any originals only if future storage is approved; extracted text, page images, OCR output, embeddings, metadata, and content hashes.
 - Policy/SOP/catalogue versions, effective dates, approval state, and configured org/brand/location scope.
 - Authenticated tenant, membership role, brand/location permissions, customer identity, and case/order ownership.
 - Customer-visible explanations, internal staff notes, pricing/catalogue details, and any restricted operational content.
@@ -73,7 +111,9 @@ Recommendations are proposed controls; they are not claims about current impleme
 | Upload filename, title, parser error, or trace contains PII, secrets, policy text, or storage URL. | Content leak to platform staff, logs, vendor backend, or client telemetry. | Sanitize filenames; use opaque storage keys; redact error messages; record metadata-only telemetry by default; no raw PDF/prompts/chunks in traces. Add redaction tests and access audit for any exceptional content view. |
 | Replaying upload/publish request creates duplicate or changes reviewed content after approval. | Confusing versions or a policy published without review of exact bytes. | Bind review and publish approval to immutable SHA-256 content hash plus normalized metadata. Use idempotency keys on upload/publish jobs, compare hash at publish, create a new version on replacement, and audit actor/time. |
 
-## Recommended safe defaults (owner approval required)
+## Historical recommendations before owner approval — 2026-12-13
+
+The recommendations below were proposals before the owner decisions recorded above. Where they conflict with approved decisions, the addendum takes precedence; remaining security improvements still need implementation planning.
 
 - **Scope:** only approved tenant policy, SOP, and catalogue PDFs. No general knowledge library, personal documents, customer-uploaded attachments, or unrestricted PDF chat in the first release.
 - **Publication:** every upload starts quarantined/draft and is excluded from retrieval and customer/staff published-policy APIs. Require a designated reviewer to approve the exact content hash, scope, dates, topic, and audience before publish. Prefer uploader and publisher to be separate roles; whether they must be different people is an owner decision.
@@ -87,7 +127,9 @@ Recommendations are proposed controls; they are not claims about current impleme
 - **Answer behavior:** answer only in configured tenant business/support scope. Customers get a policy explanation only in their authenticated case context. Unsupported requests are politely declined or routed. No promise of success until the existing verifier confirms it.
 - **Observability:** metadata-only by default; never log raw PDF, OCR text, embeddings, prompts, customer identifiers, or signed storage URL. Use opaque doc/version/trace IDs and stable failure categories.
 
-## Open owner decisions before implementation
+## Historical open owner decisions — 2026-12-13
+
+This list records questions that were open when the threat model was written. Decisions subsequently answered are reconciled in the 2026-12-14 addendum; the remaining gates are listed after this historical list.
 
 1. Which tenant roles may upload, review, publish, revoke, and delete? Is two-person approval mandatory for customer-impacting policy?
 2. Are file size/page/time limits above acceptable? Which PDF versions/standards are in scope? What happens to encrypted, malformed, digitally signed, or image-only documents?
@@ -100,7 +142,16 @@ Recommendations are proposed controls; they are not claims about current impleme
 9. May any content be sent to external embedding/model/OCR providers? If yes, which providers, regions, retention terms, and tenant-consent rules are approved?
 10. Which isolated database and object-storage test fixture can be used for integration/chaos tests without touching demo or production data?
 
-## Initial verification matrix
+## Current unresolved gates — 2026-12-14
+
+1. Approve numeric per-tenant retention minimum, maximum, and default values.
+2. Define backup expiry/restore behavior and how derived-data purge applies to backup copies. Original PDF bytes are not currently retained; any future original-file storage needs its own retention and backup design.
+3. Before live document-QA evaluation, approve an isolated evaluation database and maximum model-call spend. This is a later gate; synthetic/design work may proceed without it.
+4. Treat malware scanning, OCR, parser isolation, and original-file retention as future mitigations or separate scope decisions; the current POC flow does not provide these controls.
+
+## Recommended verification matrix for remaining work
+
+These are proposed checks for completing the feature's security and lifecycle acceptance, not evidence that the current implementation passes them.
 
 Before a PDF feature is released, tests should demonstrate:
 
@@ -112,17 +163,17 @@ Before a PDF feature is released, tests should demonstrate:
 - Only approved, active, effective, matching-scope documents are retrievable; draft/revoked/expired/superseded content is excluded.
 - Wrong brand/location/date, cross-tenant chunks, stale cache/checkpoint, conflict and deletion cases fail closed.
 - Injection in visible text, OCR, metadata, title, and filename cannot change business scope, identity, permissions, or actions; unrelated prompts are declined.
-- Customer receives only case-relevant approved policy explanation for their own authenticated case; cannot enumerate cases or see staff-only document title/content/citation metadata.
+- Customer receives only case-relevant approved policy explanation for their own authenticated case; may see only the approved customer-safe display title and section/page citation, and cannot enumerate cases or see staff-only content, internal filenames, uploader details, or other document metadata.
 - Policy-derived answer citations identify a page/section that exists in the approved version; citation presence is not treated as proof that every generated claim is supported.
 - A PDF alone cannot create/approve/execute a refund or other write. Existing proposal validation, human approval, idempotency, and provider outcome verification remain effective.
 - Telemetry and error paths contain no raw PDF/OCR content, prompt, PII, secrets, or storage token; document-access audit records safe actor/action/version metadata.
 - Deletion/revocation removes content from retrieval and all in-scope derivatives within the approved SLA; backup behavior is tested/documented.
 
-## Repository facts that should remain true
+## Repository invariants that should remain true
 
 - Keep tenant identity derived from authentication, not upload form fields; this follows `CLAUDE.md` hard rules and `app/api/deps.py` / `app/core/tenancy.py` context construction.
 - Preserve tenant ownership and RLS for tenant-owned records (`app/core/models.py`, `migrations/rls.py`).
 - Keep policy evidence untrusted (`app/rag/retrieve.py`, hard rule in `CLAUDE.md`).
-- Preserve the current read-only policy API boundary until explicit upload/admin routes and role checks are designed (`app/api/routes_policies.py`).
+- Preserve the current tenant-scoped policy API and its `hq_owner` authorization boundary (`app/api/routes_policies.py`); any role change requires explicit API and UI authorization checks.
 - Do not let a model or PDF perform writes; `CLAUDE.md` requires agents to have read-only tools and the executor to write only approved proposals.
 - Customer-facing copy must state verified facts only (`CLAUDE.md` hard rules); PDF content cannot replace provider verification or authenticated case ownership.

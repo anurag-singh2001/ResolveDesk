@@ -1,6 +1,6 @@
 # Sprint plan: customer trust, business-context PDFs, and AI reliability
 
-**Status:** Active roadmap under re-planning. Owner-requested PDF upload/RAG code was advanced ahead of the Sprint 15 design gate and pushed in `5d48e3b`; Sprint 15 acceptance and the remaining Sprint 14 carryovers are still open. No live/demo database migration or write was performed.<br>
+**Status on 18 December 2026** — [Sprint 15 design](sprint-15.md) accepted. [Sprint 16 planning](sprint-16.md) is open. The remaining Sprint 14 carryovers are separately blocked.<br>
 **Planning basis:** [AI reliability roadmap](../../reports/ResolveDesk%20AI%20reliability%20roadmap.md), current sprint notes, `CLAUDE.md`, `docs/EPICS.md`, and the existing `.claude/agents/` role descriptions.<br>
 **Product outcome:** Help business staff make consistent, evidence-backed decisions and help customers receive clear, relevant, trustworthy answers. PDF support must improve that relationship without turning ResolveDesk into a general-purpose chatbot or allowing one tenant’s documents to influence another tenant’s answers.
 
@@ -16,7 +16,7 @@
 
 ## Sprint sequence
 
-**Sequence checkpoint (2026-12-13):** Begin with the Sprint 14 closeout in `sprint-14.md`; S13.3 needs an approved protected evaluation target and credentials, while S13.4–S13.5 need named demo access and recorded observations. Do not start paid/live evaluation or mark those carryovers done without those prerequisites. The owner's explicit request advanced PDF code before the listed Sprint 15 gate; reconcile and re-plan that work rather than treating the gate as satisfied. Owner decisions 3–8 in `sprint-15.md` remain release/planning inputs for any additional PDF lifecycle or relationship behavior.
+**Sequence checkpoint on 18 December** — The earlier PDF implementation in `5d48e3b` covers part of Sprint 16. Address customer disclosure first, with complete PDF extraction in parallel. [Sprint 14](sprint-14.md) still requires protected evaluation and demo evidence. No live or database-backed evaluation is approved.
 
 Dates and capacity are intentionally TBD. The Scrum Master should schedule one sprint at a time after Sprint 14 carryover is closed or explicitly blocked, confirm the owner’s time/budget, and estimate with the project’s Fibonacci SP convention. Keep stories at 8 SP or less.
 
@@ -116,9 +116,9 @@ Use only the agents already defined in `.claude/agents/`; assign one owner per s
 
 Parallelize independent docs, scenario design, frontend mockups, and read-only audits. Serialize migrations, overlapping backend files, database-touching evals, shared sprint status edits, and production/demo mutations. “Parallel agents” means isolated story ownership and compatible interfaces, not multiple agents editing the same checkout/files at once. Use the project Scrum Master’s worktree-per-builder and DB-isolated-branch rules before implementation.
 
-## Decisions required before implementation
+## Original planning questions
 
-The following are explicit planning gates; agents must present options and evidence rather than decide for the owner:
+The [owner decisions](sprint-15-owner-questions.md) and [threat model](../research/pdf-policy-threat-model.md) resolve questions 1–7 for the demo. Question 8 remains open for later evaluation.
 
 1. Which PDF categories are in scope (approved policy/SOP/catalogue only for v1 is recommended) and which are explicitly unsupported?
 2. May customers see policy-derived explanations/citations, and what internal staff notes or document titles must remain hidden?

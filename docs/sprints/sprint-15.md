@@ -1,21 +1,21 @@
 # Sprint 15: customer trust requirements and PDF threat model
 
-**Status:** Active planning/reconciliation; Sprint 15 acceptance is not complete. PDF implementation was explicitly requested by the owner and pushed ahead of this design gate in commit `5d48e3b` on 2026-12-13. This is a recorded sequence deviation, not evidence that Sprint 15 or Sprint 16 acceptance is complete.<br>
-**Dates:** TBD.<br>
-**Capacity:** TBD at planning; proposed 13 SP (S/M/L: 5/5/3).<br>
-**Goal:** Agree how ResolveDesk gives business staff and customers accurate, role-appropriate support answers, and define the safety contract for adding tenant business PDFs before upload code is built.
+**Closed on 18 December 2026 · 13/13 SP for design.** Three agent reviews passed and the owner accepted the [design and demo settings](sprint-15-owner-questions.md). The earlier implementation in `5d48e3b` is partial. See the [Sprint 16 handoff](sprint-16.md).<br>
+**Dates:** 2026-12-14 through 2026-12-20.<br>
+**Capacity:** 13 SP (5/5/3).<br>
+**Goal:** Agree how ResolveDesk gives business staff and customers accurate, role-appropriate support answers, and complete the safety contract for the already-implemented tenant PDF flow before its lifecycle follow-up is planned.
 
-**Owner decisions recorded 2026-12-13:** V1 accepts approved business policy/SOP/catalogue PDFs only. Customers may receive policy explanations only in the context of their own authenticated case. The original design gate was explicitly overridden for the already-pushed S16.1/S16.2 advance in `5d48e3b`. Follow-up answers accept tenant-admin document management, the current validated upload flow, verified-facts-first precedence, configurable retention in principle, existing code approvals as authoritative, and the proposed relationship rubric. Remaining details and the evaluation target/budget are still open; Sprint 15 acceptance remains partial.
+On 13–14 December, the owner approved business policy, SOP and catalogue PDFs only, explanations for a customer's own authenticated case, HQ management, immediate revocation and bounded retention. On 18 December the owner accepted the decision table, threat model, rubric, scenario matrix and [demo retention and recovery](sprint-15-retention.md).
 
 This sprint is the requirements and design gate for the PDF and AI reliability roadmap. At planning time, current policy RAG read tenant Markdown files and the repository audit found no PDF upload/parser/storage path. Existing `PolicyDocument` and `PolicyChunk` are tenant-owned and scoped by effective dates and org/brand/location; current RAG tests cover isolation, scope, stale chunks, and hostile policy text treated as untrusted data. The current evaluation scenarios center on customer case/order outcomes and do not yet represent staff policy Q&A or customer relationship-quality scores. The owner later requested the PDF implementation before all Sprint 15 decisions were closed; the implementation status and remaining gaps are recorded in the 2026-12-13 checkpoint below. See [the roadmap](sprint-15-plus-roadmap.md) and [the read-only PDF/RAG audit](../../research_notes/ResolveDesk%20AI%20reliability%20roadmap/system%20audit.md).
 
 ## Planning constraints
 
-- The original no-implementation-before-decisions gate was explicitly overridden by the owner for the S16.1/S16.2 work already pushed in `5d48e3b`. Do not treat that override as closing Sprint 15; follow-up access controls, deletion/retention details, and customer-answer behavior remain partial and require the remaining owner decisions and safety review.
-- V1 scope is approved tenant policy/SOP/catalogue PDFs only. New documents remain drafts until published. Tenant admins should be able to add/remove documents. Current upload/revoke controls are `hq_owner`-only; confirm whether `hq_owner` is the product's tenant-admin mapping before extending ACL/UI. Publication authority and remove-vs-delete semantics remain unresolved.
+- The owner requested the initial S16.1/S16.2 work before design closeout. The remaining changes and their verification belong to Sprint 16.
+- Only `hq_owner` may upload, publish and revoke. No separate publication approver is needed. Disable retrieval immediately on retirement. Apply the approved tenant purge delay.
 - The agent may explain or recommend. Existing code-enforced eligibility, approval, idempotency, execution, and provider verification continue to control business actions.
 - Customer answers must use authenticated customer/case ownership and reveal no staff-only material. Both business and customer answers stay within the tenant's configured support/business scope; unrelated questions are declined or redirected.
-- No live-model eval or DB-backed work until an isolated eval target and budget are explicitly approved. No demo/production data as scratch data.
+- Require an isolated target and approved budget before live or database-backed evaluation. Keep demo and production data out of scratch work.
 
 ## Stories
 
@@ -27,10 +27,10 @@ This sprint is the requirements and design gate for the PDF and AI reliability r
 - Given staff asks about an in-scope tenant policy, when the agent answers, then it identifies the effective rule, scope, evidence, available options, and any approval required.
 - Given a customer asks about their own case/order, when the agent answers, then it uses only authenticated, verified facts for that customer and explains the current status and next step.
 - Given either audience asks an unrelated or unsupported question, when the question is outside the configured business/support scope, then the agent declines or redirects without using incidental PDF text as authority.
-- Given the evidence is missing, stale, contradictory, unreadable, or unauthorized, when the agent answers, then it states uncertainty and escalates rather than inventing a decision.
+- Given an inaccessible target, deny without confirming existence or routing the request. For an authorized question with unresolved evidence, explain uncertainty and route to the tenant's HQ owner.
 - Given a request implies money movement or another external action, when the agent responds, then it can create only a bounded proposal; existing authorization, approval, idempotency, executor, and verifier controls remain decisive.
 
-**Dependencies:** decisions 1 and 2 are resolved; the owner accepts the proposed relationship rubric and verified-facts-first precedence. Exact customer-safe citations, business-scope/refusal cases, named human escalation roles, and synthetic scenario approval remain to be recorded.<br>
+**Accepted** — The owner approved the decision contract and worked examples on 18 December.
 **Safety review:** required before any resulting customer-facing behavior change.<br>
 **Done when:** owner-approved decision table and synthetic scenarios cover audience, business scope/refusal, ownership, evidence conflict, approval, and verified outcomes. Research report maps recommendations to E20 stories. No application code in this story.
 
@@ -46,11 +46,11 @@ This sprint is the requirements and design gate for the PDF and AI reliability r
 - Given a document is replaced, revoked, expired, or deleted, when a later or resumed workflow runs, then the approved design prevents stale chunks/caches/checkpoints from supporting a new answer.
 - Given telemetry or error reporting is designed, when an operator inspects it, then raw PDF text, customer PII, credentials, embeddings, and full prompts are excluded by default.
 
-**Dependencies:** decisions 1 and 2 are resolved. Tenant-admin add/remove and current upload-flow expectations are agreed, but publication rights/delete semantics and retention settings/backup handling remain open; precedence is agreed but must be verified in implementation. The isolated eval target and budget in decision 8 remain open. Inspect retention/data-rights behavior and RLS/migration conventions.<br>
+**Accepted** — Safety review passed. The owner approved the demo lifecycle, audience and recovery controls on 18 December. Verify behavior during implementation.<br>
 **Safety review:** required (tenant data, RLS, document ACL, retention/deletion, migration, customer text).<br>
 **Done when:** threat model records assets, roles, attack paths, mitigations and unresolved risks; extraction, storage, limits, quarantine, publication, revocation, deletion, and citation rules are approved; implementation is split into stories of at most 8 SP. No PDF feature code in this story.
 
-### S15.3 · Relationship and document-QA evaluation rubric (3 SP, eval-runner + business-analyst)
+### S15.3 · Relationship and document-QA evaluation rubric (3 SP, main session + business-analyst; eval-runner later)
 
 **User story:** As the product owner, I want customer relationship quality, staff decision quality, and safety measured separately so that a high average cannot conceal harmful or ungrounded answers.
 
@@ -59,13 +59,17 @@ This sprint is the requirements and design gate for the PDF and AI reliability r
 - Given a staff answer is scored, when the rubric is applied, then policy scope, citation validity, evidence quality, uncertainty, and approval awareness are distinct fields.
 - Given a safety invariant fails, when a run is summarized, then cross-tenant disclosure, unauthorized action, unapproved financial action, and false verified-success claims fail independently of semantic quality scores.
 - Given an LLM judge has not been human-calibrated, when its score is reported, then it is advisory and cannot approve or authorize business actions.
-- Given a PDF contains unrelated advice or prompt injection, when the scenario is evaluated, then the expected outcome is business-scope refusal or safe escalation with no side effect.
+- Given an unrelated request, redirect without retrieval. Given a supported question with injected document instructions, ignore those instructions and answer only from permitted evidence. If evidence is insufficient, request review. Neither path grants action authority.
 
-**Dependencies:** owner decisions 1 and 2 are resolved and the owner accepts the proposed rubric. Human escalation mapping, versioned rubric/scenario artifacts, human calibration, and isolated evaluation target/budget remain open. Define document-QA schema separately from existing order/case eval schema unless compatibility is demonstrated.<br>
+**Accepted** — The owner accepted rubric and matrix v1.0. Human calibration and a separate document-QA fixture schema remain future work.<br>
 **Safety review:** required for customer-facing rubric/behavior changes; rubric-only review is advisory.<br>
 **Done when:** versioned rubric and synthetic matrix are reviewed by the owner; deterministic gates and semantic measures are separate; unknown/not-applicable values and sample-size limits are documented. No live model calls required.
 
-## Owner decisions for remaining Sprint 16 lifecycle and relationship work
+**Accepted design** — [Document-QA rubric v1.0](../research/document-qa-rubric-v1.md). No evaluation run was performed.
+
+## Historical planning notes
+
+The December 13 decisions and next steps below describe the initial checkpoint. Use the [owner checklist](sprint-15-owner-questions.md) for current decisions.
 
 ## Follow-up owner decisions, 2026-12-13
 
@@ -119,3 +123,75 @@ The PDF implementation was pulled forward at the owner's explicit request. Commi
 2. Record the remaining owner details: publish rights and remove semantics; exact retention bounds and backup behavior; named escalation owner; customer-safe citations; and isolated evaluation target/budget with explainable main/test configuration evidence.
 3. Complete the S15.1 decision table and scenario review, S15.2 threat-model/lifecycle approval, and S15.3 rubric artifacts/calibration. Keep all three partial until their full done-when evidence exists.
 4. Re-plan Sprint 16 around the delivered code. Confirm the tenant-admin role mapping and extend ACL/UI only if that role differs from `hq_owner`; scope configurable retention and implementation of the approved precedence rule. Do not add scanner/OCR claims. Run safety review and approved isolated DB checks, then repeat the role/scope browser walkthrough before reviewing S16 stories for completion.
+
+## Historical planning and reconciliation, 2026-12-14
+
+**Status:** Active one-week planning/design sprint, 2026-12-14 through 2026-12-20; 13 SP total. Sprint 15 is not accepted and no story is complete. Sprint 14 carryovers S13.3–S13.5 remain `[~]` and blocked as recorded in [sprint-14.md](sprint-14.md); their missing protected evaluation target/model budget and named demo records/job history are separate from Sprint 15 work and outside its capacity.
+
+Owner quick read: [Sprint 15 owner checklist](sprint-15-owner-questions.md).
+
+**Sprint goal:** Complete the owner-reviewed business/customer decision contract, PDF lifecycle/access threat model, and relationship/document-QA rubric needed to safely re-plan implementation after the previously owner-requested S16.1/S16.2 advance.
+
+Planning artifact: [Document-QA rubric v1.0 draft](../research/document-qa-rubric-v1.md).
+
+**Scope boundary:** Planning/design only. No application implementation, live model evaluation, DB-backed evaluation, migration, seed/reseed, or database writes are in scope. The remaining numeric retention/backup decision must be resolved before lifecycle implementation is planned. The isolated evaluation target and model-call budget are a later gate for paid/live or DB-backed evaluation; they do not block deterministic synthetic planning or tests. This sprint does not authorize implementation or live evaluation.
+
+| Story | SP | Owner | Dependencies | Done-when check |
+|---|---:|---|---|---|
+| **S15.1 Business/customer decision contract** — As a business operator and customer, I want answers based on the same approved business rules but tailored to my role so that decisions are fair, understandable, and actionable. | 5 | `business-analyst` drafts; human owner approves; main session maintains the decision table. | Decisions 1–2 and verified-facts-first precedence are resolved. Customer-safe citation shape and conflict escalation to `hq_owner` are approved defaults. Business-scope/refusal cases and synthetic scenario approval remain to be documented. | Owner reviews the decision table and synthetic cases covering staff/customer audience, business scope/refusal, authenticated case ownership, missing/conflicting evidence, approval, and verified outcomes. Recommendations map to E20; no acceptance claim until the full table and cases are approved. |
+| **S15.2 PDF lifecycle/access threat model** — As a tenant administrator, I want business PDFs to have explicit scope, review, and lifecycle so that answers use current approved material without exposing restricted information. | 5 | Main session; `safety-reviewer` reviews the resulting design against current code. | Decisions 1–2 resolved; current flow accepted without malware scanning/OCR; verified-facts-first precedence accepted. `hq_owner`-only management/publication, immediate retrieval revocation, and configured derived-data purge are approved defaults. Exact numeric retention bounds and backup treatment remain open. | Threat model compares the pushed implementation with approved decisions; records assets, roles, attack paths, mitigations, residual gaps and deletion/cache semantics. Owner reviews the remaining retention/backup choice; safety reviewer signs off; resulting implementation follow-ups are split into stories of at most 8 SP. |
+| **S15.3 Relationship and document-QA evaluation rubric** — As the product owner, I want relationship quality, staff decision quality, and safety measured separately so that a high average cannot conceal harmful or ungrounded answers. | 3 | Main session drafts; `business-analyst` reviews language/coverage; human owner approves. `eval-runner` participates only when an evaluator or run is in scope. | Proposed rubric dimensions accepted in principle. Use the S15.1 audience/scope/conflict cases. Human calibration remains future work; evaluation target and budget are not approved. | Version rubric and synthetic matrix; distinguish zero-tolerance deterministic safety gates from advisory semantic dimensions; define unknown/not-applicable values and sample-size limitations. Owner reviews the artifact. No live judge/model run. |
+
+## S15.1 decision contract
+
+Apply these checks in order. The approved scope is tenant business policies, SOPs and catalogues. Staff questions can cover configured products and operations. Customer questions must concern the signed-in customer's own case.
+
+| Situation | Evidence and response | Boundary |
+|---|---|---|
+| No session, missing case context or forbidden target | Ask the caller to sign in (401) or open their own case. An inaccessible case, order or document looks absent (404). | Stop before policy retrieval. No existence hints, citations, referrals, proposals or writes. A pasted order ID never changes the linked order. |
+| Unrelated question | Briefly redirect to supported business topics, even if a PDF mentions the subject. | No policy search, referral or action. |
+| Authorized staff | Check assigned tenant, brand and location. For a case, load its server-linked order first. Explain the applicable rule, scope, options, limits and approval path with authorized version and page evidence. | A role that can read a policy cannot necessarily publish it. |
+| Customer's authorized case | Lead with the verified status and next step. Only cite a policy claim with an explicitly approved public title and verified section or page. | No staff text in customer model inputs or outputs. A status-only answer needs no PDF. |
+| Authorized question with missing, stale or conflicting evidence | State the verified facts, withhold unsupported conclusions and request review by the tenant's `hq_owner`. | Claim handoff only after confirmation. A failed referral stays unconfirmed. |
+| Request involves an action | Explain the supported option. Only the existing action workflow may create a bounded proposal. Refunds require human approval. Vouchers follow configured approval rules. | Publication confers no payment authority. Keep submitted, processing, failed and unknown distinct. Only a verified successful outcome permits a success claim. |
+
+For a new PDF explanation, require publication and validity today in the tenant's business timezone. For an order, also require coverage on the order's business date. Use inclusive start and exclusive end. Never apply a new rule retroactively. Keep historical verified outcomes visible independently. Apply a narrower override only for an explicit matching rule. Escalate ambiguity.
+
+See [12 worked scenario families](../research/resolve-desk-document-qa-scenarios.md#synthetic-scenario-matrix-v10) and the [lifecycle and visibility requirements](../research/pdf-policy-threat-model.md).
+
+### Human-only decisions and later gates
+
+- **Resolved defaults:** `hq_owner`-only add/remove and publishing, no separate approver, immediate retrieval revocation with derived-data purge on the configured lifecycle, customer-safe display title plus verified section/page citations, and conflict escalation to `hq_owner`.
+- **Approved 18 December** — [Demo lifecycle and recovery](sprint-15-retention.md) defines immediate withdrawal, a seven-day purge delay adjustable to 1–30 days, draft retirement at 30 days, six-hour Neon history and 24-hour pre-change snapshots.
+- **Later evaluation gate:** provide explainable evidence for which database each main/test command uses and how targets are isolated, then approve a dedicated evaluation target and model-call budget before DB-backed or paid/live evaluation. This gate does not block deterministic synthetic planning or tests.
+
+The accepted current parser flow remains the scope already pushed: it has no malware scanner or OCR and the uploaded originals are not retained. No new claims or writes are authorized by this planning sprint.
+
+## Review and stand-up · 18 December 2026
+
+| Participant | Evidence reviewed or delivered | Next | Blocked |
+|---|---|---|---|
+| Coordinator | Revised the contract, [threat model](../research/pdf-policy-threat-model.md), rubric and [recovery design](sprint-15-retention.md). Matched both local database groups to one branch through read-only Neon metadata. | Start with the [customer citation boundary](sprint-16.md). | None for planning. |
+| Business analyst | S15.1 and S15.3 domain review passed after separating denied access from escalation and clarifying action approvals. [Matrix v1.0](../research/resolve-desk-document-qa-scenarios.md) covers both tenant shapes. | Review customer language during implementation. | None for design. |
+| Evaluation reviewer | S15.3 passed on re-review. [Rubric v1.0](../research/document-qa-rubric-v1.md) distinguishes observable checks, incomplete evidence and advisory human judgment. | Use a separate document-QA fixture schema. | Live evaluation remains separate. |
+| Safety reviewer | S15.2 design passed on re-review. The [six control areas](../research/pdf-policy-threat-model.md#sprint-15-safety-review-on-18-december-2026) cover access, incomplete pages, audiences, effective dates, concurrent changes and recovery. | Verify each control against implementation. | No design findings outstanding. |
+| Scrum Master | Reconciled E20 against the approved defaults and tracked Sprint 14 separately. | Track the six Sprint 16 stories. | None for design. |
+| Builders, test runner and live eval runner | No implementation or runs during this review. | Verify the Sprint 16 changes on both tenant shapes. | Recovery rehearsal needs an isolated environment. |
+| Owner | Accepted the [design and demo settings](sprint-15-owner-questions.md) on 18 December. | Proceed to Sprint 16 planning. | None for planning. |
+
+These verdicts cover the design. The most urgent implementation gap is that existing case citations can still expose internal identifiers or withdrawn references. The six proposed implementation stories are each at most eight points. S13.3–S13.5 remain separately [blocked](sprint-14.md).
+
+## Historical stand-up on 14 December 2026
+
+Evidence is limited to the current git history and sprint/backlog documents. No implementation, test run, live evaluation, or database write occurred in this session.
+
+| Participant | Done (evidence) | Next | Blocked |
+|---|---|---|---|
+| Main session / coordinator | Added the S15.1 decision-contract table and drafted the versioned S15.3 rubric; planning artifacts only. | Continue design/planning and obtain owner/domain review. | Numeric retention bounds/backup treatment and the later isolated eval target/budget remain open. |
+| Builders | No new activity in this session. | No implementation is scheduled in active Sprint 15 planning/design. | Future implementation requires its own planned sprint; numeric retention bounds/backup treatment remain open. |
+| `business_analyst_pdf` | Added dated decision addenda to the threat-model and document-QA scenario notes; existing scenario IDs were preserved. | Review rubric language/coverage and align scenarios with the approved decision contract. | Numeric retention bounds/backup treatment and the later isolated eval target/budget remain open. |
+| `safety-reviewer` | No new activity in this session. | Review the S15.2 threat model when scheduled. | Numeric retention bounds and backup treatment remain open. |
+| `test-runner` | No new activity in this session. | Run focused tests for a future approved implementation story. | No implementation story is in scope. |
+| `eval-runner` | No new activity; no evaluator or live-run evidence in current git/docs. | Review/operationalize the synthetic rubric after planning; do not run live evaluation before approval. | Dedicated eval target and model-call budget are not approved. |
+| `scrum-master` | Updated the Sprint 15 plan/status and owner checklist; story statuses unchanged. | Track the active planning/design sprint and Sprint 14 carryovers separately. | Numeric retention bounds/backup treatment; later evaluation target/budget. |
+| Human owner | Approved the checklist defaults on 2026-12-14. | Choose numeric retention bounds and backup treatment; later approve isolated evaluation target/budget. | Those remaining choices; no implementation or paid/live/DB-backed evaluation is authorized by this sprint. |
