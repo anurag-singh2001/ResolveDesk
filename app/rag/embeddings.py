@@ -23,23 +23,33 @@ class Embedder(Protocol):
 class FastEmbedder:
     """The real model. Downloaded (~130 MB) on first use into fastembed's cache."""
 
-    def __init__(self, model_name: str = MODEL_NAME) -> None:
+    def __init__(self, model_name: str = MODEL_NAME, *, local_files_only: bool = False) -> None:
         self.model_name = model_name
         self.model_id = f"fastembed:{model_name}"
+        self.local_files_only = local_files_only
+
+    def fits_input(self, text: str) -> bool:
+        # ONNX uses this exact tokenizer, including special tokens. token_count alone
+        # counts only the surviving window and silently misses truncated input.
+        model = _model(self.model_name, self.local_files_only)
+        encoding = model.model.tokenize([text])[0]
+        return not encoding.overflowing and len(encoding.ids) <= 512
 
     def embed(self, texts: list[str]) -> list[list[float]]:
-        return [[float(x) for x in v] for v in _model(self.model_name).embed(texts)]
+        model = _model(self.model_name, self.local_files_only)
+        return [[float(x) for x in v] for v in model.embed(texts)]
 
     def embed_query(self, text: str) -> list[float]:
         # bge models expect a search prefix on queries only; fastembed's query_embed adds it.
-        return [float(x) for x in next(iter(_model(self.model_name).query_embed(text)))]
+        model = _model(self.model_name, self.local_files_only)
+        return [float(x) for x in next(iter(model.query_embed(text)))]
 
 
 @cache
-def _model(name: str):
+def _model(name: str, local_files_only: bool):
     from fastembed import TextEmbedding  # heavy import: only when the real model is used
 
-    return TextEmbedding(model_name=name)
+    return TextEmbedding(model_name=name, local_files_only=local_files_only)
 
 
 class HashEmbedder:
@@ -47,6 +57,9 @@ class HashEmbedder:
     higher cosine similarity, so retrieval tests behave sensibly without any model."""
 
     model_id = "hash-v1"
+
+    def fits_input(self, text: str) -> bool:
+        return True  # Hashing consumes the entire input.
 
     def embed(self, texts: list[str]) -> list[list[float]]:
         return [self._one(t) for t in texts]

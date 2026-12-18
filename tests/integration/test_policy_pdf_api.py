@@ -15,7 +15,7 @@ from app.rag.embeddings import HashEmbedder
 from tests.helpers import login
 
 
-def _pdf(text: str) -> bytes:
+def _pdf(*texts: str) -> bytes:
     writer = PdfWriter()
     font = writer._add_object(
         DictionaryObject(
@@ -26,14 +26,15 @@ def _pdf(text: str) -> bytes:
             }
         )
     )
-    page = writer.add_blank_page(width=612, height=792)
-    page[NameObject("/Resources")] = DictionaryObject(
-        {NameObject("/Font"): DictionaryObject({NameObject("/F1"): font})}
-    )
-    stream = DecodedStreamObject()
-    escaped = text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
-    stream.set_data(f"BT /F1 12 Tf 72 720 Td ({escaped}) Tj ET".encode())
-    page[NameObject("/Contents")] = writer._add_object(stream)
+    for text in texts:
+        page = writer.add_blank_page(width=612, height=792)
+        page[NameObject("/Resources")] = DictionaryObject(
+            {NameObject("/Font"): DictionaryObject({NameObject("/F1"): font})}
+        )
+        stream = DecodedStreamObject()
+        escaped = text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+        stream.set_data(f"BT /F1 12 Tf 72 720 Td ({escaped}) Tj ET".encode())
+        page[NameObject("/Contents")] = writer._add_object(stream)
     output = BytesIO()
     writer.write(output)
     return output.getvalue()
@@ -43,7 +44,11 @@ def _pdf(text: str) -> bytes:
 def patch_embedder(monkeypatch):
     from app.api import routes_policies
 
-    monkeypatch.setattr(routes_policies, "FastEmbedder", HashEmbedder)
+    def cached_embedder(*, local_files_only):
+        assert local_files_only
+        return HashEmbedder()
+
+    monkeypatch.setattr(routes_policies, "FastEmbedder", cached_embedder)
 
 
 @pytest.fixture
@@ -71,6 +76,7 @@ def _upload(
     uploaded_docs,
     tenant_slug,
     text="Refunds are available for verified missing items.",
+    pdf=None,
     **overrides,
 ):
     data = {
@@ -85,7 +91,7 @@ def _upload(
         "/policies/uploads",
         headers=headers,
         data=data,
-        files={"file": ("policy.pdf", _pdf(text), "application/pdf")},
+        files={"file": ("policy.pdf", pdf if pdf is not None else _pdf(text), "application/pdf")},
     )
     if response.status_code == 201:
         uploaded_docs.append((tenant_id_for(tenant_slug), response.json()["doc_key"]))
@@ -107,6 +113,37 @@ def test_hq_uploads_draft_and_customer_cannot_browse_it(api, seeded, tenant, upl
     assert doc["doc_key"] not in {d["id"] for d in api.get("/policies", headers=customer).json()}
     assert api.get(f"/policies/{doc['doc_key']}/1", headers=customer).status_code == 404
     assert api.get("/policies/manage", headers=customer).status_code == 403
+
+
+def test_incomplete_or_malformed_pdf_leaves_no_draft(api, seeded, tenant, uploaded_docs):
+    cfg = seeded[tenant.name]
+    hq = _headers(api, cfg, "hq_owner")
+    topic = "pdf_unreadable"
+    for data, reason in (
+        (_pdf("Private note", "", "Tail"), "Page 2"),
+        (b"%PDF-1.7\nPrivate note", "could not be read"),
+    ):
+        response = _upload(api, hq, uploaded_docs, cfg.slug, pdf=data, topic=topic)
+        assert response.status_code == 422
+        assert reason in response.text and "Private note" not in response.text
+    assert all(d["topic"] != topic for d in api.get("/policies/manage", headers=hq).json())
+
+
+def test_failed_indexing_leaves_no_draft(api, seeded, tenant, uploaded_docs, monkeypatch):
+    cfg = seeded[tenant.name]
+    hq = _headers(api, cfg, "hq_owner")
+    topic = "pdf_bad_embedding"
+    pdf = _pdf("Private note", "Final clause")
+
+    def fail(self, texts):
+        raise RuntimeError(texts[0])
+
+    for embed in (fail, lambda self, texts: [self._one(texts[0])]):
+        monkeypatch.setattr(HashEmbedder, "embed", embed)
+        response = _upload(api, hq, uploaded_docs, cfg.slug, pdf=pdf, topic=topic)
+        assert response.status_code == 503
+        assert "No draft was saved" in response.text and "Private note" not in response.text
+    assert all(d["topic"] != topic for d in api.get("/policies/manage", headers=hq).json())
 
 
 def test_non_hq_staff_cannot_upload(api, seeded, tenant, uploaded_docs):
@@ -142,24 +179,33 @@ def test_publish_exposes_pdf_to_staff_and_rag_then_revoke_removes_it(
 
     cfg = seeded[tenant.name]
     hq = _headers(api, cfg, "hq_owner")
-    response = _upload(api, hq, uploaded_docs, cfg.slug)
+    tail = "lateconfirmation"
+    pdf = _pdf("Refunds for verified missing items.", "coverage " * 390 + tail)
+    response = _upload(api, hq, uploaded_docs, cfg.slug, pdf=pdf)
     assert response.status_code == 201, response.text
     doc = response.json()
+    assert doc["page_count"] == 2 and doc["chunk_count"] >= 4
     assert api.post(f"/policies/{doc['doc_key']}/publish", headers=hq).status_code == 200
     staff_docs = api.get("/policies", headers=hq).json()
     published = next(d for d in staff_docs if d["id"] == doc["doc_key"])
     assert published["sections"][0]["page_start"] == 1
+    assert published["sections"][-1]["text"].endswith(tail)
 
     tid = tenant_id_for(cfg.slug)
     with tenant_session(tid, app_engine) as session:
         found = search_policies(
             session,
             HashEmbedder(),
-            "verified missing items refund",
+            tail,
+            include_pdfs=True,
+            k=1,
             as_of=datetime.now(UTC).date(),
             topic="pdf_missing_items",
         )
-    assert any(c.doc_key == doc["doc_key"] and c.page_start == 1 for c in found.citations)
+    assert any(
+        c.doc_key == doc["doc_key"] and c.page_start == 2 and tail in c.text
+        for c in found.citations
+    )
 
     assert api.post(f"/policies/{doc['doc_key']}/revoke", headers=hq).status_code == 200
     assert doc["doc_key"] not in {d["id"] for d in api.get("/policies", headers=hq).json()}
@@ -167,7 +213,8 @@ def test_publish_exposes_pdf_to_staff_and_rag_then_revoke_removes_it(
         after_revoke = search_policies(
             session,
             HashEmbedder(),
-            "verified missing items refund",
+            tail,
+            include_pdfs=True,
             as_of=datetime.now(UTC).date(),
             topic="pdf_missing_items",
         )

@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import io
 import re
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
 from pypdf import PdfReader
@@ -33,6 +34,14 @@ class PdfChunk:
     page_end: int
     heading: str
     content: str
+    char_start: int
+
+    def embedding_text(self, title: str) -> str:
+        return _embedding_prefix(title, self.heading) + self.content
+
+
+def _embedding_prefix(title: str, heading: str) -> str:
+    return f"{title}. {heading}. "
 
 
 @dataclass(frozen=True)
@@ -42,7 +51,9 @@ class ParsedPolicyPdf:
     chunks: list[PdfChunk]
 
 
-def parse_policy_pdf(data: bytes) -> ParsedPolicyPdf:
+def parse_policy_pdf(
+    data: bytes, *, title: str = "", fits_input: Callable[[str], bool] | None = None
+) -> ParsedPolicyPdf:
     if not data:
         raise PdfPolicyError("PDF is empty")
     if len(data) > MAX_PDF_BYTES:
@@ -58,35 +69,39 @@ def parse_policy_pdf(data: bytes) -> ParsedPolicyPdf:
             raise PdfPolicyError("PDF has no pages")
         if page_count > MAX_PDF_PAGES:
             raise PdfPolicyError("PDF exceeds the 100 page limit")
-        pages = [
-            (i + 1, _clean_text(page.extract_text() or "")) for i, page in enumerate(reader.pages)
-        ]
+        pages = []
+        total = 0
+        for number, page in enumerate(reader.pages, start=1):
+            try:
+                text = _clean_text(page.extract_text() or "")
+            except Exception:
+                raise PdfPolicyError(
+                    f"Page {number} could not be read. Upload a text PDF."
+                ) from None
+            if not text:
+                raise PdfPolicyError(
+                    f"Page {number} has no extractable text. Upload a text PDF without blank "
+                    "or scanned pages."
+                )
+            total += len(text)
+            if total > MAX_EXTRACTED_CHARS:
+                raise PdfPolicyError("PDF contains too much extracted text")
+            pages.append(text)
     except PdfPolicyError:
         raise
     except Exception as exc:
         raise PdfPolicyError("PDF could not be read") from exc
 
-    if not any(text.strip() for _, text in pages):
-        raise PdfPolicyError("PDF has no extractable text; scanned PDFs are not supported")
-    if sum(len(text) for _, text in pages) > MAX_EXTRACTED_CHARS:
-        raise PdfPolicyError("PDF contains too much extracted text")
     chunks: list[PdfChunk] = []
-    for page_number, text in pages:
-        if not text.strip():
-            continue
+    for page_number, text in enumerate(pages, start=1):
         heading = _page_heading(text, page_number)
-        for piece in _split_text(text):
-            chunks.append(
-                PdfChunk(
-                    number=len(chunks) + 1,
-                    page_start=page_number,
-                    page_end=page_number,
-                    heading=heading,
-                    content=piece,
-                )
-            )
-            if len(chunks) > MAX_PDF_CHUNKS:
+        prefix = _embedding_prefix(title, heading)
+        for start, piece in _windows(text, prefix, fits_input):
+            if len(chunks) >= MAX_PDF_CHUNKS:
                 raise PdfPolicyError("PDF creates too many policy chunks")
+            chunks.append(
+                PdfChunk(len(chunks) + 1, page_number, page_number, heading, piece, start)
+            )
     if not chunks:
         raise PdfPolicyError("PDF has no usable text")
     return ParsedPolicyPdf(hashlib.sha256(data).hexdigest(), page_count, chunks)
@@ -107,42 +122,33 @@ def _page_heading(text: str, page_number: int) -> str:
 
 
 def _split_text(text: str) -> list[str]:
-    """Prefer paragraphs/sentences, then split long blocks with bounded overlap."""
-    blocks = [b.strip() for b in re.split(r"\n\s*\n", text) if b.strip()]
-    out: list[str] = []
-    current = ""
-    for block in blocks:
-        if len(block) > MAX_CHUNK_CHARS:
-            if current:
-                out.append(current)
-                current = ""
-            out.extend(_split_long_block(block))
-            continue
-        candidate = f"{current}\n\n{block}".strip() if current else block
-        if len(candidate) <= MAX_CHUNK_CHARS:
-            current = candidate
-        else:
-            out.append(current)
-            overlap = current[-CHUNK_OVERLAP_CHARS:]
-            current = f"{overlap}\n\n{block}".strip()
-    if current:
-        out.append(current)
-    return out
+    return [piece for _, piece in _windows(text, "", None)]
 
 
-def _split_long_block(block: str) -> list[str]:
-    parts: list[str] = []
-    start = 0
-    while start < len(block):
-        end = min(start + MAX_CHUNK_CHARS, len(block))
-        if end < len(block):
-            boundary = max(block.rfind(". ", start, end), block.rfind(" ", start, end))
-            if boundary > start + MAX_CHUNK_CHARS // 2:
-                end = boundary + 1
-        piece = block[start:end].strip()
-        if piece:
-            parts.append(piece)
-        if end >= len(block):
-            break
-        start = max(end - CHUNK_OVERLAP_CHARS, start + 1)
-    return parts
+def _windows(
+    text: str, prefix: str, fits_input: Callable[[str], bool] | None
+) -> Iterator[tuple[int, str]]:
+    """Slice the cleaned page without dropping characters, even at dense token boundaries."""
+    start = covered = 0
+    while covered < len(text):
+        end = min(start + MAX_CHUNK_CHARS, len(text))
+        while True:
+            if end < len(text):
+                boundary = max(text.rfind("\n", start, end), text.rfind(" ", start, end))
+                if boundary > max(covered, (start + end) // 2):
+                    end = boundary + 1
+            piece = text[start:end]
+            if fits_input is None or fits_input(prefix + piece):
+                break
+            # Dense text can overflow the tokenizer well below the character cap.
+            # Sacrifice overlap before rejecting a page that cannot make progress.
+            end = (start + end) // 2
+            if end <= covered:
+                if start == covered:
+                    raise PdfPolicyError(
+                        "PDF text exceeds the indexing limit. Try a shorter title."
+                    )
+                start, end = covered, min(covered + MAX_CHUNK_CHARS, len(text))
+        yield start, piece
+        covered = end
+        start = end - min(CHUNK_OVERLAP_CHARS, len(piece) // 3)

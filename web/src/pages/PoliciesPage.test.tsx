@@ -86,6 +86,7 @@ describe("policies page", () => {
     renderApp("/policies");
     expect(await screen.findByRole("heading", { name: "Business PDF policies" })).toBeInTheDocument();
     expect(screen.getByLabelText(/^PDF file/)).toHaveAttribute("accept", "application/pdf,.pdf");
+    expect(screen.getByText(/excluded from case answers and customer views/i)).toBeInTheDocument();
   });
 
   it("does not show PDF management to customers", async () => {
@@ -132,7 +133,7 @@ describe("policies page", () => {
       "GET /policies/rules-summary": { body: rules },
       "GET /policies/manage": { body: [] },
       "GET /policies/scopes": { body: { brands: [], locations: [] } },
-      "POST /policies/uploads": { status: 201, body: { doc_key: "late_policy", title: "Late policy", status: "draft" } },
+      "POST /policies/uploads": { status: 201, body: { doc_key: "late_policy", title: "Late policy", status: "draft", page_count: 2, chunk_count: 4 } },
     });
     seedSession();
     renderApp("/policies");
@@ -142,7 +143,7 @@ describe("policies page", () => {
     fireEvent.change(screen.getByLabelText("Document title"), { target: { value: "Late policy" } });
     fireEvent.change(screen.getByLabelText("Topic key"), { target: { value: "late_delivery" } });
     fireEvent.submit(screen.getByRole("button", { name: "Upload PDF for review" }).closest("form") as HTMLFormElement);
-    expect(await screen.findByText(/not searchable or visible to customers until published/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Indexed 2 pages in 4 chunks.*not searchable/i)).toBeInTheDocument();
     const upload = requests.calls.find((call) => call.path === "/policies/uploads");
     expect(upload?.body).toBeInstanceOf(FormData);
     expect((upload?.body as FormData).get("file")).toBeInstanceOf(File);

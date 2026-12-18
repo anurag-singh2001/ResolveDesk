@@ -111,6 +111,12 @@ touches order history and does nothing when `APP_ENV` is not `dev`). Without tha
 never reach the demo database (this is what once left a voucher stuck at *processing*).
 `make sweep` finishes or reconciles any interrupted payout.
 
+**PDF uploads** use a cached local embedding model. Before the first upload, run
+`uv run python -c "from app.rag.embeddings import FastEmbedder; FastEmbedder().embed(['warmup'])"`
+under the API service account to populate the cache. No uploaded text leaves the service for
+embedding. Every page needs extractable text. Review images and tables against the original
+before publishing because the parser does no OCR. An indexing failure leaves no new draft.
+
 LLM choice: `LLM_PROVIDER=groq`, `LLM_FALLBACK_PROVIDER=gemini` and `ENGINE_MODE=agents`
 in `.env` give the setup the evals below used. `ENGINE_MODE` defaults to `deterministic`: a
 no-LLM rule path where the customer picks the category instead of writing free text.

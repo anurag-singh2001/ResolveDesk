@@ -5,6 +5,7 @@ plain text. Any signed-in role may read; RLS confines the session to one organiz
 another tenant's document is simply absent (404, hard rule 8).
 """
 
+import math
 import re
 import uuid
 from datetime import date, datetime
@@ -17,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_clock, get_tenant_context, not_found, tenant_db
 from app.core.i18n import normalize
-from app.core.models import Brand, Location, PolicyChunk, PolicyDocument
+from app.core.models import EMBEDDING_DIMS, Brand, Location, PolicyChunk, PolicyDocument
 from app.core.tenancy import TenantContext
 from app.engine.remedy_choice import customer_language
 from app.engine.rules_summary import RulesSummary, build_rules_summary
@@ -277,7 +278,7 @@ def policy_scopes(
 
 
 @router.post("/policies/uploads", status_code=status.HTTP_201_CREATED)
-async def upload_policy_pdf(
+def upload_policy_pdf(
     file: Annotated[UploadFile, File(...)],
     title: Annotated[str, Form(min_length=2, max_length=200)],
     topic: Annotated[str, Form(min_length=2, max_length=64)],
@@ -297,11 +298,6 @@ async def upload_policy_pdf(
     _require_hq(ctx)
     if file.content_type not in {"application/pdf", "application/octet-stream"}:
         raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "Upload must be a PDF")
-    data = await file.read(MAX_PDF_BYTES + 1)
-    try:
-        parsed = parse_policy_pdf(data)
-    except PdfPolicyError as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from None
     if effective_to is not None and effective_to <= effective_from:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Invalid effective date range")
     if not re.fullmatch(r"[a-z0-9_ -]+", topic.lower()):
@@ -327,10 +323,26 @@ async def upload_policy_pdf(
         if location_id is None:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Unknown location scope")
 
-    # Chunk+embed all pages before any policy rows are written; failure leaves no partial draft.
-    inputs = [f"{title}. {chunk.heading}. {chunk.content}" for chunk in parsed.chunks]
-    embedder = FastEmbedder()
-    vectors = embedder.embed(inputs)
+    # The request holds a tenant transaction. Never download a model here. Validate all
+    # windows and vectors before inserting even the parent row.
+    data = file.file.read(MAX_PDF_BYTES + 1)
+    try:
+        embedder = FastEmbedder(local_files_only=True)
+        parsed = parse_policy_pdf(data, title=title, fits_input=embedder.fits_input)
+        inputs = [chunk.embedding_text(title) for chunk in parsed.chunks]
+        vectors = embedder.embed(inputs)
+        if len(vectors) != len(inputs) or any(
+            len(vector) != EMBEDDING_DIMS or not any(vector) or not all(map(math.isfinite, vector))
+            for vector in vectors
+        ):
+            raise ValueError("Invalid PDF embedding batch")
+    except PdfPolicyError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from None
+    except Exception:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "PDF indexing failed. No draft was saved. Ask an operator to check the local model.",
+        ) from None
     key = _doc_key(title, version)
     doc_id = uuid.uuid4()
     doc = PolicyDocument(
@@ -367,6 +379,8 @@ async def upload_policy_pdf(
                     "number": str(chunk.number),
                     "page_start": chunk.page_start,
                     "page_end": chunk.page_end,
+                    "char_start": chunk.char_start,
+                    "char_end": chunk.char_start + len(chunk.content),
                     "model": embedder.model_id,
                 },
             )

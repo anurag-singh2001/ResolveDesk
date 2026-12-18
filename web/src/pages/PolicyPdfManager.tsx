@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { api } from "../api/endpoints";
-import { errorMessage } from "../api/client";
+import { ApiError, errorMessage } from "../api/client";
 import type { ManagedPolicyDoc } from "../api/types";
 import { Alert, Badge, Button, Card, EmptyState, Loading } from "../components/ui";
 import { useApi } from "../lib/useApi";
@@ -47,12 +47,16 @@ export function PolicyPdfManager() {
     setProblem(null);
     setMessage(null);
     try {
-      await api.uploadPolicyPdf(payload);
+      const draft = await api.uploadPolicyPdf(payload);
       formEl.reset();
-      setMessage("PDF uploaded for review. It is not searchable or visible to customers until published.");
+      const pages = draft.page_count === 1 ? "1 page" : `${draft.page_count} pages`;
+      const chunks = draft.chunk_count === 1 ? "1 chunk" : `${draft.chunk_count} chunks`;
+      setMessage(`Indexed ${pages} in ${chunks}. This draft is not searchable. Review the original before publishing.`);
       reload();
     } catch (err) {
-      setProblem(errorMessage(err));
+      setProblem(err instanceof ApiError && err.status === 503
+        ? "PDF indexing is unavailable. Ask an operator to check the local model before retrying."
+        : errorMessage(err));
     } finally {
       setBusy(false);
     }
@@ -79,7 +83,7 @@ export function PolicyPdfManager() {
       <div>
         <h2 id="pdf-policy-manager-title" className="font-montserrat text-lg font-semibold text-foreground">Business PDF policies</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Upload tenant policy, SOP, and catalogue PDFs. New files stay in draft until you publish them; only published files can be used in answers.
+          Upload policy, SOP and catalogue PDFs. Publishing lets authorized staff read the document within its scope. PDFs are excluded from case answers and customer views.
         </p>
       </div>
       {message && <Alert tone="success">{message}</Alert>}
@@ -89,7 +93,7 @@ export function PolicyPdfManager() {
           <label className="text-sm font-medium text-foreground sm:col-span-2">
             PDF file
             <input required name="file" type="file" accept="application/pdf,.pdf" className="mt-1.5 block w-full rounded-md border border-border p-2 text-sm" />
-            <span className="mt-1 block text-xs font-normal text-muted-foreground">Use business policy, SOP, or catalogue content. The server checks file safety and extractable text.</span>
+            <span className="mt-1 block text-xs font-normal text-muted-foreground">Up to 10 MB and 100 pages. Every page needs selectable text. Check images and tables against the original.</span>
           </label>
           <label className="text-sm font-medium text-foreground">
             Document title
@@ -135,7 +139,8 @@ export function PolicyPdfManager() {
                   <p className="mt-1 text-xs text-muted-foreground">
                     {doc.topic} · v{doc.version} · {doc.scope} · {doc.page_count ?? "—"} pages · {doc.chunk_count} chunks · from {doc.in_force_from}{doc.in_force_to ? ` to ${doc.in_force_to}` : ""}
                   </p>
-                  {doc.status !== "published" && <p className="mt-1 text-xs text-muted-foreground">Not searchable or customer-visible until published.</p>}
+                  {doc.status === "draft" && <p className="mt-1 text-xs text-muted-foreground">Private draft for HQ review.</p>}
+                  {doc.status === "revoked" && <p className="mt-1 text-xs text-muted-foreground">Withdrawn from staff browsing.</p>}
                 </div>
                 <div className="flex gap-2">
                   {(doc.status === "draft" || doc.status === "quarantined") && (
