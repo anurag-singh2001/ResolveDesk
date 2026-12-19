@@ -46,6 +46,24 @@ def _users(cfg):
     return customer.email, hq.email
 
 
+def test_policy_lists_have_a_fixed_query_budget(api, app_engine, ingested, tenant):
+    from tests.integration.test_query_counts import _Count
+
+    cfg = ingested[tenant.name]
+    hq = login(api, cfg.slug, _users(cfg)[1])
+    with _Count(app_engine) as management:
+        managed = api.get("/policies/manage", headers=hq)
+    with _Count(app_engine) as browsing:
+        visible = api.get("/policies", headers=hq)
+    assert managed.status_code == visible.status_code == 200
+    counts = {d["doc_key"]: d["chunk_count"] for d in managed.json()}
+    assert len(counts) > 1 and visible.json()
+    assert all(counts[d["id"]] == len(d["sections"]) > 0 for d in visible.json())
+    # Tenant setup and identity, documents, brands, locations, then one count or content query.
+    assert len(management.statements) <= 6
+    assert len(browsing.statements) <= 6
+
+
 def test_lists_current_documents_with_sections_for_customer_and_staff(
     api, app_engine, ingested, tenant
 ):

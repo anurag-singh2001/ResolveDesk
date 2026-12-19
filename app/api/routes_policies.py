@@ -107,27 +107,41 @@ def _scope_label(doc: PolicyDocument, brands: dict, locations: dict) -> str:
     return "org"
 
 
-def _sections(db: Session, doc: PolicyDocument) -> list[SectionOut]:
+def _sections(db: Session, docs: list[PolicyDocument]) -> dict[uuid.UUID, list[SectionOut]]:
+    """Load only the documents already authorized for this reader in one round trip."""
+    keys = {d.id: d.doc_key for d in docs}
+    sections: dict[uuid.UUID, list[SectionOut]] = {key: [] for key in keys}
+    if not keys:
+        return sections
     rows = db.execute(
         select(
+            PolicyChunk.document_id,
             PolicyChunk.section_ref,
             PolicyChunk.heading,
             PolicyChunk.content,
             PolicyChunk.meta,
-        ).where(PolicyChunk.document_id == doc.id)
-    ).all()
-    out = [
-        SectionOut(
-            id=_number(ref),
-            anchor=anchor_for(doc.doc_key, _number(ref)),
-            title=heading,
-            text=content,
-            page_start=meta.get("page_start") if isinstance(meta, dict) else None,
-            page_end=meta.get("page_end") if isinstance(meta, dict) else None,
         )
-        for ref, heading, content, meta in rows
-    ]
-    return sorted(out, key=lambda s: _order(s.id))
+        .join(PolicyDocument, PolicyDocument.id == PolicyChunk.document_id)
+        .where(
+            PolicyChunk.document_id.in_(list(keys)),
+            PolicyChunk.tenant_id == PolicyDocument.tenant_id,
+            PolicyDocument.status == "published",
+        )
+    )
+    for doc_id, ref, heading, content, meta in rows:
+        sections[doc_id].append(
+            SectionOut(
+                id=_number(ref),
+                anchor=anchor_for(keys[doc_id], _number(ref)),
+                title=heading,
+                text=content,
+                page_start=meta.get("page_start") if isinstance(meta, dict) else None,
+                page_end=meta.get("page_end") if isinstance(meta, dict) else None,
+            )
+        )
+    for group in sections.values():
+        group.sort(key=lambda s: _order(s.id))
+    return sections
 
 
 def _visible(doc: PolicyDocument, ctx: TenantContext) -> bool:
@@ -151,14 +165,22 @@ def _doc_key(title: str, version: int) -> str:
     return f"pdf_{uuid.uuid4().hex}"
 
 
-def _managed_out(db: Session, doc: PolicyDocument) -> ManagedPolicyOut:
+def _managed_docs(db: Session, docs: list[PolicyDocument]) -> list[ManagedPolicyOut]:
+    """Resolve names and count chunks once for the whole HQ list, including drafts."""
     brands, locations = _scope_names(db)
-    count = (
-        db.scalar(
-            select(func.count()).select_from(PolicyChunk).where(PolicyChunk.document_id == doc.id)
-        )
-        or 0
+    counts = dict(
+        db.execute(
+            select(PolicyChunk.document_id, func.count())
+            .where(PolicyChunk.document_id.in_([d.id for d in docs]))
+            .group_by(PolicyChunk.document_id)
+        ).all()
     )
+    return [_managed_out(d, brands, locations, counts.get(d.id, 0)) for d in docs]
+
+
+def _managed_out(
+    doc: PolicyDocument, brands: dict, locations: dict, count: int
+) -> ManagedPolicyOut:
     return ManagedPolicyOut(
         doc_key=doc.doc_key,
         title=doc.title,
@@ -192,6 +214,8 @@ def list_policies(
         .order_by(PolicyDocument.title, PolicyDocument.doc_key)
     ).all()
     brands, locations = _scope_names(db)
+    visible = [d for d in docs if _visible(d, ctx)]
+    sections = _sections(db, visible)
     return [
         PolicyOut(
             id=d.doc_key,
@@ -201,10 +225,10 @@ def list_policies(
             in_force_from=d.effective_from,
             in_force_to=d.effective_to,
             scope=_scope_label(d, brands, locations),
-            sections=_sections(db, d),
+            sections=sections[d.id],
         )
-        for d in docs
-        if _visible(d, ctx)
+        for d in visible
+        if sections[d.id]  # Do not show even the title if withdrawn during the read.
     ]
 
 
@@ -236,7 +260,7 @@ def get_policy_section(
     doc = db.scalar(select(PolicyDocument).where(PolicyDocument.doc_key == doc_key))
     if doc is None or doc.status != "published" or not _visible(doc, ctx):
         raise not_found()
-    found = next((s for s in _sections(db, doc) if s.id == section), None)
+    found = next((s for s in _sections(db, [doc])[doc.id] if s.id == section), None)
     if found is None:
         raise not_found()
     return PolicySectionOut(
@@ -259,7 +283,7 @@ def manage_policies(
     docs = db.scalars(
         select(PolicyDocument).order_by(PolicyDocument.title, PolicyDocument.id)
     ).all()
-    return [_managed_out(db, doc) for doc in docs]
+    return _managed_docs(db, list(docs))
 
 
 @router.get("/policies/scopes", response_model=PolicyScopesOut)
@@ -386,7 +410,7 @@ def upload_policy_pdf(
             )
         )
     db.flush()
-    return _managed_out(db, doc)
+    return _managed_docs(db, [doc])[0]
 
 
 @router.post("/policies/{doc_key}/publish", response_model=ManagedPolicyOut)
@@ -403,7 +427,7 @@ def publish_policy(
         raise HTTPException(status.HTTP_409_CONFLICT, "Only draft policies can be published")
     doc.status = "published"
     db.flush()
-    return _managed_out(db, doc)
+    return _managed_docs(db, [doc])[0]
 
 
 @router.post("/policies/{doc_key}/revoke", response_model=ManagedPolicyOut)
@@ -422,4 +446,4 @@ def revoke_policy(
         raise HTTPException(status.HTTP_409_CONFLICT, "Policy is already revoked")
     doc.status = "revoked"
     db.flush()
-    return _managed_out(db, doc)
+    return _managed_docs(db, [doc])[0]

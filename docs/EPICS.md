@@ -48,7 +48,7 @@ Definition of Done (all must hold before `[x]`):
 | 13 | 2026-11-03 (acceptance reviewed 2026-12-09) | Hardening; 13/28 SP verified, with S13.3–S13.5 carried over as partial |
 | 14 | 2026-12-12 → 2026-12-13 (proposed) | Sprint 13 carry-overs remain blocked by missing demo data/job history and unapproved eval target/budget |
 | 15 | 2026-12-14 → 2026-12-20 | 13 SP design accepted by owner; S15.1–S15.3 closed with decision, threat-model, rubric, and retention evidence |
-| 16 | Proposed · 31 SP | Planning only; ordered backlog starts with S16.2a customer-surface protection; no implementation or DB work authorized by this planning entry |
+| 16 | Active from 2026-12-19 · 31 SP | S16.2a and S16.1a in verification on `test` (10 SP). Four stories remain queued. |
 
 ---
 
@@ -233,15 +233,15 @@ Verified 13 of 28 SP on 9 December 2026. The [Sprint 13 acceptance review](sprin
 - [~] S13.4 Demo reseed, Spice Route ROI and staff mobile walkthrough (5 SP). Staff mobile walkthrough recorded. Offer expiry, demo reseed and displayed measurement need evidence.
 - [~] S13.5 Queue controls, order-card language and demo sweep (5 SP). Component checks passed. Demo sweep needs a run record.
 
-## E20 · Customer trust, business-context documents, and AI reliability — Sprint 15+ (Sprint 16 planning)
+## E20 · Customer trust, business-context documents, and AI reliability — Sprint 15+ (Sprint 16 active)
 
-The owner confirmed PDF scope and own-case customer access on 2026-12-13, then explicitly requested implementation. Commit `5d48e3b` was pushed to `test` and `main` after local browser checks, focused PDF API tests, unit/web suites, and green CI on both branches. The code advanced ahead of the Sprint 15 design gate; see [sprint-15.md](sprints/sprint-15.md). On 2026-12-18, all three reviewers approved the corrected design and the owner accepted the revised Sprint 15 design, approved the proposed demo retention and backup settings, and chose to proceed to Sprint 16 planning. S15.1–S15.3 design stories are closed below. Sprint 16 remains planning only at 31 SP, in the order shown below, starting with S16.2a. The isolated evaluation target and budget remain a separate gate before live or DB-backed evaluation. No implementation or database action is included in the Sprint 16 planning decision.
+The owner confirmed PDF scope and own-case customer access on 2026-12-13. The initial upload and retrieval implementation shipped in `5d48e3b` before [Sprint 15](sprints/sprint-15.md) closed. On 2026-12-18 the three reviewers and owner accepted the revised design, including demo retention and recovery. [Sprint 16](sprints/sprint-16.md) started on 2026-12-19. Its first two stories are in verification on `test`. Live or database-backed model evaluation still requires a separate isolated target and budget.
 
 - [x] S15.1 Business/customer decision contract (5 SP, business-analyst + product owner) — owner accepted the revised decision contract and scenario matrix; audience, scope/refusal, ownership, evidence conflicts, approvals and verified outcomes are specified in the dated artifacts. Design-only closure; no behavior verification implied. [Owner acceptance 2026-12-18; docs/sprints/sprint-15.md; docs/research/resolve-desk-document-qa-scenarios.md]
 - [x] S15.2 PDF lifecycle/access threat model (5 SP, main session + safety-reviewer) — revised threat model passed safety review and owner accepted the design, including `hq_owner`-only management/publication, immediate revocation, configured purge, citation boundary, retention bounds and demo backup settings. Current parser has no OCR or malware scanning. Design-only closure; no implementation or DB change implied. [Safety review 2026-12-18; owner acceptance 2026-12-18; docs/research/pdf-policy-threat-model.md; docs/sprints/sprint-15-retention.md]
 - [x] S15.3 Relationship and document-QA evaluation rubric (3 SP, main session + business-analyst) — owner accepted the revised rubric and synthetic scenario matrix; deterministic safety gates are separate from advisory relationship measures. No evaluator or live run claimed or required for design closure. [Reviewer approvals and owner acceptance 2026-12-18; docs/research/document-qa-rubric-v1.md; docs/research/resolve-desk-document-qa-scenarios.md]
-- [ ] S16.2a Protect customer case and approval surfaces (5 SP, API + safety) — first in the proposed [Sprint 16](sprints/sprint-16.md) order; suppress unapproved PDF content, citations and metadata; verify authorization before evidence lookup.
-- [ ] S16.1a Complete tenant-scoped PDF extraction (5 SP, builder) — proposed; reject partial extraction/embedding and prove complete page coverage, bounded chunks and retrieval.
+- [~] S16.2a Protect customer case and approval surfaces (5 SP, API + safety) — `766d57d` checks access and suppresses unapproved PDF evidence. Integration verification continues on `test`.
+- [~] S16.1a Complete tenant-scoped PDF extraction (5 SP, builder) — `dd73501` checks complete page and embedding coverage. `0b8e88e` refreshes published content. See [verification evidence](sprints/sprint-16.md#verification-on-19-december-2026).
 - [ ] S16.1b Reviewed PDF publication and HQ management (5 SP, builder) — proposed; bind review and public metadata to the version; only `hq_owner` manages/publishes in v1.
 - [ ] S16.2b Revalidate scoped retrieval and resumed workflows (8 SP, builder) — proposed; check authority, precedence, revocation and verified outcomes across retrieval, caches and resumed work.
 - [ ] S16.3 Tenant-configured derivative lifecycle (5 SP, builder) — proposed; implement the owner-approved demo settings with preview-first cleanup and verified backup expiry; no cleanup job or database setting has been activated.

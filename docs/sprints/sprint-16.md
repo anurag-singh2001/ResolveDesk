@@ -1,12 +1,12 @@
 # Sprint 16 · Secure PDF ingestion and scoped retrieval
 
-Planning opened after Sprint 15 owner acceptance · 18 December 2026 · E20 · 31 points across six stories. Schedule at kickoff. [Sprint 15 decisions](sprint-15-owner-questions.md) and the [safety review](../research/pdf-policy-threat-model.md#sprint-15-safety-review-on-18-december-2026) define the scope. Commit `5d48e3b` already delivered draft upload, indexing and basic publication. Estimates cover the remaining work.
+**Active from 19 December 2026** · E20 · 31 points across six stories. S16.2a and S16.1a are in verification on `test` (10 SP). Four stories remain queued. [Sprint 15 decisions](sprint-15-owner-questions.md) and the [safety review](../research/pdf-policy-threat-model.md#sprint-15-safety-review-on-18-december-2026) define the scope. Commit `5d48e3b` already delivered draft upload, indexing and basic publication.
 
 **Goal** — Staff can trust the applicable rule and customers receive only approved evidence from their own case. A withdrawn PDF cannot support a new decision.
 
 ## Implementation order
 
-Start with S16.2a. Existing customer citations can include internal identifiers and revoked sources. Until explicit public approval exists, suppress PDF citations and keep restricted content out of customer answer generation. Preserve verified status and existing authorized Markdown behavior.
+Until explicit public approval exists, suppress PDF citations and keep restricted content out of customer answer generation. Preserve verified status and existing authorized Markdown behavior.
 
 | Story and owner | User outcome and acceptance check | Dependency and evidence |
 |---|---|---|
@@ -16,6 +16,13 @@ Start with S16.2a. Existing customer citations can include internal identifiers 
 | S16.2b · 8 SP · retrieval and workflow | As staff I can rely on current evidence after a pause. Given a stale source, wrong date, changed membership or conflicting rule, when retrieving, citing, resuming or dispatching, recheck authority and block unsafe work. Use explicit rule IDs for precedence. Allow only reviewed public passages for customers. Preserve verified outcomes without replay. | After 1b. DQA-01/02/03/06/07/08/10/11/12, including injected text, cached answers, stale approval, concurrent withdrawal and idempotent reconciliation. Check API, model inputs and UI. |
 | S16.3 · 5 SP · lifecycle | As an HQ owner I can control when retired data is purged. Given two tenants with different settings, when cleanup runs, apply the [approved lifecycle](sprint-15-retention.md) only to eligible PDF derivatives for the correct tenant. Show deadlines, preview counts, respect holds and report overdue failures. | After 1b. Keep destructive cleanup disabled until S16.4 passes and activation is authorized. Test boundary instants, retries, untrusted demo clock, audit redaction, stale references, draft expiry and active-policy preservation. |
 | S16.4 · 3 SP · operations and safety | As an operator I can recover safely. Given an isolated synthetic restore older than a revocation, when recovery is rehearsed, verify no withdrawn material or completed payment returns to active use. Without independent evidence keep restored PDFs disabled. | After 2b and 3. Record restore point, isolation, reconciliation checks, copy expiry and cleanup evidence. Use a disposable target. |
+
+## Verification on 19 December 2026
+
+- **Build and safety** — S16.2a (`766d57d`) and S16.1a reached `test` together. Safety review passed. CI passed for the [initial push](https://github.com/anurag-singh2001/ResolveDesk/actions/runs/50366628689) at `dd73501` and the [refresh fix](https://github.com/anurag-singh2001/ResolveDesk/actions/runs/50463932374) at `0b8e88e`. All 12 policy-page tests and the production web build passed.
+- **Local embedding model** — Both demo PDFs and a dense synthetic PDF produced 19 valid 384-dimensional vectors across five pages. The cleaned text had no gaps. A query for the last clause ranked its chunk first.
+- **Browser** — BrewCo and Spice Route HQ owners uploaded, published and revoked walkthrough copies. Scoped staff could read the published documents without management controls. Customers saw no uploaded PDFs. The first run exposed stale text after publication. After the fix, the Spice Route link and text appeared without a reload and both test copies disappeared from browsing on revocation. The 390 px Spice Route walkthrough also checked the customer's empty case list.
+- **Next** — Finish the integration tests against `resolvedesk_test`, including both restricted staff scopes. Slow HQ loading prompted work to batch policy queries. Verify the query count and browser behavior before closing either story.
 
 ## Parallel work and integration
 

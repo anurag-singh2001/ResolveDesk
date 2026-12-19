@@ -289,6 +289,29 @@ def test_scoped_pdf_hidden_outside_assigned_brand_or_location(
     assert api.get(f"/policies/{key}/1", headers=staff).status_code == 404
 
 
+def test_withdrawal_during_browse_hides_title_and_text(
+    api, seeded, tenant, uploaded_docs, monkeypatch
+):
+    from app.api import routes_policies
+
+    cfg = seeded[tenant.name]
+    hq = _headers(api, cfg, "hq_owner")
+    title = "Synthetic policy withdrawn during read"
+    key = _upload(api, hq, uploaded_docs, cfg.slug, title=title).json()["doc_key"]
+    assert api.post(f"/policies/{key}/publish", headers=hq).status_code == 200
+    original = routes_policies._sections
+
+    def after_withdrawal(db, docs):
+        assert key in {d.doc_key for d in docs}
+        assert api.post(f"/policies/{key}/revoke", headers=hq).status_code == 200
+        return original(db, docs)
+
+    monkeypatch.setattr(routes_policies, "_sections", after_withdrawal)
+    result = api.get("/policies", headers=hq)
+    assert result.status_code == 200
+    assert key not in result.text and title not in result.text
+
+
 def test_customer_pdf_case_citation_hides_internal_title_when_section_is_missing(
     api, app_engine, seeded, tenant, uploaded_docs
 ):
