@@ -1,6 +1,6 @@
 # Sprint 16 · Secure PDF ingestion and scoped retrieval
 
-**Active from 19 December 2026** · E20 · 31 points across six stories. S16.2a and S16.1a are complete on `test` at `162afa5` (10 SP). Four stories remain open (21 SP). [Sprint 15 decisions](sprint-15-owner-questions.md) and the [safety review](../research/pdf-policy-threat-model.md#sprint-15-safety-review-on-18-december-2026) define the scope. Commit `5d48e3b` already delivered draft upload, indexing and basic publication.
+**Active from 19 December 2026** · E20 · 31 points across six stories. S16.2a, S16.1a and S16.1b are verified on `test` through `2655dc5` (15 SP). Three stories remain open (16 SP). S16.2b is next. [Sprint 15 decisions](sprint-15-owner-questions.md) and the [safety review](../research/pdf-policy-threat-model.md#sprint-15-safety-review-on-18-december-2026) define the scope. Commit `5d48e3b` already delivered draft upload, indexing and basic publication.
 
 **Goal** — Staff can trust the applicable rule and customers receive only approved evidence from their own case. A withdrawn PDF cannot support a new decision.
 
@@ -24,7 +24,14 @@ Until explicit public approval exists, suppress PDF citations and keep restricte
 - **Browser** — BrewCo and Spice Route HQ owners uploaded, published and revoked walkthrough copies. Scoped staff could read the published documents without management controls. Customers saw no uploaded PDFs. The first run exposed stale text after publication. After the fix, the Spice Route link and text appeared without a reload and both test copies disappeared from browsing on revocation. The 390 px Spice Route walkthrough also checked the customer's empty case list.
 - **Integration** — The first focused run against `resolvedesk_test` passed 58 checks with two skips. The final policy suite passed 33/33, including the replacement brand and location checks, whole-file rejection on incomplete extraction or indexing, and a six-query limit per list. Across both runs, 73 distinct checks passed. The case and approval tests preserved authorized Markdown links and excluded private PDF references on both tenant shapes.
 - **Final browser check** — After `162afa5` batched authorized reads, the HQ lists and document cards appeared in about 3.2 and 3.7 seconds across the two demos. Original policies remained available and both revoked copies stayed out of browsing. The case owner saw the verified pending status. A different customer and a different tenant received identical denial messages.
-- **Acceptance on test** — [CI for `162afa5`](https://github.com/anurag-singh2001/ResolveDesk/actions/runs/50464460731) passed with 813 Python tests, one inapplicable refund-cap skip, 262 web tests and a successful production build. `make lint` passed with 323 files formatted. The HQ, franchisee and location manager manuals reflect the new behavior. S16.1b is next.
+- **Acceptance on test** — [CI for `162afa5`](https://github.com/anurag-singh2001/ResolveDesk/actions/runs/50464460731) passed with 813 Python tests, one inapplicable refund-cap skip, 262 web tests and a successful production build. `make lint` passed with 323 files formatted. The HQ, franchisee and location manager manuals reflect the new behavior.
+
+### S16.1b · HQ publication review
+
+- **Acceptance on test** — [CI for `2655dc5`](https://github.com/anurag-singh2001/ResolveDesk/actions/runs/50509841159) passed with 837 Python tests, one skip, 278 web tests and a successful production build. Safety re-review, `make lint` and `make docs-check` passed.
+- **Database checks** — The first run passed 247 checks. A connection closed during `seeded_history` setup, leaving 16 decision-source tests with setup errors. All 16 passed on retry, bringing the total to 263 distinct passing checks. Only `resolvedesk_test` moved to migration 0039. The demo stayed at 0037.
+- **Browser** — With real local embeddings, the HQ reviewers compared the file hash and reconstructed page text with each original. BrewCo approved one exact passage for future use. Spice Route published for staff only at a 390 px viewport. In both businesses, scoped staff had read-only access, customers saw no PDF and HQ revoked the walkthrough copies.
+- **Next** — S16.2b will recheck permission, scope and withdrawal when retrieving evidence and resuming work. PDF passages remain excluded from customer answers.
 
 ## Parallel work and integration
 

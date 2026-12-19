@@ -6,7 +6,8 @@ Developers record decisions, verification and follow-up here. Expand recent Git 
 
 - **Change** — Added migration 0039, HQ page review, category and original-file confirmation, optional approval of one exact passage, and serialized publication and withdrawal.
 - **Why** — A business owner needs to know which content, audience and effective dates the approval covers. Existing publications stay staff-only.
-- **Verification** — Test database migrated with forced RLS intact. Safety re-review, 16 review unit tests, 27 policy and Help tests, lint and generated reference checks passed. See the Sprint 16 record for integration, browser and CI results.
+- **Verification** — [Test CI](https://github.com/anurag-singh2001/ResolveDesk/actions/runs/50509841159) passed at `2655dc5`. Test database migrated with forced RLS intact. Safety re-review, lint, generated references and 263 distinct database checks passed, including 16 retried after a connection closed during fixture setup. Compared extracted text and file hashes with both demo originals, checked both publication modes, scoped staff, customers and withdrawal. See the Sprint 16 record for details.
+- **Rollout** — Only the test database was migrated during verification. Upgrade the demo through Alembic to 0039 before running this API against it. No seed or refresh is required for this schema change.
 - **Next** — Keep PDF evidence out of customer answers until S16.2b validates current authority and scope.
 
 ## 2026-12-19 · Developer handbook
