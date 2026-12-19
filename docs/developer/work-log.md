@@ -2,6 +2,13 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-20 · S16.2b · Verification complete on test
+
+- **Change** — Verified the case policy and workflow changes through `53b988b`. The tracker shows four of six Sprint 16 stories complete, worth 23 of 31 points.
+- **Why** — Withdrawal must stop stale work without erasing a confirmed customer outcome.
+- **Verification** — Lint, generated references, docs checks, build and CI passed. Unit tests passed 851 with one skip. All 291 web tests passed. The full database run passed 2,022 with 16 skips and two voucher failures. Both passed after the fix in a focused rerun with 257 passes and two skips. Browser tests covered two businesses, HQ and manager scope, customer isolation, mobile layout, policy withdrawal and confirmed simulated vouchers. See `docs/sprints/sprint-16.md` for the run breakdown.
+- **Next** — S16.3 covers retention settings and preview. No live model evaluation, real payments or demo content changes were part of this release.
+
 ## 2026-12-20 · S16.2b · Keep voucher eligibility checks on first send
 
 - **Change** — Restored `evaluate_proposal` for new vouchers in `voucher_executor.py`. Existing execution keys can still be looked up after withdrawal.

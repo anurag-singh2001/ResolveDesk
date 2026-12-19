@@ -50,7 +50,7 @@ Definition of Done (all must hold before `[x]`):
 | 13 | 2026-11-03 (acceptance reviewed 2026-12-09) | Hardening; 13/28 SP verified, with S13.3–S13.5 carried over as partial |
 | 14 | 2026-12-12 → 2026-12-13 (proposed) | Sprint 13 carry-overs remain blocked by missing demo data/job history and unapproved eval target/budget |
 | 15 | 2026-12-14 → 2026-12-20 | 13 SP design accepted by owner; S15.1–S15.3 closed with decision, threat-model, rubric, and retention evidence |
-| 16 | Active from 2026-12-19 · 31 SP | S16.2a, S16.1a and S16.1b verified on `test` (15 SP). Three stories remain open (16 SP). S16.2b is in progress. |
+| 16 | Active from 2026-12-19 · 31 SP | S16.2a, S16.1a, S16.1b and S16.2b verified on `test` (23 SP). Two stories remain open (8 SP). S16.3 is next. |
 
 ---
 
@@ -245,7 +245,7 @@ The owner confirmed PDF scope and own-case customer access on 2026-12-13. The in
 - [x] S16.2a Protect customer case and approval surfaces (5 SP, API + safety) — `766d57d` checks access and suppresses unapproved PDF evidence. Both tenant shapes passed case, approval and scope checks on `test` [`162afa5`].
 - [x] S16.1a Complete tenant-scoped PDF extraction (5 SP, builder) — `dd73501` checks complete page and embedding coverage. `0b8e88e` refreshes published content. Both tenant shapes passed ingestion and disclosure checks on `test` [`162afa5`].
 - [x] S16.1b Reviewed PDF publication and HQ management (5 SP, builder) — HQ review binds publication and any approved passage to the exact PDF version. Both tenant shapes passed publication, access and withdrawal checks on `test` [`2655dc5`].
-- [~] S16.2b Revalidate scoped retrieval and resumed workflows (8 SP, builder) — check authority, precedence, revocation and verified outcomes across retrieval, caches and resumed work.
+- [x] S16.2b Revalidate scoped retrieval and resumed workflows (8 SP, builder) — Scoped case guidance, withdrawal, approval authority and provider reconciliation verified for both businesses on `test` [`53b988b`].
 - [ ] S16.3 Tenant-configured derivative lifecycle (5 SP, builder) — proposed; implement the owner-approved demo settings with preview-first cleanup and verified backup expiry; no cleanup job or database setting has been activated.
 - [ ] S16.4 Isolated recovery rehearsal and operations (3 SP, builder + safety) — proposed; exercise the recovery procedure with synthetic data on a disposable target after S16.2b and S16.3.
 - [ ] S17.1 Staff/customer relationship-centered answer flows (estimate after S15 decisions; builder) — proposed only; requires audience-specific disclosure, business-scope refusal, grounded citations and browser walkthroughs.

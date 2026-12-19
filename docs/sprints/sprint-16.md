@@ -1,6 +1,6 @@
 # Sprint 16 · Secure PDF ingestion and scoped retrieval
 
-**Active from 19 December 2026** · E20 · 31 points across six stories. S16.2a, S16.1a and S16.1b are verified on `test` through `2655dc5` (15 SP). Three stories remain open (16 SP). S16.2b is in progress. [Sprint 15 decisions](sprint-15-owner-questions.md) and the [safety review](../research/pdf-policy-threat-model.md#sprint-15-safety-review-on-18-december-2026) define the scope. Commit `5d48e3b` already delivered draft upload, indexing and basic publication.
+**Active from 19 December 2026** · E20 · 31 points across six stories. S16.2a, S16.1a, S16.1b and S16.2b verified on `test` (23 SP). Two stories remain open (8 SP). S16.3 is next. [Sprint 15 decisions](sprint-15-owner-questions.md) and the [safety review](../research/pdf-policy-threat-model.md#sprint-15-safety-review-on-18-december-2026) define the scope. Commit `5d48e3b` already delivered draft upload, indexing and basic publication.
 
 **Goal** — Staff can trust the applicable rule and customers receive only approved evidence from their own case. A withdrawn PDF cannot support a new decision.
 
@@ -33,12 +33,15 @@ Until explicit public approval exists, suppress PDF citations and keep restricte
 - **Browser** — With real local embeddings, the HQ reviewers compared the file hash and reconstructed page text with each original. BrewCo approved one exact passage for future use. Spice Route published for staff only at a 390 px viewport. In both businesses, scoped staff had read-only access, customers saw no PDF and HQ revoked the walkthrough copies.
 - **Next** — S16.2b will recheck permission, scope and withdrawal when retrieving evidence and resuming work. PDF passages remain excluded from customer answers.
 
-## S16.2b verification in progress · 20 December 2026
+## S16.2b verification · 20 December 2026
 
 - Applied 0038 and 0039 to the demo. Runtime isolation and business data counts were unchanged. No reseed or refresh.
 - Added opt-in case policies, reviewed customer excerpts, scope checks and decision revalidation. Stale decisions require review. In-flight operations keep their original provider key.
 - The safety reviewer found no issues. The focused workflow suite passed 73 checks. Browser checks covered both tenant packs, manager permissions, same-business and cross-business denial, HQ withdrawal and the handbook. The first phone check exposed grid overflow. The fixed layout fit at 360 and 390 pixels.
-- Full regression and CI checks remain open.
+- Implementation `ac1c967`, HQ routing and staff page reference `6bfd0d0`, voucher eligibility correction `53b988b`. [Test branch CI](https://github.com/anurag-singh2001/ResolveDesk/actions/runs/50545789662) passed. Local lint, generated references, docs checks, web build, 291 web tests and 851 unit tests passed. One unit check did not apply to the tenant.
+- Neon test database passed 36 original checks and six additional checks. The disposable PostgreSQL 16 + pgvector run covered all 2,040 integration, isolation and chaos checks. It passed 2,022 with 16 skips and two voucher refusal failures. The shared validator was restored. Both failures passed in the targeted rerun of 259 checks (257 passed, two configuration skips). The separate HQ routing and graph rerun passed 187 with two configuration skips. Rerun counts overlap the original suite.
+- On the fixed build, browser reports for quality and food quality showed only the approved customer passage. Staff saw the correct version and page. Each simulated voucher stayed within its business limits. Withdrawal removed the passage while preserving verified issuance. The handbook search, RAG guide, log and progress display were checked locally.
+- No live model or payment provider was used. Demo content remains unchanged. S16.3 will cover retention preview and lifecycle settings. Cleanup remains disabled.
 
 ## Parallel work and integration
 
