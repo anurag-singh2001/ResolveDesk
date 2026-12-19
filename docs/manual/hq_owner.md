@@ -176,7 +176,14 @@ The page also has a **Simulated clock** card. **Reset demo** is shown but switch
 
 ## Policies
 
-Open **Policies** in the menu to read the policy documents in force for your business. Each document shows its version and the date it came into force, and every section has a link you can copy to point a colleague at the exact clause. Older versions are not listed, but a link to one still opens. Policy text is shown as plain text exactly as written; nothing in it is run or followed as an instruction.
+Open **Policies** to read current policies for your business and assigned locations or brands. Each document shows its version and effective date. A section link works only for colleagues with access. Links to revoked PDFs stop working.
+
+Only HQ owners can manage **Business PDF policies**. In this demo, uploaded PDFs are for staff reference. They stay out of case answers, approval citations and customer views.
+
+1. Choose a business policy, SOP or catalogue PDF with selectable text on every page. The limit is 10 MB and 100 pages. Keep your original file.
+2. Enter the title, topic key, version and effective dates. Select the whole business, one brand or one location. Choose **Upload PDF for review**.
+3. Check the page and chunk counts. If a page has no extractable text, correct the file and upload it again. The app cannot read scanned pages or verify images and tables. Check them against your original.
+4. Confirm the scope and dates before choosing **Publish**. To withdraw a published document, choose **Revoke**. Its record stays in **Uploaded documents**, and staff can no longer open it.
 
 **Rules in plain words** at the top of the page lists, for each issue category, what a customer gets and who decides (instant or a team member). As staff you also see the pack version, the date the settings last changed, and a table of the settings behind the rules, showing whether each value is the pack default or a tenant override. Change a setting and this summary changes with it; it is generated from the same rules the system applies.
 

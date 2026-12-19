@@ -745,3 +745,10 @@ The owner approved every recommendation in docs/research/owner-decisions-money-p
 - Withdraw retired versions immediately. Purge derivatives after seven days by default, configurable by HQ from 1 to 30 days. Retire drafts at 30 days. Keep this separate from support-message retention because case history and policy versions have different purposes.
 - Keep the existing six-hour history. Before risky changes take a snapshot with an explicit 24-hour expiry. Use [isolated recovery](sprints/sprint-15-retention.md) and reconcile every later withdrawal and purge. An in-place rollback would affect the demo and test databases together.
 - The demo can be rebuilt from fixtures. Short-lived copies limit retention of obsolete policy content. Revisit the recovery window before accepting irreplaceable data. This approval covers design only.
+
+## 2026-12-19 — PDF evidence during the first Sprint 16 increment
+
+- Publishing makes an uploaded policy readable by authorized staff. Keep uploaded text out of case retrieval until the business can approve a specific passage, version and audience. Filtering only the final citation would still let restricted text influence an answer.
+- Previous agent runs saved the references selected by the model. Those references cannot prove which passages influenced its explanation. Approval screens retain verified checks and visible sources and withhold the model's free-text reason.
+- Require extractable text on every page and verify each chunk against the local tokenizer, including the title and heading. Reject incomplete indexing before writing a draft. A character limit alone cannot prevent token truncation.
+- Refreshing Markdown manages only file-backed policies. Uploaded PDFs have an independent lifecycle. Mixing those inventories could remove uploads absent from the Markdown folder.

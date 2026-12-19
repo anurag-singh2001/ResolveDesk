@@ -1,6 +1,6 @@
 # Sprint 16 · Secure PDF ingestion and scoped retrieval
 
-**Active from 19 December 2026** · E20 · 31 points across six stories. S16.2a and S16.1a are in verification on `test` (10 SP). Four stories remain queued. [Sprint 15 decisions](sprint-15-owner-questions.md) and the [safety review](../research/pdf-policy-threat-model.md#sprint-15-safety-review-on-18-december-2026) define the scope. Commit `5d48e3b` already delivered draft upload, indexing and basic publication.
+**Active from 19 December 2026** · E20 · 31 points across six stories. S16.2a and S16.1a are complete on `test` at `162afa5` (10 SP). Four stories remain open (21 SP). [Sprint 15 decisions](sprint-15-owner-questions.md) and the [safety review](../research/pdf-policy-threat-model.md#sprint-15-safety-review-on-18-december-2026) define the scope. Commit `5d48e3b` already delivered draft upload, indexing and basic publication.
 
 **Goal** — Staff can trust the applicable rule and customers receive only approved evidence from their own case. A withdrawn PDF cannot support a new decision.
 
@@ -22,7 +22,9 @@ Until explicit public approval exists, suppress PDF citations and keep restricte
 - **Build and safety** — S16.2a (`766d57d`) and S16.1a reached `test` together. Safety review passed. CI passed for the [initial push](https://github.com/anurag-singh2001/ResolveDesk/actions/runs/50366628689) at `dd73501` and the [refresh fix](https://github.com/anurag-singh2001/ResolveDesk/actions/runs/50463932374) at `0b8e88e`. All 12 policy-page tests and the production web build passed.
 - **Local embedding model** — Both demo PDFs and a dense synthetic PDF produced 19 valid 384-dimensional vectors across five pages. The cleaned text had no gaps. A query for the last clause ranked its chunk first.
 - **Browser** — BrewCo and Spice Route HQ owners uploaded, published and revoked walkthrough copies. Scoped staff could read the published documents without management controls. Customers saw no uploaded PDFs. The first run exposed stale text after publication. After the fix, the Spice Route link and text appeared without a reload and both test copies disappeared from browsing on revocation. The 390 px Spice Route walkthrough also checked the customer's empty case list.
-- **Next** — Finish the integration tests against `resolvedesk_test`, including both restricted staff scopes. Slow HQ loading prompted work to batch policy queries. Verify the query count and browser behavior before closing either story.
+- **Integration** — The first focused run against `resolvedesk_test` passed 58 checks with two skips. The final policy suite passed 33/33, including the replacement brand and location checks, whole-file rejection on incomplete extraction or indexing, and a six-query limit per list. Across both runs, 73 distinct checks passed. The case and approval tests preserved authorized Markdown links and excluded private PDF references on both tenant shapes.
+- **Final browser check** — After `162afa5` batched authorized reads, the HQ lists and document cards appeared in about 3.2 and 3.7 seconds across the two demos. Original policies remained available and both revoked copies stayed out of browsing. The case owner saw the verified pending status. A different customer and a different tenant received identical denial messages.
+- **Acceptance on test** — [CI for `162afa5`](https://github.com/anurag-singh2001/ResolveDesk/actions/runs/50464460731) passed with 813 Python tests, one inapplicable refund-cap skip, 262 web tests and a successful production build. `make lint` passed with 323 files formatted. The HQ, franchisee and location manager manuals reflect the new behavior. S16.1b is next.
 
 ## Parallel work and integration
 
