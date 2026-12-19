@@ -34,7 +34,7 @@ from app.core.models import (
     Transaction,
 )
 from app.core.tenancy import TenantContext
-from app.engine.approvals import check_usable
+from app.engine.approvals import check_usable, evaluate_proposal
 from app.engine.eligibility import order_facts
 from app.engine.executor import (
     EXEC_FORWARD,
@@ -190,15 +190,23 @@ def _start_once(engine, ctx, proposal_id, now) -> "_Job | VoucherResult":
         order_id = s.scalar(select(Case.transaction_id).where(Case.id == proposal.case_id))
         s.execute(select(Transaction.id).where(Transaction.id == order_id).with_for_update())
         case = s.scalar(select(Case).where(Case.id == proposal.case_id).with_for_update())
-        params = proposal.params
-        inp = get_action(ACTION)().Input.model_validate_json(json.dumps(params))
         existing = s.scalar(select(Execution).where(Execution.proposal_id == proposal.id))
         if existing is not None and existing.status in TERMINAL:
             return VoucherResult(
                 existing.status, existing.idempotency_key, existing.provider_reference
             )
-        # Provider reads must remain possible even when the original policy is gone.
-        _, facts = order_facts(s, inp.transaction_id, exclude_proposal=proposal.id)
+        if existing is not None:
+            # Lookup by key must remain possible after withdrawal. Dispatch still rechecks.
+            inp = get_action(ACTION)().Input.model_validate_json(json.dumps(proposal.params))
+            _, facts = order_facts(s, inp.transaction_id, exclude_proposal=proposal.id)
+        else:
+            approval = s.scalar(select(Approval).where(Approval.proposal_id == proposal.id))
+            usable = check_usable(approval, proposal, now)
+            if not usable.ok:
+                raise ExecutionRefused(usable.reason)
+            _, inp, facts, result = evaluate_proposal(s, ctx, proposal, now)
+            if not result.ok:
+                raise ExecutionRefused("not_eligible: " + "; ".join(result.errors))
         job = _Job(
             key=existing.idempotency_key if existing else voucher_key(proposal.id),
             customer_reference=str(case.customer_id),  # from the case row, never from params
@@ -209,13 +217,6 @@ def _start_once(engine, ctx, proposal_id, now) -> "_Job | VoucherResult":
         )
         if existing is not None:
             return job
-        approval = s.scalar(select(Approval).where(Approval.proposal_id == proposal.id))
-        usable = check_usable(approval, proposal, now)
-        if not usable.ok:
-            raise ExecutionRefused(usable.reason)
-        result = get_action(ACTION)().validate(ctx, inp, facts)
-        if not result.ok:
-            raise ExecutionRefused("not_eligible: " + "; ".join(result.errors))
         s.add(
             Execution(
                 tenant_id=ctx.tenant_id,

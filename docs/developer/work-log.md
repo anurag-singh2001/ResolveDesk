@@ -2,6 +2,13 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-20 · S16.2b · Keep voucher eligibility checks on first send
+
+- **Change** — Restored `evaluate_proposal` for new vouchers in `voucher_executor.py`. Existing execution keys can still be looked up after withdrawal.
+- **Why** — Two regression tests exposed that separating provider lookup had also bypassed the shared validator and fair-use audit checks on first send.
+- **Verification** — Both refusal tests now pass. The safety reviewer cleared the change. The preceding HQ and staff-page update passed 187 focused checks with two configuration skips. Browser checks confirmed the staff page reference, exact customer excerpt and withdrawal.
+- **Next** — Complete voucher and recovery regression checks before promotion.
+
 ## 2026-12-20 · S16.2b · Route policy escalations to HQ
 
 - **Change** — Added a policy review flag to graph and execution escalations. The case owner subscriber can hand a previously assigned case to HQ. Staff see the page of an approved passage.
