@@ -19,6 +19,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.12"
@@ -26,6 +28,10 @@ jobs:
       - run: uv sync --frozen
       - run: uv run ruff check .
       - run: uv run ruff format --check app tests mocks migrations scripts
+      - name: Check developer references and implementation log
+        env:
+          DOCS_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: uv run python -m scripts.developer_docs --check --base "$DOCS_BASE"
       - run: uv run pytest -q tests/unit
 
   web:
@@ -44,3 +50,9 @@ jobs:
       - run: npm ci
       - run: npm test -- --run
       - run: npm run build
+      - name: Keep developer handbook out of production assets
+        run: |
+          if grep -rEl 'Developer handbook|/__developer/activity|docs/developer/work-log.md' dist/; then
+            echo 'Found developer-only content in the production build'
+            exit 1
+          fi

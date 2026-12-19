@@ -752,3 +752,9 @@ The owner approved every recommendation in docs/research/owner-decisions-money-p
 - Previous agent runs saved the references selected by the model. Those references cannot prove which passages influenced its explanation. Approval screens retain verified checks and visible sources and withhold the model's free-text reason.
 - Require extractable text on every page and verify each chunk against the local tokenizer, including the title and heading. Reject incomplete indexing before writing a draft. A character limit alone cannot prevent token truncation.
 - Refreshing Markdown manages only file-backed policies. Uploaded PDFs have an independent lifecycle. Mixing those inventories could remove uploads absent from the Markdown folder.
+
+## 2026-12-19 — Developer documentation and sprint evidence
+
+- Serve the handbook through the local Vite web app at `/docs`. This preserves FastAPI's interactive reference and keeps internal project details out of the production UI. Keep the development server private.
+- Derive the tracker from `docs/EPICS.md`, API operations from OpenAPI and tables from ORM metadata. A separate database for documentation would duplicate state and require access even for offline reading.
+- Pair a limited Git activity list with dated engineering notes. Commits alone cannot prove acceptance or explain a decision. CI checks the generated references and requires work-log changes alongside implementation changes.

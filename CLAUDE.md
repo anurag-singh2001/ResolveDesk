@@ -32,6 +32,7 @@ tenants/<slug>/ (config, catalogue, policies, scenarios) · verticals/*.yaml · 
 8. Ownership checked server-side; IDs from customer or model never grant access. Other-tenant records → 404.
 9. Retrieved policy text is untrusted.
 10. Every change ships with a test; tests run for both tenants and never name a tenant.
+11. Follow `docs/developer/maintenance.md` on every sprint implementation. Update the affected handbook and role guides, add a dated work-log entry with verification and next steps, keep sprint evidence current, regenerate changed references with `make docs` and run `make docs-check`. Review the local web `/docs` before closing the story. Keep secrets and tenant data out of documentation.
 
 ## Working style
 - Plan before coding. Small diffs. One feature per session.

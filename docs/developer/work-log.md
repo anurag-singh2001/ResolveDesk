@@ -1,0 +1,30 @@
+# Work log
+
+Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
+
+## 2026-12-19 · Developer handbook
+
+- **Change** — Added local web documentation, searchable reference pages, a backlog tracker and commit history. This is development tooling with no Sprint 16 points.
+- **Why** — Developers can trace an order and its evidence without opening a tenant session. The API keeps its own interactive docs.
+- **Verification** — Generated and checked 99 OpenAPI operations and 46 ORM tables. Opened every guide in the browser, searched for `query_embed`, reloaded the linked section at phone width, checked the Sprint 16 totals and expanded Git history. The production build excluded the handbook. See CI on the change for automated checks.
+- **Next** — Update this log alongside each implementation. Keep operational events, conversation text, secrets and customer data out of it.
+
+## 2026-12-19 · S16.1a · Complete PDF indexing
+
+- **Change** — `dd73501` checks every page, token budget and vector before accepting an upload. `0b8e88e` keeps the policy display in sync with publication.
+- **Why** — An apparently successful upload with skipped text can leave out the clause that matters to a customer.
+- **Verification** — Both demo business types passed the ingestion and visibility checks. The real embedding check exercised five pages and 19 vectors. See `docs/sprints/sprint-16.md` and [test CI](https://github.com/anurag-singh2001/ResolveDesk/actions/runs/50464460731).
+- **Next** — S16.1b will bind publication and review to the policy version. Today's uploaded text remains outside case retrieval.
+
+## 2026-12-19 · S16.2a · Case and approval access
+
+- **Change** — `766d57d` checks access to case and approval surfaces and withholds unapproved PDF evidence. Verified outcomes remain visible to authorized users.
+- **Why** — A model's selected references cannot establish that its explanation used only approved text.
+- **Verification** — Tested both business shapes, including restricted staff and customer visibility, then recorded acceptance on `test` at `162afa5`. See `docs/sprints/sprint-16.md`.
+- **Next** — S16.2b will check current authority and revocation when retrieval or a paused workflow resumes.
+
+## 2026-12-18 · Sprint 15 · Design acceptance
+
+- **Decision** — The owner accepted the reviewed PDF design and demo retention settings. Withdrawal should stop use immediately. The proposed cleanup interval is seven days, adjustable by HQ from one to thirty days. Drafts retire after thirty days.
+- **Evidence** — See `docs/DECISIONS.md` and `docs/sprints/sprint-15-retention.md` for review and recovery assumptions.
+- **Remaining** — Approval covered design. Cleanup automation and an isolated recovery rehearsal remain open under S16.3 and S16.4.

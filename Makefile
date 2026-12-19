@@ -8,6 +8,13 @@ T ?=
 db-check:
 	uv run python -m scripts.db_check
 
+.PHONY: docs docs-check
+docs:
+	uv run python -m scripts.developer_docs
+
+docs-check:
+	uv run python -m scripts.developer_docs --check
+
 up: db-check
 
 down:

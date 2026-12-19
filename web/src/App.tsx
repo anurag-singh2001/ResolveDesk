@@ -1,6 +1,7 @@
 import { lazy, Suspense, type ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useAuth } from "./auth/session";
+import { developerMode } from "./lib/developerMode";
 import { AppShell } from "./components/AppShell";
 import { EmptyState, Loading } from "./components/ui";
 import { canSeeGrowth, canSeeInsights, homePath, isStaff } from "./lib/roles";
@@ -28,6 +29,7 @@ const PrivacyRequestsPage = lazy(() => import("./pages/PrivacyRequestsPage").the
 const ReadableExportPage = lazy(() => import("./pages/ReadableExportPage").then((m) => ({ default: m.ReadableExportPage })));
 const ReportProblemPage = lazy(() => import("./pages/ReportProblemPage").then((m) => ({ default: m.ReportProblemPage })));
 const PlatformApp = lazy(() => import("./platform/PlatformApp").then((m) => ({ default: m.PlatformApp })));
+const DeveloperDocs = import.meta.env.DEV ? lazy(() => import("./developer/DeveloperDocs")) : null;
 
 /** Hides screens a role has no use for. Access itself is enforced by the API on every call. */
 function Only({ when, children }: { when: boolean; children: ReactNode }) {
@@ -42,6 +44,9 @@ function NotFound() {
  * business session. */
 export function App() {
   const { pathname } = useLocation();
+  if (developerMode && DeveloperDocs && (pathname === "/docs" || pathname.startsWith("/docs/"))) {
+    return <Suspense fallback={<Loading />}><DeveloperDocs /></Suspense>;
+  }
   if (pathname === "/platform" || pathname.startsWith("/platform/")) {
     return (
       <Suspense fallback={<Loading />}>

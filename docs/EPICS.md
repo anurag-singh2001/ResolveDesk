@@ -27,6 +27,8 @@ Definition of Done (all must hold before `[x]`):
 - `make lint` clean.
 - Safety review done where required (money, approvals, tenancy, RLS, migrations, customer text, platform role).
 - Docs and manuals updated (README, RUNBOOK, SCENARIOS, DECISIONS as relevant).
+- With each implementation, follow the [handbook maintenance guide](developer/maintenance.md). Update the affected developer pages at `/docs` and add a dated [work log entry](developer/work-log.md) with the story, change, verification evidence and outstanding checks.
+- Keep story status in `docs/EPICS.md`, the source for the `/docs` progress tracker. Regenerate references with `make docs` and run `make docs-check` before closing the story.
 - Browser walkthrough done for UI stories.
 - CI green on the pushed branch.
 

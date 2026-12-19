@@ -1,0 +1,67 @@
+# Workflows and agent execution
+
+Follow a report from its order to the final provider check. The database records what the business authorized and what actually happened. Use the graph to understand how the system reached a proposal.
+
+## From an order to a case
+
+In `web/src/pages/ReportProblemPage.tsx` a customer selects an issue on `/orders/:orderId/report`. A category triggers `GET /orders/{order_id}/remedy-options`. The server calculates eligible options, amounts and timing. The form sends the selected remedy, category and message to `POST /cases`. Free text sends a null category.
+
+`app/api/routes_cases.py` checks identity and mode. `app/engine/cases.py` locks the customer and checks for an active case on that order. Active states are `open`, `investigating`, `awaiting_info`, `awaiting_approval` and `executing`. A repeat report reuses the case, recording messages up to the 50-message limit. A reply during `awaiting_info` schedules a resume.
+
+- **Categorized report.** `resolver.py` uses business rules directly, including when agent mode is enabled. `ENGINE_MODE=deterministic` is the default and returns 422 for a missing category.
+- **Uncategorized report.** With `ENGINE_MODE=agents`, a new investigating case schedules `agent_runner.run_agents` after commit. The customer follows progress in `/cases/:caseId`.
+
+## LangGraph state and routing
+
+`app/engine/graph.py` defines `CaseState`. The identifiers are `tenant_id`, `case_id` and `run_id`. Routing uses `category`, `need`, `proposal_id`, `approval_status`, `execution_status`, `outcome` and `step_count`. Message text, evidence, citations and drafts stay in working memory during a run. `checkpoint.py` uses a direct autocommit connection to schema `lg`. Checkpoint tables lack tenant RLS, so derive the thread key `tenant_id:case_id` only from trusted context. Read durable decisions from application tables when resuming.
+
+| Node | What happens | Alternate path |
+| --- | --- | --- |
+| `classify` | Reuse a known category or validate structured classification against the pack. Observe reply language. | Missing details or confidence below 0.6 leads to `ask`. Privacy grievances go to staff. |
+| `investigate` | Gather evidence from the linked order. | Missing order leads to `ask`. |
+| `ask` and `wait_info` | Send a templated question and interrupt. | Resume on the reply and classify again. |
+| `policy` | Search with category and message in the order's business context. | Missing or conflicting policy escalates. |
+| `resolve` | `decide_remedy` computes the permitted action and ceiling from verified facts. The model drafts within that action's schema. | No permitted action, `none` or an explicit escalation requires a person. |
+| `propose` | Lock and recheck the investigating case before storing a validated proposal. | A staff takeover ends the run as `skipped`. |
+| `approve` | Interrupt for a pending decision and reread approval on resume. | Rejection ends the graph. Approval enters `execute`. |
+| `execute` and `verify` | Run the registered executor. Only `executed` routes to the verification node. | An action without an executor can remain approved. |
+
+`retrieve_policies` embeds the query before opening the transaction. It filters published Markdown using the order's business date, brand and location. Published PDF text remains outside the case graph. `_check_draft` checks parameters, order identity, eligibility, the amount limit and retrieved citation references. The model gets one repair attempt. A second invalid draft escalates. Routing after classify, investigate, policy and resolve also escalates when the step counter reaches 12.
+
+For the customer's view, follow `app/engine/case_timeline.py` and `app/api/decision_sources.py`. They derive status and explanation from recorded events, structured rule codes and visible policy references. A source that falls outside the reader's current access appears changed. Keep raw model quotes out of the response.
+
+## Model selection and cost controls
+
+`app/agents/` holds prompts, schemas and tools. `app/llm/providers.py` creates clients by role from `app/config.py`. Defaults select Groq `openai/gpt-oss-20b` for classification and Gemini `gemini-3.8-flash` for the main role. Groq `openai/gpt-oss-120b` is the default main fallback. Ollama supports local configuration with `qwen2.5:3b`.
+
+The client backs off on rate limits and can switch to a configured alternative on provider failure. Both roles share a `RunBudget`. Defaults allow eight logical calls including cache hits and repairs, and 24 actual provider requests including retries and fallback. Budget exhaustion or model initialization failure sends the case to staff. Inspect `app/core/telemetry.py` for usage and job records. Check configured token prices before interpreting cost estimates.
+
+## Approvals, execution and recovery
+
+Staff use `/queue` and `/approvals/:proposalId`. `routing.py` assigns above-threshold or outlet-less work to HQ. Otherwise it prefers the location manager, then franchisee owner, then HQ. `approvals.py` independently checks permission. Eligible vouchers can auto-approve. Refunds always require human approval.
+
+1. `proposals.py` binds the action, case and validated parameters to an immutable payload hash. `lifecycle.py` records the proposal and moves the case to `awaiting_approval` or `executing`.
+2. `execute_approved` uses `dispatch.py` for both `refund` and `free_item_voucher`. Recheck the approval hash, expiry and eligibility. For a refund, lock the order, recheck the refundable balance and commit the reservation and execution together.
+3. Call the connector outside the transaction with `P-<proposal_id>:refund:1` or `P-<proposal_id>:voucher:1`. Persist its result separately. Treat a timeout as `unknown`. Reconcile by the same key before retrying.
+4. `verifier.py` compares the refund's provider status, amount and reference. Only verified success resolves it. A confirmed failure or mismatch escalates. `voucher_executor.py` requires provider confirmation before resolution.
+
+`sweeper.py` recovers missed executions, reconciles unfinished requests, verifies missed refunds and escalates stale investigations. With `SCHEDULER_ENABLED` on, `scheduled_jobs.py` defaults to five-minute sweep and alert intervals plus daily retention and growth jobs. Retention defaults to a dry run. Review the target and results before enabling `SCHEDULER_RETENTION_APPLY`.
+
+## Privacy and growth
+
+Customer `/privacy` and `/privacy/export` use identity-bound `/me/*` endpoints. HQ reviews `/privacy-requests`. `data_rights.py` defers erasure for active work, holds or the one-year floor. Eligible erasure redacts contact, identity and message data while preserving financial records and audit history.
+
+The growth feature flag gates `/growth`. Nightly analysis stores signals. Campaign execution in `app/modules/growth/executor.py` requires an intact audience and two approvals for the payload. Check marketing consent and exclude holdouts from sends. `verdict.py` compares repeat orders across assigned groups, including failed sends. Small samples or weak evidence yield `inconclusive`.
+
+## Scenarios and regression checks
+
+`evals/run.py` compares the agent graph with a single-call baseline using `tenants/<slug>/scenarios/`. `evals/metrics.py` scores classification, outcome, action, amount and injection resistance. Inspect `evals/reports/` even on exit code zero. Scenario errors and ceiling violations fail the run, while low scores alone do not.
+
+The default evaluation can replace history. Use a dedicated scratch target with `--require-scratch`. The platform scenario lab runs one child process at a time and loses in-memory status on restart.
+
+| Check | Scope |
+| --- | --- |
+| `uv run pytest -q tests/unit` | Fast Python checks used by CI |
+| `npm test` and `npm run build` in `web/` | Component behavior, TypeScript and production bundle |
+| `tests/integration/`, `make test-isolation` and `make test-chaos` | Database behavior, access boundaries and recovery. Verify dedicated test URLs first. Missing test configuration can skip database checks. |
+| Browser walkthrough | Report twice, inspect the same case, approve in scope, verify provider outcome and check access from another tenant. |

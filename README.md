@@ -1,5 +1,7 @@
 # ResolveDesk
 
+**Developer handbook** — Run `npm --prefix web ci` once, then `npm --prefix web run dev` and open [the local handbook](http://localhost:5173/docs) on the port Vite prints. Browse [the Markdown sources](docs/developer/), [RAG](docs/developer/rag.md), [work log](docs/developer/work-log.md) and [sprint documentation rules](docs/developer/maintenance.md) without a database. The API server has its own Swagger UI at `/docs`.
+
 [![CI](https://github.com/anurag-singh2001/ResolveDesk/actions/workflows/ci.yml/badge.svg)](https://github.com/anurag-singh2001/ResolveDesk/actions/workflows/ci.yml)
 
 AI customer support for multi-outlet food businesses that **proposes** a remedy, lets a

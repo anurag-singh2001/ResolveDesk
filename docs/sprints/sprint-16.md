@@ -34,6 +34,7 @@ Until explicit public approval exists, suppress PDF citations and keep restricte
 
 ## Delivery checks
 
+- For each implementation, follow the [handbook maintenance guide](../developer/maintenance.md). Update the affected `/docs` pages and [work log](../developer/work-log.md). In the RAG guide, distinguish what staff can publish from what case retrieval and customer answers can use. Keep progress in [EPICS](../EPICS.md), regenerate references with `make docs` and verify with `make docs-check`.
 - Run separate builders only on independent files. Serialize shared migrations, API changes and merges. Cap heavy jobs at two. Use synthetic fixtures for both tenant shapes with no tenant-specific application logic.
 - The test runner checks each merged story. Safety reviews tenant access, customer disclosures, lifecycle, approvals, migration and recovery before promotion. Exercise HQ, restricted staff and customer flows in the browser, including mobile.
 - Promote through `test` to `main` after the required checks, green CI, documentation and walkthrough evidence. Track live model evaluation separately. The existing shared Neon branch is unsuitable for a restore rehearsal.

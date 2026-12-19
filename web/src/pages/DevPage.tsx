@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { developerMode } from "../lib/developerMode";
 import { api } from "../api/endpoints";
 import { errorMessage } from "../api/client";
 import type { ChaosSettings, ClockState, SweepReport } from "../api/types";
@@ -210,6 +211,7 @@ export function DevPage() {
   return (
     <>
       <PageHeader title="Demo controls" subtitle="For demos only. Break the pretend providers on purpose and watch the system recover. Each control says what it changes. Affects your business only." />
+      {developerMode && <Link className="mb-4 inline-block text-sm underline underline-offset-4" to="/docs">Developer docs</Link>}
       {loading ? (
         <Loading label="Loading demo controls…" />
       ) : error ? (

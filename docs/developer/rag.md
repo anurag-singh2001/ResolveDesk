@@ -1,0 +1,85 @@
+# Policy retrieval and PDF indexing
+
+ResolveDesk uses retrieval-augmented generation (RAG) to give the case agent a small set of relevant policy sections. The default deterministic engine runs without vector search. In agent mode, application code still checks eligibility, amounts, actions and citations.
+
+**Publishing a PDF makes its extracted text available to authorized staff. Case retrieval currently uses published Markdown only.** An internal search option enables PDF indexing checks. There is no general PDF chat endpoint.
+
+## Where evidence comes from
+
+| Source | Entry point | Unit of evidence | Current use |
+| --- | --- | --- | --- |
+| Tenant Markdown | `scripts/seed.py` and `scripts/refresh.py` | Numbered section | Policy browsing and agent recommendations |
+| Uploaded PDF | `web/src/pages/PolicyPdfManager.tsx` and `app/api/routes_policies.py` | Overlapping window within one page | Scoped staff browsing and internal retrieval checks |
+
+For Markdown, `app/rag/policy_files.py` reads `tenants/<slug>/policies/**/*.md`. YAML front matter supplies the document ID, title, topic, version, effective dates and scope. Use `org`, `brand:<slug>` or `location:<slug>`. Numbered headings at levels two through four give nonempty sections stable references such as `returns#2.1`. Duplicate document IDs or section numbers fail validation. Keep clauses focused because the PDF windowing logic applies only to uploads.
+
+`app/rag/ingest.py` checks the file digest, embedding model and resolved scope IDs to skip unchanged documents. It embeds changed sections before opening the write transaction. A tenant advisory lock protects the recheck and replacement. Refresh removes obsolete Markdown and its dependent chunks while preserving uploaded PDFs.
+
+## Upload and publication
+
+Use approved business policies, standard operating procedures and catalogues. A person must verify the content and relevance. The parser checks technical readability.
+
+Only `hq_owner` can manage uploads. The API derives the tenant from the authenticated session and resolves brand and location slugs inside that tenant's database transaction.
+
+| Request | Behavior |
+| --- | --- |
+| `GET /policies/scopes` | Load permitted brand and location slugs for the form. |
+| `POST /policies/uploads` | Send multipart `file`, `title`, `topic`, positive `version`, `effective_from`, optional `effective_to` and `scope`. Include `scope_slug` only for brand or location. Success returns 201 with a draft and indexing counts. |
+| `GET /policies/manage` | Inspect draft, published and revoked document metadata. |
+| `POST /policies/{doc_key}/publish` | Publish a draft. The effective dates determine when it appears in the current policy list. |
+| `POST /policies/{doc_key}/revoke` | Withdraw an uploaded PDF. Stored text and vectors remain until cleanup. |
+
+`GET /policies` uses the application clock and checks publication and staff scope. Customers cannot browse uploaded PDFs. `GET /policies/{doc_key}/{section}` checks publication and visibility but permits historical links outside the current list's date window. Hidden and missing sections both return 404.
+
+## From PDF bytes to complete windows
+
+`app/rag/pdf_policy.py` parses the whole upload synchronously. Each accepted window belongs to exactly one page.
+
+1. Check the PDF signature, compute the SHA-256 digest and open a strict `pypdf.PdfReader`. Reject malformed, encrypted or empty documents. Limits are 10 MiB, 100 pages, 2,000,000 cleaned characters and 2,000 chunks per document.
+2. Extract each page, normalize whitespace and NUL characters, and trim lines. Even one blank or image-only page rejects the entire upload. The first line with 3–160 characters becomes the heading. If none qualifies, the heading is `Policy page N`.
+3. Start with up to 1,400 characters and prefer a nearby whitespace boundary. Check the complete embedding input, including the title and heading, with the model's own tokenizer. Halve an oversized candidate until it fits.
+4. Start the next window up to `min(180, len(piece) // 3)` characters before the previous end. Drop overlap if needed to advance. Fail if the parser still cannot cover new text.
+
+Page numbers start at one. Offsets `[char_start, char_end)` refer to cleaned page text. To check coverage, sort each page's windows by start offset. Begin at zero, reject gaps and append only the suffix beyond the previous end. Compare the result with the full cleaned page, including its last character.
+
+This check establishes coverage of extracted text. It cannot establish whether the PDF text layer captured diagrams, table relationships or words inside images. OCR, malware scanning, isolated parsing and durable storage of original files remain outside the current implementation.
+
+## Embeddings and storage
+
+`app/rag/embeddings.py` uses FastEmbed with the local ONNX model `BAAI/bge-small-en-v1.5`. The document input combines title, heading and content. `fits_input` calls `model.model.tokenize([text])[0]` and requires no overflow plus at most 512 token IDs including special tokens. Counting IDs alone could accept an already truncated input. Documents use `embed` and queries use `query_embed`.
+
+Upload runs with `local_files_only=True`. Before inserting the document, the API requires one finite, nonzero 384-dimensional vector per window. Indexing failure leaves no partial draft.
+
+| PostgreSQL table | Fields to inspect |
+| --- | --- |
+| `policy_documents` | Tenant, opaque PDF key, source type, status, title, topic, scope, dates, version, hash, uploader and page count |
+| `policy_chunks` | Tenant and document foreign key, unique tenant section reference, heading, text, pgvector embedding and metadata for number, pages, offsets and model |
+
+See `app/core/models.py`, `migrations/versions/0012_policy_documents_and_chunks.py` and `migrations/versions/0038_policy_pdf_lifecycle.py`. The embedding column has a cosine HNSW index. Retrieval does not filter by model ID. Rebuild embeddings when changing models and keep `HashEmbedder` test vectors isolated.
+
+## How a case selects evidence
+
+1. In `app/engine/graph.py`, `retrieve_policies` embeds the query before opening the tenant transaction. It takes brand, location and the order's business date from verified evidence.
+2. `app/rag/retrieve.py` applies tenant row-level security through the caller's session. `search_policies` selects published documents in scope with an inclusive start and exclusive end date. An optional topic limits the search. The default `include_pdfs=False` excludes PDFs before conflict detection and ranking.
+3. Within each topic, location overrides brand, then organization, by section number. Broader policies keep any unclaimed sections. Multiple documents at the most specific level for a topic trigger a conflict, even with different section numbers.
+4. PostgreSQL ranks eligible chunks by ascending cosine distance, then `section_ref`. The score is `round(1 - distance, 4)`. The helper defaults to four citations and the graph requests six. There is no minimum similarity threshold. Missing citations or conflicts trigger escalation.
+5. `app/agents/prompts.py` marks retrieved text as untrusted evidence. The graph checks the proposed action, parameters and citations against allowed values. An invalid draft gets one repair attempt before escalation. Stored citations carry the section reference, document key and version.
+
+For example, suppose an organization defines returns sections 1 and 2. A location replaces section 2 before the order date. The agent can retrieve organization section 1 and location section 2. Publishing a PDF on the same topic leaves those candidates unchanged. PDF chunk numbers describe reading order and cannot reliably identify equivalent rules across versions.
+
+`app/api/decision_sources.py`, `app/api/routes_cases.py` and `app/api/routes_approvals.py` filter evidence at read time. Customer case access depends on ownership of the case and linked order. The responses suppress private PDF references and protect against disclosure through legacy proposal text.
+
+## Troubleshooting and regression checks
+
+| Symptom | Check |
+| --- | --- |
+| 403 or 404 | Verify the active membership, HQ role for management, document status and authorized business scope. |
+| 415 or 422 | Check the upload MIME type, scope slug, date order, size and reported page. Export a searchable PDF and inspect every page. |
+| 503 during indexing | Warm the model cache under the API service account outside the request. Check vector count, dimensions and validity. |
+| Missing citation | Inspect the order date, scope, topic, source type and conflict list before investigating similarity. Keep document content and customer data out of logs. |
+
+Use `tests/unit/test_pdf_policy.py` for coverage boundaries. Under `tests/integration/`, see `test_policy_pdf_api.py` for rollback, `test_policies_api.py` for visibility, `test_rag.py` for ranking and `test_decision_sources_api.py` for disclosure checks. The Sprint 16 local model exercise covered five pages and 19 vectors, including a query that ranked the last clause first.
+
+## Remaining Sprint 16 work
+
+`docs/sprints/sprint-16.md` tracks version-bound HQ review and explicitly approved public excerpts in S16.1b. S16.2b adds stable rule IDs and rechecks authority and source validity when work resumes or dispatches. S16.3 and S16.4 cover retention and isolated recovery rehearsal. Destructive cleanup remains disabled pending verification and authorization.

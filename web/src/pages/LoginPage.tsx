@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { developerMode } from "../lib/developerMode";
 import type { FormEvent } from "react";
 import { ApiError, errorMessage } from "../api/client";
 import { api } from "../api/endpoints";
@@ -107,6 +109,7 @@ export function LoginPage() {
               Sign in
             </Button>
           </form>
+          {developerMode && <Link className="mt-5 inline-block text-sm underline underline-offset-4" to="/docs">Developer docs</Link>}
         </div>
       </div>
 
