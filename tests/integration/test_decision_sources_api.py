@@ -24,7 +24,7 @@ from app.rag.retrieve import search_policies
 from tests.helpers import login
 from tests.integration.test_cases_api import _open, clean_mocks, flow  # noqa: F401
 from tests.integration.test_policies_api import _in_force, ingested  # noqa: F401
-from tests.integration.test_policy_pdf_api import _upload, uploaded_docs  # noqa: F401
+from tests.integration.test_policy_pdf_api import _publish, _upload, uploaded_docs  # noqa: F401
 
 
 def _case_with(f, app_engine, citations, basis=None, reason="p", *, agent=False):
@@ -173,9 +173,19 @@ def test_private_pdf_never_reaches_cases_approvals_or_case_search(
     assert api.get(url).status_code == 401
     assert api.get("/approvals", headers=flow["customer"]).status_code == 403
     for transition in (None, "publish", "revoke"):
-        if transition:
-            assert api.post(f"/policies/{key}/{transition}", headers=flow["hq"]).status_code == 200
+        if transition == "revoke":
+            assert api.post(f"/policies/{key}/revoke", headers=flow["hq"]).status_code == 200
         if transition == "publish":
+            _publish(
+                api,
+                flow["hq"],
+                key,
+                public_passage={
+                    "page": 1,
+                    "title": "Order support",
+                    "excerpt": "Refunds are available for verified missing items.",
+                },
+            )
             with tenant_session(flow["tid"], app_engine) as db:
                 found = search_policies(
                     db, HashEmbedder(), title, as_of=datetime.now(UTC).date(), topic=topic

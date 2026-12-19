@@ -73,34 +73,155 @@ function setup(role: Role, summary: RulesSummary = rules) {
   });
 }
 
+const pdf = { ...docs[0], id: "pdf_demo", title: "Returns SOP", sections: [] };
+const pages = [HOSTILE, "Returns are free.\nReturns require a receipt."];
+const reviewToken = "b".repeat(64);
+
+function setupReview({ reviewable = true, conflict = false, unavailable = false, concurrentRevoke = false } = {}) {
+  let status = "draft";
+  const managed = () => ({
+    ...pdf, doc_key: pdf.id, source_type: "pdf", status, page_count: 2, chunk_count: 2, reviewable,
+    category: null, reviewed_at: null, has_public_passage: false,
+  });
+  seedSession();
+  const { calls } = mockFetch({
+    "GET /me": { body: makeMe("hq_owner") },
+    "GET /policies": () => ({ body: status === "published" ? [...docs, pdf] : docs }),
+    "GET /policies/rules-summary": { body: rules },
+    "GET /policies/scopes": { body: { brands: [], locations: [] } },
+    "GET /policies/manage": () => ({ body: [managed()] }),
+    "GET /policies/pdf_demo/review": () => unavailable ? { status: 403 } : {
+      body: { ...managed(), pages, review_token: reviewToken, content_hash: "a".repeat(64) },
+    },
+    "POST /policies/pdf_demo/publish": () => {
+      if (conflict) { status = "revoked"; return { status: 409 }; }
+      status = "published";
+      const published = managed();
+      if (concurrentRevoke) status = "revoked";
+      return { body: published };
+    },
+    "POST /policies/pdf_demo/revoke": () => { status = "revoked"; return { body: managed() }; },
+  });
+  renderApp("/policies");
+  return { user: userEvent.setup(), calls };
+}
+
 describe("policies page", () => {
-  it("updates the HQ reading list on publish and revoke without a page reload", async () => {
-    const pdf = { ...docs[0], id: "pdf_demo", title: "Returns SOP", sections: [] };
-    let status = "draft";
-    seedSession();
-    mockFetch({
-      "GET /me": { body: makeMe("hq_owner") },
-      "GET /policies": () => ({ body: status === "published" ? [...docs, pdf] : docs }),
-      "GET /policies/rules-summary": { body: rules },
-      "GET /policies/scopes": { body: { brands: [], locations: [] } },
-      "GET /policies/manage": () => ({
-        body: [{ ...pdf, doc_key: pdf.id, source_type: "pdf", status, page_count: 1, chunk_count: 1 }],
-      }),
-      "POST /policies/pdf_demo/publish": () => { status = "published"; return { body: {} }; },
-      "POST /policies/pdf_demo/revoke": () => { status = "revoked"; return { body: {} }; },
-    });
-    renderApp("/policies");
-    const user = userEvent.setup();
-    const publish = await screen.findByRole("button", { name: "Publish" });
-    expect(screen.getByText(/1 page · 1 chunk/)).toBeInTheDocument();
+  it("publishes for staff only after review and refreshes the reading list on publish and revoke", async () => {
+    const { calls, user } = setupReview();
+    const review = await screen.findByRole("button", { name: "Review draft" });
+    expect(screen.getByText(/2 pages · 2 chunks/)).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: pdf.title })).toBeNull();
+    expect(calls.some((call) => call.path.endsWith("/review"))).toBe(false);
+    await user.click(review);
+    const publish = await screen.findByRole("button", { name: "Publish for staff" });
+    expect(screen.getByLabelText("Extracted text on page 1")).toHaveValue(HOSTILE);
+    expect(screen.getByTestId("pdf-policy-manager").querySelector("script,img")).toBeNull();
+    expect(screen.getByText("a".repeat(64))).toBeInTheDocument();
+    expect(screen.getByText("Whole business", { selector: "dd" })).toBeInTheDocument();
+    expect(screen.getByText("Draft · v3")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Public display title")).toBeNull();
+    await user.selectOptions(screen.getByLabelText("Document category"), "sop");
+    expect(publish).toBeDisabled();
+    await user.click(screen.getByLabelText(/I compared every page/));
     await user.click(publish);
     expect(await screen.findByRole("link", { name: pdf.title })).toBeInTheDocument();
+    expect(calls.find((call) => call.path.endsWith("/publish"))?.body).toEqual({
+      category: "sop", review_token: reviewToken, confirmed_original: true,
+    });
     await user.click(await screen.findByRole("button", { name: "Revoke" }));
     await screen.findByText("Returns SOP has been revoked.");
     expect(screen.queryByRole("link", { name: pdf.title })).toBeNull();
     expect(screen.queryByRole("region", { name: pdf.title })).toBeNull();
     expect(screen.getByRole("link", { name: docs[0].title })).toBeInTheDocument();
+  });
+
+  it("approves only one exact, unambiguous passage on the chosen page with a safe display title", async () => {
+    const { calls, user } = setupReview();
+    await user.click(await screen.findByRole("button", { name: "Review draft" }));
+    await user.selectOptions(await screen.findByLabelText("Document category"), "catalogue");
+    await user.click(screen.getByLabelText(/I compared every page/));
+    await user.click(screen.getByLabelText(/Approve one passage/));
+    const publish = screen.getByRole("button", { name: "Publish and approve passage" });
+    const title = screen.getByLabelText("Public display title");
+    await user.type(title, "file.pdf");
+    expect(title).toHaveAttribute("aria-invalid", "true");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    const passage = screen.getByLabelText("Exact passage from page 2");
+    fireEvent.change(passage, { target: { value: "Returns are guaranteed" } });
+    expect(screen.getByText(/Copy the exact wording/)).toBeInTheDocument();
+    fireEvent.change(passage, { target: { value: "Returns" } });
+    expect(screen.getByText(/appears more than once/)).toBeInTheDocument();
+    fireEvent.change(passage, { target: { value: "x".repeat(1201) } });
+    expect(screen.getByText(/Shorten the passage/)).toBeInTheDocument();
+    const source = screen.getByLabelText("Extracted text on page 2") as HTMLTextAreaElement;
+    source.setSelectionRange(0, 17);
+    await user.click(screen.getByRole("button", { name: "Use selected text" }));
+    expect(passage).toHaveValue("Returns are free.");
+    expect(publish).toBeDisabled();
+    fireEvent.change(title, { target: { value: "Returns ²" } });
+    expect(publish).toBeDisabled();
+    fireEvent.change(title, { target: { value: "Returns २" } });
+    expect(publish).toBeEnabled();
+    fireEvent.change(title, { target: { value: "  Returns & exchanges  " } });
+    expect(publish).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Previous" }));
+    expect(screen.getByLabelText("Exact passage from page 1")).toHaveValue("");
+    expect(publish).toBeDisabled();
+    await user.selectOptions(screen.getByLabelText("Review page"), "2");
+    fireEvent.change(screen.getByLabelText("Exact passage from page 2"), { target: { value: " Returns are free. " } });
+    await user.click(publish);
+    await screen.findByText(/Publication recorded for Returns SOP/);
+    expect(calls.find((call) => call.path.endsWith("/publish"))?.body).toEqual({
+      category: "catalogue", review_token: reviewToken, confirmed_original: true,
+      public_passage: { title: "Returns & exchanges", page: 2, excerpt: "Returns are free." },
+    });
+  });
+
+  it("uses the latest status when another reviewer revokes immediately after publication", async () => {
+    const { user } = setupReview({ concurrentRevoke: true });
+    await user.click(await screen.findByRole("button", { name: "Review draft" }));
+    await user.selectOptions(await screen.findByLabelText("Document category"), "policy");
+    await user.click(screen.getByLabelText(/I compared every page/));
+    await user.click(screen.getByRole("button", { name: "Publish for staff" }));
+    await screen.findByText(/Publication recorded for Returns SOP/);
+    expect(screen.getByText("Withdrawn from staff browsing.")).toBeInTheDocument();
+    expect(screen.queryByText("Returns SOP is published.")).toBeNull();
+    expect(screen.queryByRole("link", { name: pdf.title })).toBeNull();
+  });
+
+  it("discards cancelled reviews and stops a stale review after withdrawal", async () => {
+    const { calls, user } = setupReview({ conflict: true });
+    await user.click(await screen.findByRole("button", { name: "Review draft" }));
+    await user.click(await screen.findByLabelText(/I compared every page/));
+    await user.click(screen.getByRole("button", { name: "Cancel review" }));
+    expect(calls.some((call) => call.method === "POST")).toBe(false);
+    await user.click(screen.getByRole("button", { name: "Review draft" }));
+    expect(await screen.findByLabelText(/I compared every page/)).not.toBeChecked();
+    await user.selectOptions(screen.getByLabelText("Document category"), "policy");
+    await user.click(screen.getByLabelText(/I compared every page/));
+    await user.click(screen.getByRole("button", { name: "Publish for staff" }));
+    expect(await screen.findByText(/review is no longer valid/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Extracted text on page 1")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Refresh documents" }));
+    expect(await screen.findByText("Withdrawn from staff browsing.")).toBeInTheDocument();
+    expect(calls.filter((call) => call.path.endsWith("/publish"))).toHaveLength(1);
+  });
+
+  it("offers revocation instead of publication for an older unverifiable draft", async () => {
+    const { user, calls } = setupReview({ reviewable: false });
+    expect(await screen.findByText(/upload the original again/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Review draft" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Revoke" }));
+    await screen.findByText("Returns SOP has been revoked.");
+    expect(calls.some((call) => call.path.endsWith("/review"))).toBe(false);
+  });
+
+  it("hides the form when the reviewer has lost access", async () => {
+    const { user } = setupReview({ unavailable: true });
+    await user.click(await screen.findByRole("button", { name: "Review draft" }));
+    expect(await screen.findByText(/permission to do that/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Document category")).toBeNull();
   });
 
   it("shows PDF management to the HQ owner", async () => {
@@ -118,11 +239,12 @@ describe("policies page", () => {
     expect(screen.getByText(/excluded from case answers and customer views/i)).toBeInTheDocument();
   });
 
-  it("does not show PDF management to customers", async () => {
-    setup("customer");
+  it.each(["customer", "location_manager", "franchisee_owner"] as const)("keeps PDF management away from %s", async (role) => {
+    const { calls } = setup(role);
     renderApp("/policies");
-    await screen.findByRole("heading", { name: "Our policies" });
+    await screen.findByRole("heading", { name: role === "customer" ? "Our policies" : "Policies" });
     expect(screen.queryByTestId("pdf-policy-manager")).toBeNull();
+    expect(calls.some((call) => call.path.endsWith("/manage") || call.path.endsWith("/review"))).toBe(false);
   });
 
   it("does not show publish or revoke controls for canonical Markdown policies", async () => {

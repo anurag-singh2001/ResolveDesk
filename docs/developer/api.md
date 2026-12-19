@@ -1,6 +1,6 @@
 # HTTP endpoints
 
-All 99 OpenAPI operations in the test configuration. Availability depends on environment, feature flags and permissions. Admin demo endpoints are development and test only. Platform routes require separate setup. Use the API server's `/docs` for parameters and response models.
+All 100 OpenAPI operations in the test configuration. Availability depends on environment, feature flags and permissions. Admin demo endpoints are development and test only. Platform routes require separate setup. Use the API server's `/docs` for parameters and response models.
 
 ## Service
 
@@ -149,6 +149,7 @@ All 99 OpenAPI operations in the test configuration. Availability depends on env
 | `GET` | `/policies/scopes` | Policy Scopes |
 | `POST` | `/policies/uploads` | Upload Policy Pdf |
 | `POST` | `/policies/{doc_key}/publish` | Publish Policy |
+| `GET` | `/policies/{doc_key}/review` | Review Policy |
 | `POST` | `/policies/{doc_key}/revoke` | Revoke Policy |
 | `GET` | `/policies/{doc_key}/{section}` | Get Policy Section |
 

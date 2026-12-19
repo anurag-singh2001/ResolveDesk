@@ -2,6 +2,13 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-19 · S16.1b · HQ publication review
+
+- **Change** — Added migration 0039, HQ page review, category and original-file confirmation, optional approval of one exact passage, and serialized publication and withdrawal.
+- **Why** — A business owner needs to know which content, audience and effective dates the approval covers. Existing publications stay staff-only.
+- **Verification** — Test database migrated with forced RLS intact. Safety re-review, 16 review unit tests, 27 policy and Help tests, lint and generated reference checks passed. See the Sprint 16 record for integration, browser and CI results.
+- **Next** — Keep PDF evidence out of customer answers until S16.2b validates current authority and scope.
+
 ## 2026-12-19 · Developer handbook
 
 - **Change** — Added local web documentation, searchable reference pages, a backlog tracker and commit history. This is development tooling with no Sprint 16 points.

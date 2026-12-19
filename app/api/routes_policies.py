@@ -1,4 +1,4 @@
-"""Read-only policy documents for the caller's own organization (S8.1).
+"""Scoped policy browsing and HQ-only PDF publication.
 
 Policy text is untrusted (hard rule 9): it is returned as data and the web app shows it as
 plain text. Any signed-in role may read; RLS confines the session to one organization, so
@@ -11,19 +11,46 @@ import uuid
 from datetime import date, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Response,
+    UploadFile,
+    status,
+)
 from pydantic import BaseModel
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_clock, get_tenant_context, not_found, tenant_db
+from app.core import audit
 from app.core.i18n import normalize
-from app.core.models import EMBEDDING_DIMS, Brand, Location, PolicyChunk, PolicyDocument
+from app.core.models import (
+    EMBEDDING_DIMS,
+    Brand,
+    Location,
+    Membership,
+    PolicyChunk,
+    PolicyDocument,
+    User,
+)
 from app.core.tenancy import TenantContext
 from app.engine.remedy_choice import customer_language
 from app.engine.rules_summary import RulesSummary, build_rules_summary
 from app.rag.embeddings import FastEmbedder
 from app.rag.pdf_policy import MAX_PDF_BYTES, PdfPolicyError, parse_policy_pdf
+from app.rag.pdf_review import (
+    InvalidDraft,
+    PublishReview,
+    approve,
+    draft_manifest,
+    review_pages,
+    review_token,
+)
 
 router = APIRouter(tags=["policies"])
 
@@ -68,6 +95,16 @@ class ManagedPolicyOut(BaseModel):
     scope: str
     page_count: int | None
     chunk_count: int
+    category: str | None
+    reviewed_at: datetime | None
+    has_public_passage: bool
+    reviewable: bool
+
+
+class DraftReviewOut(ManagedPolicyOut):
+    content_hash: str
+    review_token: str
+    pages: list[str]
 
 
 class PolicyScopeOption(BaseModel):
@@ -160,6 +197,82 @@ def _require_hq(ctx: TenantContext) -> None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "hq_owner only")
 
 
+def _lock_hq(db: Session, ctx: TenantContext) -> datetime:
+    """Recheck after any wait for a document lock or local indexing."""
+    current = db.scalar(
+        select(Membership.updated_at)
+        .join(User, User.id == Membership.user_id)
+        .where(
+            Membership.tenant_id == ctx.tenant_id,
+            User.tenant_id == ctx.tenant_id,
+            Membership.id == ctx.membership_id,
+            User.id == ctx.user_id,
+            User.erased_at.is_(None),
+            Membership.role == "hq_owner",
+        )
+        .with_for_update(read=True)
+    )
+    if current is None:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "hq_owner only")
+    return current
+
+
+def _locked_pdf(
+    db: Session, ctx: TenantContext, key: str, *, preview: bool = False
+) -> tuple[PolicyDocument, datetime]:
+    _require_hq(ctx)
+    doc = db.scalar(
+        select(PolicyDocument)
+        .where(
+            PolicyDocument.tenant_id == ctx.tenant_id,
+            PolicyDocument.doc_key == key,
+        )
+        .with_for_update(read=preview)
+    )
+    if doc is None:
+        raise not_found()
+    membership_version = _lock_hq(db, ctx)
+    if doc.source_type != "pdf":
+        raise HTTPException(409, "Only uploaded PDF policies can be managed")
+    return doc, membership_version
+
+
+def _draft_pages(db: Session, doc: PolicyDocument) -> list[str]:
+    if doc.status != "draft" or not doc.review_manifest:
+        raise HTTPException(409, "Review requires a current, fully indexed PDF draft.")
+    chunks = list(
+        db.scalars(
+            select(PolicyChunk)
+            .where(
+                PolicyChunk.tenant_id == doc.tenant_id,
+                PolicyChunk.document_id == doc.id,
+            )
+            .with_for_update(read=True)
+        )
+    )
+    try:
+        return review_pages(doc, chunks)
+    except InvalidDraft:
+        raise HTTPException(409, "Index or version changed. Upload a new draft.") from None
+
+
+def _audit_transition(db: Session, ctx: TenantContext, doc: PolicyDocument) -> None:
+    audit.record(
+        db,
+        ctx.tenant_id,
+        actor_type="user",
+        actor_id=ctx.user_id,
+        event=f"policy_pdf.{doc.status}",
+        entity_type="policy_document",
+        entity_id=doc.id,
+        payload={
+            "version": doc.version,
+            "category": doc.category,
+            "reviewed_passage": doc.public_passage is not None,
+        },
+    )
+
+
 def _doc_key(title: str, version: int) -> str:
     # Opaque IDs keep internal document titles out of customer-facing case citation URLs.
     return f"pdf_{uuid.uuid4().hex}"
@@ -193,6 +306,10 @@ def _managed_out(
         scope=_scope_label(doc, brands, locations),
         page_count=doc.page_count,
         chunk_count=count,
+        category=doc.category,
+        reviewed_at=doc.reviewed_at,
+        has_public_passage=doc.status == "published" and doc.public_passage is not None,
+        reviewable=doc.source_type == "pdf" and doc.status == "draft" and bool(doc.review_manifest),
     )
 
 
@@ -246,6 +363,30 @@ def rules_summary(
     # Staff have no customer row: skip the lookup (one round trip) and use the default.
     chosen = language or (normalize(None) if ctx.is_staff else customer_language(db, ctx))
     return build_rules_summary(db, chosen, now, staff=ctx.is_staff)
+
+
+@router.get("/policies/{doc_key}/review")
+def review_policy(
+    doc_key: str,
+    response: Response,
+    ctx: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(tenant_db),
+) -> DraftReviewOut:
+    """HQ preview of the exact extracted draft. Never cache private review content."""
+    response.headers["Cache-Control"] = "no-store"
+    doc, membership_version = _locked_pdf(db, ctx, doc_key, preview=True)
+    pages = _draft_pages(db, doc)
+    info = _managed_docs(db, [doc])[0]
+    if doc.brand_id or doc.location_id:
+        kind = Brand if doc.brand_id else Location
+        slug = db.scalar(select(kind.slug).where(kind.id == (doc.brand_id or doc.location_id)))
+        info.scope = f"{kind.__name__} · {info.scope} ({slug})"
+    return DraftReviewOut(
+        **info.model_dump(),
+        pages=pages,
+        content_hash=doc.content_hash,
+        review_token=review_token(doc, ctx, membership_version),
+    )
 
 
 @router.get("/policies/{doc_key}/{section}")
@@ -367,6 +508,7 @@ def upload_policy_pdf(
             status.HTTP_503_SERVICE_UNAVAILABLE,
             "PDF indexing failed. No draft was saved. Ask an operator to check the local model.",
         ) from None
+    _lock_hq(db, ctx)
     key = _doc_key(title, version)
     doc_id = uuid.uuid4()
     doc = PolicyDocument(
@@ -387,11 +529,10 @@ def upload_policy_pdf(
         uploaded_by=ctx.user_id,
         page_count=parsed.page_count,
     )
-    db.add(doc)
-    db.flush()  # Persist the parent row before inserting chunks under its composite FK.
+    chunks = []
     for chunk, vector in zip(parsed.chunks, vectors, strict=True):
         ref = f"{key}#{chunk.number}"
-        db.add(
+        chunks.append(
             PolicyChunk(
                 tenant_id=ctx.tenant_id,
                 document_id=doc_id,
@@ -409,6 +550,10 @@ def upload_policy_pdf(
                 },
             )
         )
+    doc.review_manifest = draft_manifest(doc, chunks)
+    db.add(doc)
+    db.flush()  # Persist the parent before inserting chunks under its composite FK.
+    db.add_all(chunks)
     db.flush()
     return _managed_docs(db, [doc])[0]
 
@@ -416,16 +561,19 @@ def upload_policy_pdf(
 @router.post("/policies/{doc_key}/publish", response_model=ManagedPolicyOut)
 def publish_policy(
     doc_key: str,
+    review: PublishReview,
     ctx: TenantContext = Depends(get_tenant_context),
     db: Session = Depends(tenant_db),
 ) -> ManagedPolicyOut:
-    _require_hq(ctx)
-    doc = db.scalar(select(PolicyDocument).where(PolicyDocument.doc_key == doc_key))
-    if doc is None:
-        raise not_found()
-    if doc.status != "draft":
-        raise HTTPException(status.HTTP_409_CONFLICT, "Only draft policies can be published")
-    doc.status = "published"
+    doc, membership_version = _locked_pdf(db, ctx, doc_key)
+    pages = _draft_pages(db, doc)
+    try:
+        approve(doc, pages, review, ctx, membership_version)
+    except InvalidDraft:
+        raise HTTPException(409, "Review is stale. Open this draft again.") from None
+    except ValueError:
+        raise HTTPException(422, "Select an exact, unique excerpt on the stated page.") from None
+    _audit_transition(db, ctx, doc)
     db.flush()
     return _managed_docs(db, [doc])[0]
 
@@ -436,14 +584,10 @@ def revoke_policy(
     ctx: TenantContext = Depends(get_tenant_context),
     db: Session = Depends(tenant_db),
 ) -> ManagedPolicyOut:
-    _require_hq(ctx)
-    doc = db.scalar(select(PolicyDocument).where(PolicyDocument.doc_key == doc_key))
-    if doc is None:
-        raise not_found()
-    if doc.source_type != "pdf":
-        raise HTTPException(status.HTTP_409_CONFLICT, "Only uploaded PDF policies can be revoked")
+    doc, _ = _locked_pdf(db, ctx, doc_key)
     if doc.status == "revoked":
         raise HTTPException(status.HTTP_409_CONFLICT, "Policy is already revoked")
     doc.status = "revoked"
+    _audit_transition(db, ctx, doc)
     db.flush()
     return _managed_docs(db, [doc])[0]

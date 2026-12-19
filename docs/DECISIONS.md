@@ -758,3 +758,9 @@ The owner approved every recommendation in docs/research/owner-decisions-money-p
 - Serve the handbook through the local Vite web app at `/docs`. This preserves FastAPI's interactive reference and keeps internal project details out of the production UI. Keep the development server private.
 - Derive the tracker from `docs/EPICS.md`, API operations from OpenAPI and tables from ORM metadata. A separate database for documentation would duplicate state and require access even for offline reading.
 - Pair a limited Git activity list with dated engineering notes. Commits alone cannot prove acceptance or explain a decision. CI checks the generated references and requires work-log changes alongside implementation changes.
+
+## 2026-12-19 — S16.1b · Version-bound HQ publication
+
+- Bind review to the original digest and complete extracted index. A filename or a version number could refer to different content. Older published PDFs remain staff-only. Re-upload older drafts to establish completeness.
+- Require a fresh review after a membership change. Serialize publication and withdrawal on the document row and record actual UTC time independently of the demo clock.
+- A public passage needs an explicit safe title and one unique match on an actual page. Derive offsets server-side so overlap and adjacent staff text cannot expand the passage. Defer customer consumption to the scoped retrieval work.

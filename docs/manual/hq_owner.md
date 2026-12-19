@@ -183,7 +183,16 @@ Only HQ owners can manage **Business PDF policies**. In this demo, uploaded PDFs
 1. Choose a business policy, SOP or catalogue PDF with selectable text on every page. The limit is 10 MB and 100 pages. Keep your original file.
 2. Enter the title, topic key, version and effective dates. Select the whole business, one brand or one location. Choose **Upload PDF for review**.
 3. Check the page and chunk counts. If a page has no extractable text, correct the file and upload it again. The app cannot read scanned pages or verify images and tables. Check them against your original.
-4. Confirm the scope and dates before choosing **Publish**. To withdraw a published document, choose **Revoke**. Its record stays in **Uploaded documents**, and staff can no longer open it.
+4. In **Uploaded documents**, choose **Review draft**. Check the title, version, topic, business scope and effective dates. The content hash identifies the file. Use **Next**, **Previous** or the page selector to compare every page of extracted text with the original PDF.
+5. Choose **Policy**, **SOP** or **Catalogue** under **Document category**. Leave passage approval unchecked for staff-only access. Confirm you compared the text and details with the original, then choose **Publish for staff**.
+
+**Optional approval for future customer answers.** Only use **Approve one passage for future customer answers** if one passage can safely explain the policy to a customer about their own case. Leave out private details and internal instructions. This approval records permission for later use. Customers still cannot see the passage today.
+
+- Enter a public display title with 2–100 characters and at least one letter. Avoid links and filenames.
+- On the relevant page, highlight the exact words and choose **Use selected text**, or paste them into the passage field. Include up to 1,200 characters that appear only once on that page. Changing pages clears the passage.
+- Check the selected page, title and wording. Confirm your original-file check and choose **Publish and approve passage**.
+
+**Corrections and withdrawal.** Choose **Cancel review** to leave a draft unchanged. If a review becomes invalid, choose **Refresh documents** and check the current draft again. If an older draft cannot be verified, revoke it and upload the original again. Choose **Revoke** to withdraw a draft or published PDF. Its record stays in **Uploaded documents**, and staff can no longer open it.
 
 **Rules in plain words** at the top of the page lists, for each issue category, what a customer gets and who decides (instant or a team member). As staff you also see the pack version, the date the settings last changed, and a table of the settings behind the rules, showing whether each value is the pack default or a tenant override. Change a setting and this summary changes with it; it is generated from the same rules the system applies.
 

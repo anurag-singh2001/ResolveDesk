@@ -42,6 +42,8 @@ Migration `0012_policy_documents_and_chunks.py` groups sections under `policy_do
 
 Migration `0038_policy_pdf_lifecycle.py` adds source type, publication state, uploader and page count. The application stores derived content and vectors. The business retains the original. Markdown synchronization in `app/rag/ingest.py` limits cleanup to Markdown records. The case retrieval path still excludes PDFs by default. A populated index alone does not authorize an excerpt.
 
+Migration `0039_policy_pdf_review.py` adds six nullable columns to the existing RLS-protected `policy_documents` table. A composite foreign key keeps reviewers inside the tenant. A check constraint requires complete review evidence for new indexed publications. Existing publications have no approved passage and stay staff-only. Revocation preserves evidence for later retention processing. Treat `public_passage` as sensitive derived text during cleanup and recovery.
+
 ## Schema changes and recovery
 
 Compare `uv run alembic heads` with `uv run alembic current` on the intended target. `migrations/env.py` accepts an explicit connection URL override for tests. Otherwise it uses the migration setting. Review grants and rollback effects before upgrading. `make migrate` upgrades to head and calls the development refresh. Seeding is a separate, history-replacing operation.

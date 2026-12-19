@@ -582,13 +582,20 @@ All 46 mapped tables from `app/core/models.py`. This describes the ORM. Read the
 | `status` | `VARCHAR(16)` | Yes | — |
 | `uploaded_by` | `UUID` | No | `users.id` |
 | `page_count` | `INTEGER` | No | — |
+| `review_manifest` | `VARCHAR(64)` | No | — |
+| `reviewed_by` | `UUID` | No | `users.id` |
+| `reviewed_at` | `TIMESTAMP WITH TIME ZONE` | No | — |
+| `category` | `VARCHAR(16)` | No | — |
+| `public_passage` | `JSONB` | No | — |
+| `review_binding` | `VARCHAR(64)` | No | — |
 | `id` | `UUID` | Primary key | — |
-| `tenant_id` | `UUID` | Yes | `brands.tenant_id`, `locations.tenant_id`, `users.tenant_id` |
+| `tenant_id` | `UUID` | Yes | `brands.tenant_id`, `locations.tenant_id`, `users.tenant_id`, `users.tenant_id` |
 | `created_at` | `TIMESTAMP WITH TIME ZONE` | Yes | — |
 | `updated_at` | `TIMESTAMP WITH TIME ZONE` | Yes | — |
 
 - `(tenant_id, brand_id)` → `brands (tenant_id, id)`
 - `(tenant_id, location_id)` → `locations (tenant_id, id)`
+- `(tenant_id, reviewed_by)` → `users (tenant_id, id)`
 - `(tenant_id, uploaded_by)` → `users (tenant_id, id)`
 
 ## proposal_offers

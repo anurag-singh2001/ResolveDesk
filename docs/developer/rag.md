@@ -26,10 +26,20 @@ Only `hq_owner` can manage uploads. The API derives the tenant from the authenti
 | `GET /policies/scopes` | Load permitted brand and location slugs for the form. |
 | `POST /policies/uploads` | Send multipart `file`, `title`, `topic`, positive `version`, `effective_from`, optional `effective_to` and `scope`. Include `scope_slug` only for brand or location. Success returns 201 with a draft and indexing counts. |
 | `GET /policies/manage` | Inspect draft, published and revoked document metadata. |
-| `POST /policies/{doc_key}/publish` | Publish a draft. The effective dates determine when it appears in the current policy list. |
+| `GET /policies/{doc_key}/review` | HQ-only, non-cacheable preview of cleaned pages, scope, dates, version, file hash and a personal review token. |
+| `POST /policies/{doc_key}/publish` | Confirm the exact reviewed draft. Effective dates determine when it appears in the current policy list. |
 | `POST /policies/{doc_key}/revoke` | Withdraw an uploaded PDF. Stored text and vectors remain until cleanup. |
 
 `GET /policies` uses the application clock and checks publication and staff scope. Customers cannot browse uploaded PDFs. `GET /policies/{doc_key}/{section}` checks publication and visibility but permits historical links outside the current list's date window. Hidden and missing sections both return 404.
+
+## How HQ approval binds to a version
+
+1. At upload, `app/rag/pdf_review.py` fingerprints the tenant, document identity, original SHA-256, uploader, version, title, topic, scope, dates, page count and ordered index, including content, offsets, headings and float32 vectors. Legacy drafts lack this proof and require re-upload.
+2. The review route checks the manifest and reconstructs each page from its overlapping windows. HQ compares these pages against the original, including any diagrams or tables. The server signs a review token bound to the manifest, reviewer and current membership revision.
+3. `web/src/pages/PolicyPdfReview.tsx` submits `review_token`, `confirmed_original: true` and a category of `policy`, `sop` or `catalogue`. Omit `public_passage` for staff only. Optional approval requires a plain display title, a one-based page number and a verbatim passage of up to 1,200 characters occurring exactly once on that page. The server derives the start and exclusive end offsets in cleaned page text and stores only that passage for future customer use.
+4. Publication locks the document, rechecks current HQ membership and locks the index before verifying the token. A stale review returns 409. An invalid passage returns 422 without publishing. The stored binding covers the manifest, reviewer, UTC timestamp, category, audience and passage. Revocation takes the same document lock and is terminal.
+
+Approval records eligibility for a future feature. Case retrieval and customer views still exclude all PDFs. S16.2b must revalidate authority, manifest, binding, scope and effective dates before using any excerpt.
 
 ## From PDF bytes to complete windows
 
@@ -82,4 +92,4 @@ Use `tests/unit/test_pdf_policy.py` for coverage boundaries. Under `tests/integr
 
 ## Remaining Sprint 16 work
 
-`docs/sprints/sprint-16.md` tracks version-bound HQ review and explicitly approved public excerpts in S16.1b. S16.2b adds stable rule IDs and rechecks authority and source validity when work resumes or dispatches. S16.3 and S16.4 cover retention and isolated recovery rehearsal. Destructive cleanup remains disabled pending verification and authorization.
+`docs/sprints/sprint-16.md` tracks S16.2b for stable rule IDs and rechecks when work resumes or dispatches. S16.3 and S16.4 cover retention and isolated recovery rehearsal. Destructive cleanup remains disabled pending verification and authorization.

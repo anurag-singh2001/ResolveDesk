@@ -984,6 +984,17 @@ class PolicyDocument(TenantOwned, Base):
         ForeignKeyConstraint(["tenant_id", "brand_id"], ["brands.tenant_id", "brands.id"]),
         ForeignKeyConstraint(["tenant_id", "location_id"], ["locations.tenant_id", "locations.id"]),
         _fk("uploaded_by", "users"),
+        _fk("reviewed_by", "users"),
+        CheckConstraint(
+            "(reviewed_by IS NULL AND reviewed_at IS NULL AND category IS NULL "
+            "AND public_passage IS NULL AND review_binding IS NULL "
+            "AND (status <> 'published' OR review_manifest IS NULL)) OR "
+            "(source_type = 'pdf' AND status <> 'draft' AND review_manifest IS NOT NULL "
+            "AND reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL "
+            "AND category IS NOT NULL AND category IN ('policy','sop','catalogue') "
+            "AND review_binding IS NOT NULL)",
+            name="ck_policy_review_complete",
+        ),
         CheckConstraint("brand_id IS NULL OR location_id IS NULL", name="ck_policy_one_scope"),
         CheckConstraint(
             "effective_to IS NULL OR effective_to > effective_from", name="ck_policy_window"
@@ -1010,6 +1021,13 @@ class PolicyDocument(TenantOwned, Base):
     status: Mapped[str] = mapped_column(String(16), nullable=False, server_default="published")
     uploaded_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     page_count: Mapped[int | None] = mapped_column(Integer)
+    # NULL for Markdown and pre-review PDFs. Never infer a public audience from publication.
+    review_manifest: Mapped[str | None] = mapped_column(String(64))
+    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    category: Mapped[str | None] = mapped_column(String(16))
+    public_passage: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
+    review_binding: Mapped[str | None] = mapped_column(String(64))
 
 
 class PolicyChunk(TenantOwned, Base):

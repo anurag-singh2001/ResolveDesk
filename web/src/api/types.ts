@@ -100,6 +100,23 @@ export interface ManagedPolicyDoc {
   page_count: number | null;
   chunk_count: number;
   source_type: "markdown" | "pdf";
+  category: string | null;
+  reviewed_at: string | null;
+  has_public_passage: boolean;
+  reviewable: boolean;
+}
+
+export interface PolicyReview extends ManagedPolicyDoc {
+  content_hash: string;
+  review_token: string;
+  pages: string[];
+}
+
+export interface PolicyPublication {
+  review_token: string;
+  category: "policy" | "sop" | "catalogue";
+  confirmed_original: true;
+  public_passage?: { title: string; page: number; excerpt: string };
 }
 
 export interface PolicyScopes {

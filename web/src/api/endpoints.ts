@@ -44,6 +44,8 @@ import type {
   RulesSummary,
   PolicySectionDetail,
   ManagedPolicyDoc,
+  PolicyPublication,
+  PolicyReview,
   PolicyScopes,
   SweepReport,
   Consents,
@@ -122,8 +124,9 @@ export const api = {
   policyScopes: () => request<PolicyScopes>("/policies/scopes"),
   uploadPolicyPdf: (form: FormData) =>
     request<ManagedPolicyDoc>("/policies/uploads", { method: "POST", body: form }),
-  publishPolicy: (id: string) =>
-    request<ManagedPolicyDoc>(`/policies/${enc(id)}/publish`, { method: "POST", body: {} }),
+  reviewPolicy: (id: string) => request<PolicyReview>(`/policies/${enc(id)}/review`),
+  publishPolicy: (id: string, body: PolicyPublication) =>
+    request<ManagedPolicyDoc>(`/policies/${enc(id)}/publish`, { method: "POST", body }),
   revokePolicy: (id: string) =>
     request<ManagedPolicyDoc>(`/policies/${enc(id)}/revoke`, { method: "POST", body: {} }),
   privacyContact: () => request<PrivacyContact>("/meta/privacy"),

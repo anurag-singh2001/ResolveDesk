@@ -4,6 +4,7 @@ import { ApiError, errorMessage } from "../api/client";
 import type { ManagedPolicyDoc } from "../api/types";
 import { Alert, Badge, Button, Card, EmptyState, Loading } from "../components/ui";
 import { useApi } from "../lib/useApi";
+import { PolicyPdfReview } from "./PolicyPdfReview";
 
 const today = new Date().toISOString().slice(0, 10);
 
@@ -11,12 +12,14 @@ export function PolicyPdfManager({ onStatusChange }: { onStatusChange: () => Pro
   const { data, error, loading, reload } = useApi(() => api.managedPolicies(), []);
   const { data: scopes, error: scopesError } = useApi(() => api.policyScopes(), []);
   const [busy, setBusy] = useState(false);
+  const [reviewId, setReviewId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const uploadedPdfs = data?.filter((doc) => doc.source_type === "pdf") ?? [];
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (reviewId || busy) return;
     const formEl = event.currentTarget;
     const values = new FormData(formEl);
     const fileInput = formEl.elements.namedItem("file");
@@ -62,15 +65,18 @@ export function PolicyPdfManager({ onStatusChange }: { onStatusChange: () => Pro
     }
   }
 
-  async function changeStatus(doc: ManagedPolicyDoc, action: "publish" | "revoke") {
+  async function refresh() {
+    await Promise.all([reload(), onStatusChange()]);
+  }
+
+  async function revoke(doc: ManagedPolicyDoc) {
     setBusy(true);
     setProblem(null);
     setMessage(null);
     try {
-      if (action === "publish") await api.publishPolicy(doc.doc_key);
-      else await api.revokePolicy(doc.doc_key);
-      await Promise.all([reload(), onStatusChange()]);
-      setMessage(action === "publish" ? `${doc.title} is published.` : `${doc.title} has been revoked.`);
+      await api.revokePolicy(doc.doc_key);
+      await refresh();
+      setMessage(`${doc.title} has been revoked.`);
     } catch (err) {
       setProblem(errorMessage(err));
     } finally {
@@ -117,7 +123,7 @@ export function PolicyPdfManager({ onStatusChange }: { onStatusChange: () => Pro
           </label>
           <ScopeSelector scopes={scopes} scopesError={!!scopesError} />
           <div className="sm:col-span-2">
-            <Button type="submit" loading={busy}>Upload PDF for review</Button>
+            <Button type="submit" loading={busy} disabled={!!reviewId}>Upload PDF for review</Button>
           </div>
         </form>
       </Card>
@@ -130,26 +136,48 @@ export function PolicyPdfManager({ onStatusChange }: { onStatusChange: () => Pro
         ) : (
           <div className="mt-3 space-y-3">
             {uploadedPdfs.map((doc) => (
-              <Card key={doc.doc_key} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h4 className="font-medium text-foreground">{doc.title}</h4>
-                    <Badge tone={doc.status === "published" ? "success" : doc.status === "revoked" ? "muted" : "warning"}>{doc.status}</Badge>
+              <Card key={doc.doc_key} className="p-4 sm:p-5">
+                {reviewId === doc.doc_key ? (
+                  <PolicyPdfReview
+                    docKey={doc.doc_key}
+                    onCancel={() => setReviewId(null)}
+                    onRefresh={async (published) => {
+                      await refresh();
+                      setReviewId(null);
+                      if (published) setMessage(`Publication recorded for ${published.title}. Check the current status below.`);
+                    }}
+                  />
+                ) : (
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0 [overflow-wrap:anywhere]">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h4 className="font-medium text-foreground">{doc.title}</h4>
+                        <Badge tone={doc.status === "published" ? "success" : doc.status === "revoked" ? "muted" : "warning"}>{doc.status}</Badge>
+                      </div>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {doc.topic} · v{doc.version} · {doc.scope === "org" ? "Whole business" : doc.scope} · {doc.page_count ?? "—"} {doc.page_count === 1 ? "page" : "pages"} · {doc.chunk_count} {doc.chunk_count === 1 ? "chunk" : "chunks"} · from {doc.in_force_from}{doc.in_force_to ? ` to ${doc.in_force_to}` : ""}
+                      </p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {doc.status === "draft" && (doc.reviewable ? "Private draft for HQ review." : "This draft cannot be verified. Revoke it and upload the original again.")}
+                        {doc.status === "published" && (doc.has_public_passage ? "Staff access · One passage approved for future customer use." : "Staff only.")}
+                        {doc.status === "revoked" && "Withdrawn from staff browsing."}
+                        {doc.reviewed_at && ` Reviewed ${doc.reviewed_at.slice(0, 10)} · ${doc.category === "sop" ? "SOP" : doc.category}`}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                      {doc.status === "draft" && doc.reviewable && (
+                        <Button type="button" variant="soft" disabled={busy || !!reviewId} onClick={() => {
+                          setMessage(null);
+                          setProblem(null);
+                          setReviewId(doc.doc_key);
+                        }}>Review draft</Button>
+                      )}
+                      {doc.status !== "revoked" && (
+                        <Button type="button" variant="danger" disabled={busy || !!reviewId} onClick={() => void revoke(doc)}>Revoke</Button>
+                      )}
+                    </div>
                   </div>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {doc.topic} · v{doc.version} · {doc.scope} · {doc.page_count ?? "—"} {doc.page_count === 1 ? "page" : "pages"} · {doc.chunk_count} {doc.chunk_count === 1 ? "chunk" : "chunks"} · from {doc.in_force_from}{doc.in_force_to ? ` to ${doc.in_force_to}` : ""}
-                  </p>
-                  {doc.status === "draft" && <p className="mt-1 text-xs text-muted-foreground">Private draft for HQ review.</p>}
-                  {doc.status === "revoked" && <p className="mt-1 text-xs text-muted-foreground">Withdrawn from staff browsing.</p>}
-                </div>
-                <div className="flex gap-2">
-                  {(doc.status === "draft" || doc.status === "quarantined") && (
-                    <Button type="button" variant="soft" disabled={busy} onClick={() => void changeStatus(doc, "publish")}>Publish</Button>
-                  )}
-                  {doc.status === "published" && (
-                    <Button type="button" variant="danger" disabled={busy} onClick={() => void changeStatus(doc, "revoke")}>Revoke</Button>
-                  )}
-                </div>
+                )}
               </Card>
             ))}
           </div>
