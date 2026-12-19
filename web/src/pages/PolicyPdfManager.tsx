@@ -7,7 +7,7 @@ import { useApi } from "../lib/useApi";
 
 const today = new Date().toISOString().slice(0, 10);
 
-export function PolicyPdfManager() {
+export function PolicyPdfManager({ onStatusChange }: { onStatusChange: () => Promise<void> }) {
   const { data, error, loading, reload } = useApi(() => api.managedPolicies(), []);
   const { data: scopes, error: scopesError } = useApi(() => api.policyScopes(), []);
   const [busy, setBusy] = useState(false);
@@ -69,8 +69,8 @@ export function PolicyPdfManager() {
     try {
       if (action === "publish") await api.publishPolicy(doc.doc_key);
       else await api.revokePolicy(doc.doc_key);
+      await Promise.all([reload(), onStatusChange()]);
       setMessage(action === "publish" ? `${doc.title} is published.` : `${doc.title} has been revoked.`);
-      reload();
     } catch (err) {
       setProblem(errorMessage(err));
     } finally {
@@ -137,7 +137,7 @@ export function PolicyPdfManager() {
                     <Badge tone={doc.status === "published" ? "success" : doc.status === "revoked" ? "muted" : "warning"}>{doc.status}</Badge>
                   </div>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    {doc.topic} · v{doc.version} · {doc.scope} · {doc.page_count ?? "—"} pages · {doc.chunk_count} chunks · from {doc.in_force_from}{doc.in_force_to ? ` to ${doc.in_force_to}` : ""}
+                    {doc.topic} · v{doc.version} · {doc.scope} · {doc.page_count ?? "—"} {doc.page_count === 1 ? "page" : "pages"} · {doc.chunk_count} {doc.chunk_count === 1 ? "chunk" : "chunks"} · from {doc.in_force_from}{doc.in_force_to ? ` to ${doc.in_force_to}` : ""}
                   </p>
                   {doc.status === "draft" && <p className="mt-1 text-xs text-muted-foreground">Private draft for HQ review.</p>}
                   {doc.status === "revoked" && <p className="mt-1 text-xs text-muted-foreground">Withdrawn from staff browsing.</p>}

@@ -1,5 +1,6 @@
 """Authenticated PDF upload, publication, and tenant/scope isolation."""
 
+from dataclasses import replace
 from datetime import UTC, datetime
 from io import BytesIO
 
@@ -242,35 +243,48 @@ def test_scope_options_and_cross_tenant_isolation(api, app_engine, seeded, tenan
     assert api.post(f"/policies/{key}/publish", headers=other_hq).status_code == 404
 
 
-def test_brand_scoped_policy_hidden_from_other_brand_staff(
-    api, app_engine, seeded, tenant, uploaded_docs
+def test_scoped_pdf_hidden_outside_assigned_brand_or_location(
+    api, app_engine, seeded, tenant, uploaded_docs, monkeypatch
 ):
+    from app.api import deps
+
     cfg = seeded[tenant.name]
     hq = _headers(api, cfg, "hq_owner")
-    brands = api.get("/policies/scopes", headers=hq).json()["brands"]
-    if len(brands) < 2:
-        pytest.skip("tenant needs multiple brands for the scope test")
-    scoped_users = [
-        u for u in cfg.users if u.role in {"location_manager", "franchisee_owner"} and u.brands
-    ]
-    if not scoped_users:
-        pytest.skip("tenant has no brand-scoped staff fixture")
-    allowed = set(scoped_users[0].brands)
-    hidden_brand = next(b["slug"] for b in brands if b["slug"] not in allowed)
+    scopes = api.get("/policies/scopes", headers=hq).json()
+    manager = next(u for u in cfg.users if u.role == "location_manager" and u.locations)
+    if len(scopes["brands"]) > 1:
+        # Simulate a narrower assignment for the shared kitchen without changing memberships.
+        scope = "brand"
+        allowed, hidden = [b["slug"] for b in scopes["brands"][:2]]
+        with tenant_session(tenant_id_for(cfg.slug), app_engine) as db:
+            keep = db.scalar(select(Brand.id).where(Brand.slug == allowed))
+        assert keep is not None
+
+        def scoped_context(session, tenant_id, user_id):
+            ctx = load_context(session, tenant_id, user_id)
+            if ctx and ctx.role == "location_manager":
+                return replace(ctx, brand_ids=frozenset({keep}))
+            return ctx
+
+        monkeypatch.setattr(deps, "load_context", scoped_context)
+    else:
+        scope = "location"
+        hidden = next(s["slug"] for s in scopes["locations"] if s["slug"] not in manager.locations)
     response = _upload(
         api,
         hq,
         uploaded_docs,
         cfg.slug,
-        title="Restricted brand policy",
-        topic="pdf_brand_scope",
-        scope="brand",
-        scope_slug=hidden_brand,
+        title="Restricted policy",
+        topic="pdf_scope",
+        scope=scope,
+        scope_slug=hidden,
     )
     assert response.status_code == 201, response.text
     key = response.json()["doc_key"]
     assert api.post(f"/policies/{key}/publish", headers=hq).status_code == 200
-    staff = login(api, cfg.slug, scoped_users[0].email)
+    assert api.get(f"/policies/{key}/1", headers=hq).status_code == 200
+    staff = login(api, cfg.slug, manager.email)
     assert key not in {d["id"] for d in api.get("/policies", headers=staff).json()}
     assert api.get(f"/policies/{key}/1", headers=staff).status_code == 404
 

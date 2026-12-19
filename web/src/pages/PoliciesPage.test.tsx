@@ -74,6 +74,35 @@ function setup(role: Role, summary: RulesSummary = rules) {
 }
 
 describe("policies page", () => {
+  it("updates the HQ reading list on publish and revoke without a page reload", async () => {
+    const pdf = { ...docs[0], id: "pdf_demo", title: "Returns SOP", sections: [] };
+    let status = "draft";
+    seedSession();
+    mockFetch({
+      "GET /me": { body: makeMe("hq_owner") },
+      "GET /policies": () => ({ body: status === "published" ? [...docs, pdf] : docs }),
+      "GET /policies/rules-summary": { body: rules },
+      "GET /policies/scopes": { body: { brands: [], locations: [] } },
+      "GET /policies/manage": () => ({
+        body: [{ ...pdf, doc_key: pdf.id, source_type: "pdf", status, page_count: 1, chunk_count: 1 }],
+      }),
+      "POST /policies/pdf_demo/publish": () => { status = "published"; return { body: {} }; },
+      "POST /policies/pdf_demo/revoke": () => { status = "revoked"; return { body: {} }; },
+    });
+    renderApp("/policies");
+    const user = userEvent.setup();
+    const publish = await screen.findByRole("button", { name: "Publish" });
+    expect(screen.getByText(/1 page · 1 chunk/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: pdf.title })).toBeNull();
+    await user.click(publish);
+    expect(await screen.findByRole("link", { name: pdf.title })).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Revoke" }));
+    await screen.findByText("Returns SOP has been revoked.");
+    expect(screen.queryByRole("link", { name: pdf.title })).toBeNull();
+    expect(screen.queryByRole("region", { name: pdf.title })).toBeNull();
+    expect(screen.getByRole("link", { name: docs[0].title })).toBeInTheDocument();
+  });
+
   it("shows PDF management to the HQ owner", async () => {
     seedSession();
     mockFetch({

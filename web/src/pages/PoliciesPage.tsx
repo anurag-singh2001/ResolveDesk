@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { api } from "../api/endpoints";
 import { useAuth } from "../auth/session";
@@ -40,6 +40,16 @@ export function PoliciesPage() {
   const { me } = useAuth();
   const staff = isStaff(me?.role);
   const { data, error, loading, reload } = useApi(() => api.policies(), [me?.role]);
+  const [refreshing, setRefreshing] = useState(false);
+  async function refreshPublished() {
+    // useApi keeps its last response during a reload. Hide withdrawn text immediately.
+    setRefreshing(true);
+    try {
+      await reload();
+    } finally {
+      setRefreshing(false);
+    }
+  }
   const hash = useLocation().hash.slice(1);
 
   useEffect(() => {
@@ -63,9 +73,11 @@ export function PoliciesPage() {
         }
       />
       <RulesSummarySection staff={staff} />
-      {me?.role === "hq_owner" && <PolicyPdfManager />}
-      {hash && !known && <OlderSection anchor={decodeURIComponent(hash)} />}
-      {docs.length === 0 ? (
+      {me?.role === "hq_owner" && <PolicyPdfManager onStatusChange={refreshPublished} />}
+      {!refreshing && hash && !known && <OlderSection anchor={decodeURIComponent(hash)} />}
+      {refreshing ? (
+        <Loading label="Refreshing published policies…" />
+      ) : docs.length === 0 ? (
         <EmptyState title="No policies are published yet" />
       ) : (
         <div className="grid gap-6 lg:grid-cols-[14rem_1fr]">
