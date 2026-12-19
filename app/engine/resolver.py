@@ -23,7 +23,7 @@ from app.core.tenancy import TenantContext
 from app.core.verticals import RefundPercentOption, option_code, rule_options
 from app.engine.eligibility import order_facts
 from app.engine.privacy import ESCALATION_REASON, PRIVACY_CATEGORY
-from app.engine.proposals import create_proposal
+from app.engine.proposals import ProposalError, create_proposal
 
 
 @dataclass(frozen=True)
@@ -246,15 +246,20 @@ def propose_for_case(
     record_fallback(session, ctx.tenant_id, case.id, remedy)
     if remedy.action is None:
         return remedy, None
-    proposal = create_proposal(
-        session,
-        ctx.tenant_id,
-        case_id=case.id,
-        action=remedy.action,
-        params=remedy.params,
-        reason=f"deterministic rule: {remedy.reason}",
-        basis=list(remedy.basis),
-    )
+    try:
+        proposal = create_proposal(
+            session,
+            ctx.tenant_id,
+            case_id=case.id,
+            action=remedy.action,
+            params=remedy.params,
+            reason=f"deterministic rule: {remedy.reason}",
+            basis=list(remedy.basis),
+        )
+    except ProposalError as exc:
+        if str(exc) != "case_policy_changed":
+            raise
+        return Remedy(None, {}, "policy requires HQ review", "escalate"), None
     return remedy, proposal.id
 
 

@@ -408,14 +408,11 @@ def reconcile(
     """Ask the provider about an unfinished refund or voucher (e.g. after a timeout). Queued: the
     provider is only called after this request's transaction has ended (hard rule 5).
     Poll GET /cases/{id} for the result."""
-    proposal = db.get(ActionProposal, proposal_id)
-    if proposal is None or not executable(proposal.action):
-        raise not_found()
     try:
-        location = engine_approvals.proposal_location(db, proposal)
-    except LookupError:
+        proposal = engine_approvals.scoped_proposal(db, ctx, proposal_id)
+    except NotFound:
         raise not_found() from None
-    if ctx.role != "hq_owner" and (location is None or not ctx.can_see_location(location)):
+    if not executable(proposal.action):
         raise not_found()
     background.add_task(_run_reconcile, engine, ctx, proposal_id, proposal.action)
     return {"status": "queued"}

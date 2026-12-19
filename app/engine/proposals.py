@@ -19,10 +19,27 @@ import app.actions  # noqa: F401  (registers the built-in actions)
 from app.actions.base import enabled_actions
 from app.core.models import ActionProposal, Case, Transaction
 from app.core.settings_resolver import tenant_pack
+from app.rag.case_policy import select_case_policy
 
 
 class ProposalError(ValueError):
     """Params are invalid or the action isn't enabled for this tenant."""
+
+
+def policy_current(db: Session, proposal: ActionProposal) -> bool:
+    """An immutable proposal may only use the exact policy available when it was made.
+
+    Pre-review proposals have no binding and remain eligible only without an applicable PDF.
+    Keep text, locators and internal document identifiers out of the approval payload.
+    """
+    case = db.get(Case, proposal.case_id)
+    if case is None or case.tenant_id != proposal.tenant_id:
+        return False
+    current = select_case_policy(db, case, lock=True)
+    expected = (proposal.validation or {}).get("case_policy_fingerprint", "")
+    if current.state == "none":
+        return expected == ""
+    return current.state == "valid" and bool(expected) and current.fingerprint == expected
 
 
 def canonical_json(value: Any) -> str:
@@ -72,6 +89,7 @@ def create_proposal(
     run_id: uuid.UUID | None = None,
     basis: list[dict] | None = None,
     proposed_by: uuid.UUID | None = None,
+    expected_policy_fingerprint: str | None = None,
 ) -> ActionProposal:
     """Store an immutable proposal in the caller's tenant (session must be scoped to it)."""
     enabled = enabled_actions(tenant_pack(session).actions)
@@ -79,7 +97,16 @@ def create_proposal(
         raise ProposalError(f"action {action!r} is not enabled for this tenant")
     action_cls = enabled[action]
     normalised = parse_params(action_cls, params)
-    _check_case_binding(session, case_id, normalised)
+    case = _check_case_binding(session, case_id, normalised)
+    policy = select_case_policy(session, case, lock=True)
+    if policy.state not in ("none", "valid") or (
+        expected_policy_fingerprint is not None
+        and policy.fingerprint != expected_policy_fingerprint
+    ):
+        raise ProposalError("case_policy_changed")
+    validation = {"basis": basis} if basis else {}
+    if policy.state == "valid":
+        validation["case_policy_fingerprint"] = policy.fingerprint
     amount = normalised.get(action_cls.amount_field) if action_cls.amount_field else None
     proposal = ActionProposal(
         id=uuid.uuid4(),
@@ -97,14 +124,14 @@ def create_proposal(
         reason=reason,
         citations=citations or [],
         # Which rule set the amount: structured codes from code, never model text (S8.3).
-        validation={"basis": basis} if basis else {},
+        validation=validation,
     )
     session.add(proposal)
     session.flush()
     return proposal
 
 
-def _check_case_binding(session: Session, case_id: uuid.UUID, params: dict[str, Any]) -> None:
+def _check_case_binding(session: Session, case_id: uuid.UUID, params: dict[str, Any]) -> Case:
     """Ids inside params (from a model or a customer) must belong to this case (hard rule 8):
     the case's own order, or an order of the case's customer; the case's customer; the case."""
     case = session.get(Case, case_id)  # RLS: another tenant's case is simply not found
@@ -121,6 +148,7 @@ def _check_case_binding(session: Session, case_id: uuid.UUID, params: dict[str, 
         owner = session.scalar(select(Transaction.customer_id).where(Transaction.id == order_id))
         if owner != case.customer_id:
             raise ProposalError("params.transaction_id is not an order of this customer")
+    return case
 
 
 def proposal_hash_is_intact(proposal: ActionProposal) -> bool:

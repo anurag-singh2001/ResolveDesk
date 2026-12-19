@@ -2,14 +2,14 @@
 
 ResolveDesk uses retrieval-augmented generation (RAG) to give the case agent a small set of relevant policy sections. The default deterministic engine runs without vector search. In agent mode, application code still checks eligibility, amounts, actions and citations.
 
-**Publishing a PDF makes its extracted text available to authorized staff. Case retrieval currently uses published Markdown only.** An internal search option enables PDF indexing checks. There is no general PDF chat endpoint.
+**Publishing a PDF makes its extracted text available to authorized staff. Only published Markdown reaches the model. An HQ-reviewed PDF can supply separate, case-specific guidance.** An internal search option enables PDF indexing checks. There is no general PDF chat endpoint.
 
 ## Where evidence comes from
 
 | Source | Entry point | Unit of evidence | Current use |
 | --- | --- | --- | --- |
 | Tenant Markdown | `scripts/seed.py` and `scripts/refresh.py` | Numbered section | Policy browsing and agent recommendations |
-| Uploaded PDF | `web/src/pages/PolicyPdfManager.tsx` and `app/api/routes_policies.py` | Overlapping window within one page | Scoped staff browsing and internal retrieval checks |
+| Uploaded PDF | `web/src/pages/PolicyPdfManager.tsx` and `app/api/routes_policies.py` | Overlapping window within one page | Staff browsing, index checks and explicitly selected case guidance |
 
 For Markdown, `app/rag/policy_files.py` reads `tenants/<slug>/policies/**/*.md`. YAML front matter supplies the document ID, title, topic, version, effective dates and scope. Use `org`, `brand:<slug>` or `location:<slug>`. Numbered headings at levels two through four give nonempty sections stable references such as `returns#2.1`. Duplicate document IDs or section numbers fail validation. Keep clauses focused because the PDF windowing logic applies only to uploads.
 
@@ -39,7 +39,16 @@ Only `hq_owner` can manage uploads. The API derives the tenant from the authenti
 3. `web/src/pages/PolicyPdfReview.tsx` submits `review_token`, `confirmed_original: true` and a category of `policy`, `sop` or `catalogue`. Omit `public_passage` for staff only. Optional approval requires a plain display title, a one-based page number and a verbatim passage of up to 1,200 characters occurring exactly once on that page. The server derives the start and exclusive end offsets in cleaned page text and stores only that passage for future customer use.
 4. Publication locks the document, rechecks current HQ membership and locks the index before verifying the token. A stale review returns 409. An invalid passage returns 422 without publishing. The stored binding covers the manifest, reviewer, UTC timestamp, category, audience and passage. Revocation takes the same document lock and is terminal.
 
-Approval records eligibility for a future feature. Case retrieval and customer views still exclude all PDFs. S16.2b must revalidate authority, manifest, binding, scope and effective dates before using any excerpt.
+## Case guidance and rule selection
+
+HQ can choose a configured issue when uploading a policy. The stable topic is `case_<issue>`, for example `case_missing_items`. Only reviewed documents in the policy category participate. SOPs, catalogues and arbitrary topics provide no case rule. This lets each business opt in separately.
+
+1. After case authorization, `app/rag/case_policy.py` matches the case customer to the verified order and uses its location and brand. The policy must cover both the order business date and today's business date in the configured timezone. The end date is exclusive.
+2. Location takes precedence over brand, then organization. A tie blocks guidance. A withdrawn or expired narrower rule that covered the order prevents silent substitution of a broader policy. With no active match, a previously bound proposal still fails its fingerprint check.
+3. Recheck HQ reviewer membership, publication binding, complete page reconstruction, vectors and exact approved offsets. Changed authority or invalid evidence requires review. Similarity scores cannot resolve a conflict.
+4. `GET /cases/{case_id}` refreshes access and returns `policy_evidence` with cache storage disabled. Staff can identify the document and version. An authenticated owner can see only the approved public title, page and exact excerpt. A staff-only publication supplies no customer passage. The UI refreshes on focus and periodically. A stale decision loses its quote.
+
+The model, answer cache and graph checkpoints receive no PDF body or excerpt. The internal `include_pdfs=True` search is for index checks. Never use it to authorize guidance. See `test_case_policy.py`, `test_case_guidance.py` and `test_case_policy_dispatch.py` under `tests/integration/`.
 
 ## From PDF bytes to complete windows
 
@@ -92,4 +101,4 @@ Use `tests/unit/test_pdf_policy.py` for coverage boundaries. Under `tests/integr
 
 ## Remaining Sprint 16 work
 
-`docs/sprints/sprint-16.md` tracks S16.2b for stable rule IDs and rechecks when work resumes or dispatches. S16.3 and S16.4 cover retention and isolated recovery rehearsal. Destructive cleanup remains disabled pending verification and authorization.
+`docs/sprints/sprint-16.md` tracks acceptance evidence for selection and dispatch. S16.3 and S16.4 cover retention and isolated recovery rehearsal. Destructive cleanup remains disabled pending verification and authorization.

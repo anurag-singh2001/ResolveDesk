@@ -9,6 +9,12 @@ Format:
 - Why:
 - Alternative rejected:
 
+## 2026-12-20 · Bind reviewed PDF guidance to verified cases
+
+- HQ opts into each configured issue with an explicit policy topic. Rule identity and scope determine precedence. Chunk similarity alone cannot establish that two clauses govern the same issue.
+- Keep the PDF outside prompts. Display only the approved passage through the authorized case response. This limits explanations to reviewed text and keeps financial authority in the existing business rules.
+- Revalidate the evidence and deciding membership before dispatch. The extra database reads protect paused work from changed authority. Serialize policy changes through the decision transaction, release locks before provider calls and reconcile known outcomes independently of later withdrawals.
+
 ## 2026-10-25 · Approve pauses the graph; Postgres checkpointer on the direct endpoint
 - Decision: the agent graph now runs propose → approve → execute → verify. A proposal with no auto-approval pauses at `approve` with LangGraph `interrupt()`; the state is checkpointed with `langgraph-checkpoint-postgres` in schema `lg` on thread `<tenant_id>:<case_id>`. `POST /approvals/{id}/decision` queues `after_decision`, which resumes that thread with `Command(resume=...)`, in any process. The approve node reads the decision from the database (bound to the payload hash), never from the resume value, and has no side effects, because a resumed node re-runs from its start. Cases with no paused thread (the deterministic path, or a checkpointer that can't be reached) go straight to the code path: execute, then verify. Both paths are idempotent (stable key, final verdicts). A customer reply on an `awaiting_info` case (POST /cases on the same order) resumes the `wait_info` interrupt with the reply. A resume claims the paused `workflow_runs` row under the case lock, so a double reply continues the thread once.
 - Checkpointer connection: its own short-lived psycopg connection per run or resume, as the same app role (NOBYPASSRLS), on the direct endpoint (the engine's host without `-pooler`), with `search_path=lg`, autocommit, and `setup()` on first use (the role already has USAGE+CREATE on `lg` from neon_bootstrap.sql, so no migration).

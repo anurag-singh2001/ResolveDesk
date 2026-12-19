@@ -178,19 +178,21 @@ The page also has a **Simulated clock** card. **Reset demo** is shown but switch
 
 Open **Policies** to read current policies for your business and assigned locations or brands. Each document shows its version and effective date. A section link works only for colleagues with access. Links to revoked PDFs stop working.
 
-Only HQ owners can manage **Business PDF policies**. In this demo, uploaded PDFs are for staff reference. They stay out of case answers, approval citations and customer views.
+Only HQ owners can manage **Business PDF policies**. Staff can read the full document within its scope. A signed-in customer can see one approved passage on their own matching case.
 
 1. Choose a business policy, SOP or catalogue PDF with selectable text on every page. The limit is 10 MB and 100 pages. Keep your original file.
-2. Enter the title, topic key, version and effective dates. Select the whole business, one brand or one location. Choose **Upload PDF for review**.
+2. Enter the title, version and effective dates. To connect a policy to cases, select **Case rule (optional)**. The app fills the exact **Topic key**, such as `case_late_delivery` for late delivery. For a staff reference document, choose **Custom topic** and enter a key without the `case_` prefix. Select the whole business, one brand or one location. Choose **Upload PDF for review**.
 3. Check the page and chunk counts. If a page has no extractable text, correct the file and upload it again. The app cannot read scanned pages or verify images and tables. Check them against your original.
 4. In **Uploaded documents**, choose **Review draft**. Check the title, version, topic, business scope and effective dates. The content hash identifies the file. Use **Next**, **Previous** or the page selector to compare every page of extracted text with the original PDF.
 5. Choose **Policy**, **SOP** or **Catalogue** under **Document category**. Leave passage approval unchecked for staff-only access. Confirm you compared the text and details with the original, then choose **Publish for staff**.
 
-**Optional approval for future customer answers.** Only use **Approve one passage for future customer answers** if one passage can safely explain the policy to a customer about their own case. Leave out private details and internal instructions. This approval records permission for later use. Customers still cannot see the passage today.
+**Optional customer approval.** Choose **Approve one passage for customer use** only if the passage can safely explain the policy to a customer about their own case. Leave out private details and internal instructions. Only a **Policy** with a matching case rule can display the passage. Approval for other topics, SOPs or catalogues is recorded for future use only.
 
 - Enter a public display title with 2–100 characters and at least one letter. Avoid links and filenames.
 - On the relevant page, highlight the exact words and choose **Use selected text**, or paste them into the passage field. Include up to 1,200 characters that appear only once on that page. Changing pages clears the passage.
 - Check the selected page, title and wording. Confirm your original-file check and choose **Publish and approve passage**.
+
+**Policy guidance on a case.** Check the title, version and document key. Use the verified case status above the guidance for the decision and payment progress. The policy must apply both on the order date and today. A matching location takes priority over a brand, then the whole business. Keep one applicable policy per rule at each scope. If guidance is blocked, check for overlapping versions, withdrawn documents, changed approvals and incorrect dates. Ask the responsible HQ owner to resolve any conflict before relying on a passage.
 
 **Corrections and withdrawal.** Choose **Cancel review** to leave a draft unchanged. If a review becomes invalid, choose **Refresh documents** and check the current draft again. If an older draft cannot be verified, revoke it and upload the original again. Choose **Revoke** to withdraw a draft or published PDF. Its record stays in **Uploaded documents**, and staff can no longer open it.
 

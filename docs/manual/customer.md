@@ -70,6 +70,8 @@ The case page shows:
 - the **proposed remedy**, if there is one: a refund or a voucher, with the amount;
 - a **timeline** of what has happened so far, with times.
 
+You may also see **Policy guidance** on your own case. It shows an approved passage, its title and page number when the policy applies to your order. Check the status above it for the actual decision and payment progress. A passage can disappear if the business withdraws the policy. If guidance is unavailable, you can ask support to review the policy.
+
 While the case is *Investigating* or *Processing*, the page updates by itself every few seconds.
 If it takes more than two minutes, click **Refresh** to check again.
 

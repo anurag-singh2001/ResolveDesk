@@ -2,6 +2,13 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-20 · S16.2b · Recheck case policy and approval authority
+
+- **Change** — Upgraded the demo from 0037 to 0039. Added scoped PDF evidence in `app/rag/case_policy.py`, case detail, HQ rule selection and rechecks in the graph, approval and execution paths.
+- **Why** — Customers need an approved explanation tied to their own order. Staff need changed evidence to stop stale actions while preserving provider-confirmed results.
+- **Verification** — Demo counts stayed unchanged across migration. Verified forced tenant isolation and an empty unscoped application read. No demo seed or refresh. The focused database run passed 73 checks including paused withdrawals. Browser checks covered both businesses, role separation, denial, withdrawal, handbook search and phone layouts. Fixed the case grid overflow and verified at 360 and 390 pixels. Full regression checks are in progress.
+- **Next** — Complete regression and CI checks before promotion. Retention and recovery remain separate stories.
+
 ## 2026-12-19 · S16.1b · HQ publication review
 
 - **Change** — Added migration 0039, HQ page review, category and original-file confirmation, optional approval of one exact passage, and serialized publication and withdrawal.

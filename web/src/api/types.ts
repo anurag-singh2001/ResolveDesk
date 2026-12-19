@@ -221,6 +221,16 @@ export interface CaseCustomer {
   email: string | null;
 }
 
+/** Live guidance for this specific case. Internal identifiers are staff-only. */
+export interface CasePolicyEvidence {
+  state: "available" | "blocked";
+  title: string | null;
+  page: number | null;
+  excerpt: string | null;
+  staff_key?: string | null;
+  staff_version?: number | null;
+}
+
 export interface Case {
   id: string;
   customer?: CaseCustomer | null;
@@ -240,6 +250,7 @@ export interface Case {
   close_reason?: string | null;
   basis?: string[]; // which rule set the amount (S8.3)
   sources?: DecisionSource[]; // cited policy sections as links (S8.3)
+  policy_evidence?: CasePolicyEvidence | null; // GET /cases/{id} only
 }
 
 export interface RerunAiResult {

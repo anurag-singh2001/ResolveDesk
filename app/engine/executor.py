@@ -105,10 +105,10 @@ def execute_refund(
     now: datetime | None = None,
     unavailable_retries: int = 2,
 ) -> RefundResult:
-    now = now or datetime.now(UTC)
+    reserve_at = now or datetime.now(UTC)
     for attempt in range(2):
         try:
-            job = _reserve(engine, ctx, proposal_id, now)
+            job = _reserve(engine, ctx, proposal_id, reserve_at)
             break
         except ExecutionRefused as exc:
             if not exc.reason.startswith(FINAL_REFUSALS) or attempt:
@@ -127,14 +127,21 @@ def execute_refund(
             return _current(engine, ctx, proposal_id)  # can't tell yet: reconcile later
         if found is not None:
             return _persist(engine, ctx, proposal_id, job.key, found)
-        # No record YET. An earlier request may still be in flight, so this is not proof that
-        # nothing will land. Sending again (same key) is safe, but only on a usable approval;
-        # otherwise quarantine: keep the balance held, send nothing, wait for the provider.
-        usable = _still_usable(engine, ctx, proposal_id, now)
+    # Check again after reservation, after a provider lookup, and after every backoff. The
+    # short authorization transaction ends before the external write, even for the first send.
+    for attempt in range(max(0, unavailable_retries) + 1):
+        if attempt:
+            time.sleep(0.2 * attempt)
+        usable = dispatch_permission(engine, ctx, proposal_id, now)
+        if usable.reason == "already_sent":
+            return _current(engine, ctx, proposal_id)
         if not usable.ok:
+            # A concurrent worker may have sent this key already. Keep the balance held.
             _quarantine(engine, ctx, proposal_id, usable.reason)
             raise ExecutionRefused(usable.reason)
-    outcome = _send(connector, ctx, job, unavailable_retries)
+        outcome = connector.refund(ctx, job.key, job.payment_reference, job.amount_paise)
+        if outcome.status != "unavailable":
+            break
     return _persist(engine, ctx, proposal_id, job.key, outcome)
 
 
@@ -144,17 +151,6 @@ def reconcile_refund(engine: Engine, ctx: TenantContext, proposal_id: uuid.UUID)
     if current.status in TERMINAL:
         return current
     return execute_refund(engine, ctx, proposal_id)
-
-
-def _send(connector, ctx, job: "_Job", retries: int) -> RefundOutcome:
-    """Same key every attempt. Transient errors (nothing applied) back off briefly."""
-    outcome = connector.refund(ctx, job.key, job.payment_reference, job.amount_paise)
-    for attempt in range(1, retries + 1):
-        if outcome.status != "unavailable":
-            break
-        time.sleep(0.2 * attempt)
-        outcome = connector.refund(ctx, job.key, job.payment_reference, job.amount_paise)
-    return outcome
 
 
 RESERVE_RACE_CONSTRAINTS = {
@@ -267,11 +263,23 @@ def _current(engine, ctx, proposal_id) -> RefundResult:
         )
 
 
-def _still_usable(engine, ctx, proposal_id, now) -> Usability:
+def dispatch_permission(engine, ctx, proposal_id, now) -> Usability:
+    """Final shared gate for money and vouchers. A known provider outcome is read-only."""
     with tenant_session(ctx.tenant_id, engine) as s:
-        proposal = s.get(ActionProposal, proposal_id)
-        approval = s.scalar(select(Approval).where(Approval.proposal_id == proposal_id))
-        return check_usable(approval, proposal, now)
+        row = s.execute(
+            select(ActionProposal, Approval, Execution.status)
+            .select_from(ActionProposal)
+            .join(Approval, Approval.proposal_id == ActionProposal.id)
+            .join(Execution, Execution.approval_id == Approval.id)
+            .where(ActionProposal.id == proposal_id)
+            .with_for_update(of=Execution)
+        ).one_or_none()
+        if row is None:
+            return Usability(False, "not_started")
+        proposal, approval, status = row
+        if status in TERMINAL or status == "processing":
+            return Usability(False, "already_sent")
+        return check_usable(approval, proposal, now or datetime.now(UTC))
 
 
 def _quarantine(engine, ctx, proposal_id, reason: str) -> None:

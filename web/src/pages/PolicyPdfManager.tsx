@@ -4,6 +4,7 @@ import { ApiError, errorMessage } from "../api/client";
 import type { ManagedPolicyDoc } from "../api/types";
 import { Alert, Badge, Button, Card, EmptyState, Loading } from "../components/ui";
 import { useApi } from "../lib/useApi";
+import { categoryLabel } from "../lib/format";
 import { PolicyPdfReview } from "./PolicyPdfReview";
 
 const today = new Date().toISOString().slice(0, 10);
@@ -11,6 +12,10 @@ const today = new Date().toISOString().slice(0, 10);
 export function PolicyPdfManager({ onStatusChange }: { onStatusChange: () => Promise<void> }) {
   const { data, error, loading, reload } = useApi(() => api.managedPolicies(), []);
   const { data: scopes, error: scopesError } = useApi(() => api.policyScopes(), []);
+  const categories = useApi(() => api.categories(), []);
+  const rules = categories.data?.categories ?? [];
+  const [topic, setTopic] = useState("");
+  const selectedRule = rules.find((rule) => topic.trim() === `case_${rule}`);
   const [busy, setBusy] = useState(false);
   const [reviewId, setReviewId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -52,6 +57,7 @@ export function PolicyPdfManager({ onStatusChange }: { onStatusChange: () => Pro
     try {
       const draft = await api.uploadPolicyPdf(payload);
       formEl.reset();
+      setTopic("");
       const pages = draft.page_count === 1 ? "1 page" : `${draft.page_count} pages`;
       const chunks = draft.chunk_count === 1 ? "1 chunk" : `${draft.chunk_count} chunks`;
       setMessage(`Indexed ${pages} in ${chunks}. This draft is not searchable. Review the original before publishing.`);
@@ -89,7 +95,7 @@ export function PolicyPdfManager({ onStatusChange }: { onStatusChange: () => Pro
       <div>
         <h2 id="pdf-policy-manager-title" className="font-montserrat text-lg font-semibold text-foreground">Business PDF policies</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Upload policy, SOP and catalogue PDFs. Publishing lets authorized staff read the document within its scope. PDFs are excluded from case answers and customer views.
+          Upload policy, SOP and catalogue PDFs for authorized staff. Only a reviewed policy linked to a case rule can show an approved passage on a customer’s own case. The full PDF stays private.
         </p>
       </div>
       {message && <Alert tone="success">{message}</Alert>}
@@ -101,14 +107,31 @@ export function PolicyPdfManager({ onStatusChange }: { onStatusChange: () => Pro
             <input required name="file" type="file" accept="application/pdf,.pdf" className="mt-1.5 block w-full rounded-md border border-border p-2 text-sm" />
             <span className="mt-1 block text-xs font-normal text-muted-foreground">Up to 10 MB and 100 pages. Every page needs selectable text. Check images and tables against the original.</span>
           </label>
-          <label className="text-sm font-medium text-foreground">
+          <label className="text-sm font-medium text-foreground sm:col-span-2">
             Document title
             <input required name="title" maxLength={160} className="mt-1.5 block h-10 w-full rounded-md border border-border bg-background px-3 font-normal" />
           </label>
+          <label className="min-w-0 text-sm font-medium text-foreground">
+            Case rule (optional)
+            <select className="mt-1.5 block h-10 w-full rounded-md border border-border bg-background px-3 font-normal"
+              value={selectedRule ?? ""} disabled={!rules.length}
+              aria-describedby="case-rule-help"
+              onChange={(event) => setTopic(event.target.value ? `case_${event.target.value}` : "")}>
+              <option value="">Custom topic</option>
+              {rules.map((rule) => <option key={rule} value={rule}>{categoryLabel(rule)}</option>)}
+            </select>
+          </label>
           <label className="text-sm font-medium text-foreground">
             Topic key
-            <input required name="topic" maxLength={80} placeholder="late_delivery" className="mt-1.5 block h-10 w-full rounded-md border border-border bg-background px-3 font-normal" />
+            <input required name="topic" maxLength={80} placeholder="late_delivery" aria-describedby="case-rule-help"
+              value={topic} onChange={(event) => setTopic(event.target.value)}
+              className="mt-1.5 block h-10 w-full rounded-md border border-border bg-background px-3 font-normal" />
           </label>
+          <p id="case-rule-help" className="-mt-2 text-xs leading-relaxed text-muted-foreground sm:col-span-2">
+            {categories.error ? "Case rules could not be loaded. Refresh to choose one. " : ""}
+            Choose a rule to fill the exact topic key, such as <code>case_late_delivery</code>. Select Policy during review.
+            Use one applicable policy per rule. For staff reference only, use a custom topic without the <code>case_</code> prefix.
+          </p>
           <label className="text-sm font-medium text-foreground">
             Version
             <input required name="version" type="number" min="1" step="1" defaultValue="1" className="mt-1.5 block h-10 w-full rounded-md border border-border bg-background px-3 font-normal" />
@@ -140,6 +163,7 @@ export function PolicyPdfManager({ onStatusChange }: { onStatusChange: () => Pro
                 {reviewId === doc.doc_key ? (
                   <PolicyPdfReview
                     docKey={doc.doc_key}
+                    caseRules={rules}
                     onCancel={() => setReviewId(null)}
                     onRefresh={async (published) => {
                       await refresh();
@@ -159,7 +183,7 @@ export function PolicyPdfManager({ onStatusChange }: { onStatusChange: () => Pro
                       </p>
                       <p className="mt-1 text-xs text-muted-foreground">
                         {doc.status === "draft" && (doc.reviewable ? "Private draft for HQ review." : "This draft cannot be verified. Revoke it and upload the original again.")}
-                        {doc.status === "published" && (doc.has_public_passage ? "Staff access · One passage approved for future customer use." : "Staff only.")}
+                        {doc.status === "published" && (doc.has_public_passage ? "Staff access · One passage approved." : "Staff only.")}
                         {doc.status === "revoked" && "Withdrawn from staff browsing."}
                         {doc.reviewed_at && ` Reviewed ${doc.reviewed_at.slice(0, 10)} · ${doc.category === "sop" ? "SOP" : doc.category}`}
                       </p>

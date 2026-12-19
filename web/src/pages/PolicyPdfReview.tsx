@@ -4,9 +4,11 @@ import { api } from "../api/endpoints";
 import type { ManagedPolicyDoc, PolicyPublication } from "../api/types";
 import { Alert, Badge, Button, Loading } from "../components/ui";
 import { useApi } from "../lib/useApi";
+import { categoryLabel } from "../lib/format";
 
 type Props = {
   docKey: string;
+  caseRules: string[];
   onCancel: () => void;
   onRefresh: (published?: ManagedPolicyDoc) => Promise<void>;
 };
@@ -22,7 +24,7 @@ function passageError(text: string, excerpt: string) {
   return null;
 }
 
-export function PolicyPdfReview({ docKey, onCancel, onRefresh }: Props) {
+export function PolicyPdfReview({ docKey, caseRules, onCancel, onRefresh }: Props) {
   const { data: doc, loading, error } = useApi(() => api.reviewPolicy(docKey), [docKey]);
   const [page, setPage] = useState(1);
   const source = useRef<HTMLTextAreaElement>(null);
@@ -50,6 +52,7 @@ export function PolicyPdfReview({ docKey, onCancel, onRefresh }: Props) {
   }
 
   const text = doc.pages[page - 1];
+  const rule = caseRules.find((key) => doc.topic === `case_${key}`);
   const publicTitle = title.trim();
   const passage = excerpt.trim();
   const titleValid = /^[\p{L}\p{M}\p{Nd} '’&(),–—-]{2,100}$/u.test(publicTitle) && /\p{L}/u.test(publicTitle);
@@ -122,7 +125,14 @@ export function PolicyPdfReview({ docKey, onCancel, onRefresh }: Props) {
           </label>
           <div className="space-y-3 rounded-lg border border-border p-3">
             <p className="font-semibold">Staff access</p>
-            <p className="text-xs text-muted-foreground">Only staff within this scope can read the PDF. Customers cannot see PDFs or excerpts today.</p>
+            <p className="text-xs text-muted-foreground">Only staff within this scope can read the full PDF.</p>
+            <p className="text-xs text-muted-foreground">
+              {rule && category === "policy"
+                ? `Case rule · ${categoryLabel(rule)}. An approved passage may appear on a customer’s own matching case.`
+                : rule
+                  ? "Choose Policy to apply this case rule. SOP and catalogue approvals are for future use only."
+                  : "Only a Policy with a matching case rule can show an approved passage on a customer’s own case. Other approvals are for future use only."}
+            </p>
             <label className="flex items-start gap-2 font-medium">
               <input type="checkbox" className="mt-1 shrink-0" checked={approvePassage} onChange={(event) => {
                 setApprovePassage(event.target.checked);
@@ -130,7 +140,7 @@ export function PolicyPdfReview({ docKey, onCancel, onRefresh }: Props) {
                 setExcerpt("");
                 setProblem(null);
               }} />
-              Approve one passage for future customer answers
+              Approve one passage for customer use
             </label>
             {approvePassage && (
               <>

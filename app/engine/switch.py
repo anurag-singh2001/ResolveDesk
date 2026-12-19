@@ -53,7 +53,12 @@ from app.engine.approvals import (
 from app.engine.eligibility import order_facts
 from app.engine.offer_state import open_offer
 from app.engine.privacy import PRIVACY_CATEGORY
-from app.engine.proposals import ProposalError, create_proposal, proposal_hash_is_intact
+from app.engine.proposals import (
+    ProposalError,
+    create_proposal,
+    policy_current,
+    proposal_hash_is_intact,
+)
 from app.engine.routing import _lowest_user, case_brand
 
 SWITCH_REASON_MAX = 500
@@ -121,6 +126,8 @@ def _pending_proposal(session: Session, ctx: TenantContext, proposal_id: uuid.UU
         raise AlreadyDecided("this proposal is no longer pending")
     if not proposal_hash_is_intact(proposal):
         raise NotEligible(["proposal no longer matches its payload hash"])
+    if not policy_current(session, proposal):
+        raise NotEligible(["case_policy_changed"])
     return proposal, case
 
 

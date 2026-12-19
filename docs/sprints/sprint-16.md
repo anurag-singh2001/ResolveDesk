@@ -1,6 +1,6 @@
 # Sprint 16 · Secure PDF ingestion and scoped retrieval
 
-**Active from 19 December 2026** · E20 · 31 points across six stories. S16.2a, S16.1a and S16.1b are verified on `test` through `2655dc5` (15 SP). Three stories remain open (16 SP). S16.2b is next. [Sprint 15 decisions](sprint-15-owner-questions.md) and the [safety review](../research/pdf-policy-threat-model.md#sprint-15-safety-review-on-18-december-2026) define the scope. Commit `5d48e3b` already delivered draft upload, indexing and basic publication.
+**Active from 19 December 2026** · E20 · 31 points across six stories. S16.2a, S16.1a and S16.1b are verified on `test` through `2655dc5` (15 SP). Three stories remain open (16 SP). S16.2b is in progress. [Sprint 15 decisions](sprint-15-owner-questions.md) and the [safety review](../research/pdf-policy-threat-model.md#sprint-15-safety-review-on-18-december-2026) define the scope. Commit `5d48e3b` already delivered draft upload, indexing and basic publication.
 
 **Goal** — Staff can trust the applicable rule and customers receive only approved evidence from their own case. A withdrawn PDF cannot support a new decision.
 
@@ -32,6 +32,13 @@ Until explicit public approval exists, suppress PDF citations and keep restricte
 - **Database checks** — The first run passed 247 checks. A connection closed during `seeded_history` setup, leaving 16 decision-source tests with setup errors. All 16 passed on retry, bringing the total to 263 distinct passing checks. Only `resolvedesk_test` moved to migration 0039. The demo stayed at 0037.
 - **Browser** — With real local embeddings, the HQ reviewers compared the file hash and reconstructed page text with each original. BrewCo approved one exact passage for future use. Spice Route published for staff only at a 390 px viewport. In both businesses, scoped staff had read-only access, customers saw no PDF and HQ revoked the walkthrough copies.
 - **Next** — S16.2b will recheck permission, scope and withdrawal when retrieving evidence and resuming work. PDF passages remain excluded from customer answers.
+
+## S16.2b verification in progress · 20 December 2026
+
+- Applied 0038 and 0039 to the demo. Runtime isolation and business data counts were unchanged. No reseed or refresh.
+- Added opt-in case policies, reviewed customer excerpts, scope checks and decision revalidation. Stale decisions require review. In-flight operations keep their original provider key.
+- The safety reviewer found no issues. The focused workflow suite passed 73 checks. Browser checks covered both tenant packs, manager permissions, same-business and cross-business denial, HQ withdrawal and the handbook. The first phone check exposed grid overflow. The fixed layout fit at 360 and 390 pixels.
+- Full regression and CI checks remain open.
 
 ## Parallel work and integration
 

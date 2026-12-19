@@ -32,7 +32,7 @@ from app.core.models import (
     User,
 )
 from app.core.settings_resolver import tenant_pack
-from app.core.tenancy import TenantContext
+from app.core.tenancy import TenantContext, load_context
 from app.engine import ai_rerun, staff_decisions
 from app.engine.agent_runner import resume_info, run_agents
 from app.engine.approvals import not_superseded
@@ -69,6 +69,7 @@ from app.engine.staff_actions import (
     close_case,
     send_reply,
 )
+from app.rag.case_policy import select_case_policy
 
 log = logging.getLogger(__name__)
 router = APIRouter(tags=["cases"])
@@ -116,7 +117,49 @@ class CaseCustomerOut(BaseModel):
     email: str | None
 
 
+class PublicPolicyEvidence(BaseModel):
+    state: Literal["available", "blocked"]
+    title: str | None = None
+    page: int | None = None
+    excerpt: str | None = None
+
+
+class StaffPolicyEvidence(PublicPolicyEvidence):
+    staff_key: str
+    staff_version: int
+
+
+def _case_policy_evidence(
+    db: Session, ctx: TenantContext, case: Case, proposal: ActionProposal | None
+) -> StaffPolicyEvidence | PublicPolicyEvidence | None:
+    """Only after visible_case. Never substitute new evidence for a historical decision."""
+    selected = select_case_policy(db, case, lock=True)
+    stored = proposal.validation if proposal and isinstance(proposal.validation, dict) else {}
+    bound = stored.get("case_policy_fingerprint", "")
+    if selected.state == "none" and not bound:
+        return None
+    # A concurrent role or assignment change can invalidate the initial visibility check.
+    if load_context(db, ctx.tenant_id, ctx.user_id) != ctx:
+        raise not_found()
+    visible_case(db, ctx, case.id)
+    if selected.state == "blocked" or (proposal and bound != selected.fingerprint):
+        return PublicPolicyEvidence(state="blocked")
+    if ctx.is_staff and selected.staff_key and selected.staff_version and selected.staff_title:
+        return StaffPolicyEvidence(
+            state="available",
+            title=selected.staff_title,
+            staff_key=selected.staff_key,
+            staff_version=selected.staff_version,
+        )
+    if ctx.role == "customer" and selected.title and selected.page and selected.excerpt:
+        return PublicPolicyEvidence(
+            state="available", title=selected.title, page=selected.page, excerpt=selected.excerpt
+        )
+    return None
+
+
 class CaseDetailOut(CaseOut):
+    policy_evidence: StaffPolicyEvidence | PublicPolicyEvidence | None = None
     # The customer's own words, oldest first. Only on GET /cases/{id}, after visible_case
     # (the owning customer or staff who can see the order); list responses omit the field.
     customer_messages: list[CustomerMessageOut] = []
@@ -596,11 +639,13 @@ def _audit_contact_view(db: Session, ctx: TenantContext, case: Case) -> None:
 @router.get("/cases/{case_id}")
 def get_case(
     case_id: uuid.UUID,
+    response: Response,
     ctx: TenantContext = Depends(get_tenant_context),
     db: Session = Depends(tenant_db),
     now: datetime = Depends(get_clock),
 ) -> CaseDetailOut:
     case = visible_case(db, ctx, case_id)
+    response.headers["Cache-Control"] = "private, no-store"
     staff_msgs = (
         []
         if ctx.role == "customer"
@@ -626,6 +671,7 @@ def get_case(
         _audit_contact_view(db, ctx, case)
     return CaseDetailOut(
         **out.model_dump(),
+        policy_evidence=_case_policy_evidence(db, ctx, case, proposal),
         basis=why.basis if why else [],
         sources=why.sources if why else [],
         customer_messages=[

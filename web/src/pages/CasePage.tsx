@@ -1,11 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ApiError, errorMessage } from "../api/client";
+import { ApiError, CHANGED_EVENT, errorMessage } from "../api/client";
 import { api } from "../api/endpoints";
 import type { AuditEvent, Case, TimelineEntry } from "../api/types";
 import { useAuth } from "../auth/session";
 import { StageBadge } from "../components/badges";
+import { CasePolicyGuidance } from "../components/CasePolicyGuidance";
 import { DecideCase } from "../components/DecideCase";
 import { StageStepper } from "../components/StageStepper";
 import { CustomerMessages, OrderCard } from "../components/OrderCard";
@@ -249,6 +250,29 @@ export function CasePage() {
     void timeline.reload();
   });
 
+  // A published passage can be withdrawn even after a case settles. useApi keeps
+  // its last response during reload, so hide that passage until a fresh read wins.
+  const [rechecking, setRechecking] = useState(false);
+  const reloadCase = kase.reload;
+  const monitor = !!kase.data?.policy_evidence && (timedOut || !isActiveStage(stage));
+  useEffect(() => { setRechecking(false); }, [kase.data]);
+  useEffect(() => {
+    function refresh() {
+      setRechecking(true);
+      if (!document.hidden) void reloadCase();
+    }
+    window.addEventListener("focus", refresh);
+    window.addEventListener(CHANGED_EVENT, refresh);
+    document.addEventListener("visibilitychange", refresh);
+    const interval = monitor ? window.setInterval(refresh, 30_000) : undefined;
+    return () => {
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener(CHANGED_EVENT, refresh);
+      document.removeEventListener("visibilitychange", refresh);
+      window.clearInterval(interval);
+    };
+  }, [reloadCase, monitor]);
+
   if (kase.loading) return <Loading label="Loading case…" />;
   if (kase.error || !kase.data) return <ErrorState error={kase.error} onRetry={kase.reload} />;
   const c = kase.data;
@@ -290,8 +314,11 @@ export function CasePage() {
           </div>
         </Card>
 
-        <div className="grid gap-6 lg:grid-cols-3">
-          <div className="space-y-6 lg:col-span-2">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+          <div className="min-w-0 space-y-6 lg:col-span-2">
+            {!rechecking && c.id === caseId && c.policy_evidence && (
+              <CasePolicyGuidance evidence={c.policy_evidence} staff={staff} language={prefs.data?.language} />
+            )}
             <CustomerMessages messages={c.customer_messages ?? []} own={!staff} />
             {c.transaction_id && <OrderCard orderId={c.transaction_id} language={staff ? "en" : prefs.data?.language} />}
             {c.stage === "awaiting_info" && !staff && (
@@ -326,7 +353,7 @@ export function CasePage() {
             )}
             {staff && <AuditTrail caseId={c.id} />}
           </div>
-          <div className="space-y-6">
+          <div className="min-w-0 space-y-6">
             {staff && c.customer && (
               <Card className="p-4">
                 <h2 className="mb-4 font-montserrat text-sm font-semibold text-foreground">Customer</h2>

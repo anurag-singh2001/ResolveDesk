@@ -146,7 +146,7 @@ and approve it, but sending also needs a second, different approver and an HQ ow
 
 Open **Policies** to read current policies for your business and assigned locations or brands. Each document shows its version and effective date. A section link works only for colleagues with access. Links to revoked PDFs stop working.
 
-Your HQ owner manages business PDFs. You can read published PDFs within your scope. They are for staff reference and stay out of customer views and case answers. Use the order and policy checks on the approval screen before deciding.
+Your HQ owner manages business PDFs. You can read published PDFs within your scope. **Policy guidance** on a case identifies the matching document by title, version and key. Customers can see only a passage approved for their own matching case. Keep internal document details private. If guidance is blocked, ask HQ to check the policy before relying on it. Use the verified case status for the outcome and the order and policy checks on the approval screen before deciding.
 
 **Rules in plain words** at the top of the page lists, for each issue category, what a customer gets and who decides (instant or a team member). As staff you also see the pack version, the date the settings last changed, and a table of the settings behind the rules, showing whether each value is the pack default or a tenant override. Change a setting and this summary changes with it; it is generated from the same rules the system applies.
 

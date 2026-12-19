@@ -55,7 +55,7 @@ from app.engine.case_messages import customer_messages
 from app.engine.eligibility import order_facts
 from app.engine.offer_state import REASON_SAFETY, is_open, offer_for_proposal
 from app.engine.privacy import PRIVACY_CATEGORY
-from app.engine.proposals import ProposalError, create_proposal
+from app.engine.proposals import ProposalError, create_proposal, policy_current
 from app.engine.routing import case_brand, case_location
 from app.engine.switch import _hand_to_hq, _order_id, _pending_proposal, _ranges
 
@@ -133,6 +133,8 @@ def blocked_reason(session: Session, proposal: ActionProposal, case: Case) -> st
     """Why this proposal can't be put to the customer, or None."""
     if case.category == PRIVACY_CATEGORY:
         return "Privacy requests never get a payout."
+    if not policy_current(session, proposal):
+        return "The policy changed. Review this case again before offering a remedy."
     if session.scalar(select(ProposalOffer.id).where(ProposalOffer.new_proposal_id == proposal.id)):
         return "The customer already chose this option when asked; review it instead."
     if is_safety_case(session, case):
@@ -362,6 +364,8 @@ def choose(
         )
         session.flush()
         return offer
+    if not policy_current(session, old):
+        raise NotEligible(["that option is no longer available"])
     action, amount = picked["action"], int(picked["amount_paise"])
     ranges = {n: r for n, (_, r) in _ranges(session, old, case).items() if n in OFFERABLE}
     cls_by_name = {n: c for n, (c, _) in _ranges(session, old, case).items()}

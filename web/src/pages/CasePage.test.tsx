@@ -1,7 +1,8 @@
-import { act, screen } from "@testing-library/react";
+import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Case, Role } from "../api/types";
+import type { Case, CasePolicyEvidence, Language, Role } from "../api/types";
+import { CHANGED_EVENT } from "../api/client";
 import { makeMe, mockFetch, renderApp, seedSession } from "../test/utils";
 
 const base: Case = {
@@ -44,10 +45,11 @@ const said: Case = {
   ],
 };
 
-function setup(role: Role, kase: Case | (() => Case), timeline: { status?: number; body?: unknown } = { body: [] }) {
+function setup(role: Role, kase: Case | (() => Case), timeline: { status?: number; body?: unknown } = { body: [] }, language: Language = "en") {
   seedSession();
   return mockFetch({
     "GET /me": { body: makeMe(role) },
+    "GET /me/preferences": { body: { language } },
     "GET /cases/c-1": typeof kase === "function" ? () => ({ body: kase() }) : { body: kase },
     "GET /cases/c-1/timeline": timeline,
     "GET /orders/t-1": { body: order },
@@ -66,6 +68,77 @@ const why: Case = {
   basis: ["The voucher is sized to the order total."],
   sources: [{ doc_key: "late_delivery_v3", version: 3, document_title: "Late delivery policy", section_id: "2.1", href: "/policies#late_delivery_v3-2.1", section_changed: false, note: null }],
 };
+
+const evidence: CasePolicyEvidence = {
+  state: "available", title: "Delivery terms", page: 2, excerpt: "Keep the receipt. <a href='x'>Open</a>",
+  staff_key: "internal_v9", staff_version: 9,
+};
+
+describe("case policy guidance", () => {
+  it.each([
+    ["en", "Policy guidance", "Page 2"],
+    ["hi", "नीति की जानकारी", "पृष्ठ 2"],
+    ["hi-Latn", "Policy ki jaankari", "Panna 2"],
+  ] as const)("shows plain text and a localized label separate from the verified status (%s)", async (language, title, page) => {
+    setup("customer", { ...base, policy_evidence: evidence }, undefined, language);
+    renderApp("/cases/c-1");
+    const card = await screen.findByRole("region", { name: title });
+    expect(card).toHaveTextContent(`Delivery terms · ${page}`);
+    expect(card).toHaveTextContent(evidence.excerpt!);
+    expect(card).not.toHaveTextContent(/internal_v9|Version 9/);
+    expect(card.querySelector("a, button, input")).toBeNull();
+    expect(card).not.toHaveTextContent(base.message);
+    expect(screen.getByText(base.message)).toBeInTheDocument();
+  });
+
+  it("shows staff the internal reference without requiring a public excerpt or a proposed remedy", async () => {
+    setup("location_manager", { ...base, action: null, policy_evidence: { ...evidence, excerpt: null, page: null } });
+    renderApp("/cases/c-1");
+    const card = await screen.findByRole("region", { name: "Policy guidance" });
+    expect(card).toHaveTextContent("Delivery terms");
+    expect(card).toHaveTextContent("Version 9");
+    expect(card).toHaveTextContent("internal_v9");
+    expect(within(card).queryByRole("link")).toBeNull();
+  });
+
+  it.each(["customer", "hq_owner"] as const)("omits every document field if guidance is blocked (%s)", async (role) => {
+    setup(role, { ...base, policy_evidence: { ...evidence, state: "blocked" } });
+    renderApp("/cases/c-1");
+    const card = await screen.findByRole("region", { name: "Policy guidance" });
+    expect(card).toHaveTextContent(role === "customer" ? /ask support/i : /Ask HQ/);
+    expect(card).not.toHaveTextContent(/internal_v9|Version 9|Delivery terms|Page 2|Keep the receipt/);
+    expect(screen.getByText(base.message)).toBeInTheDocument();
+  });
+
+  it("hides incomplete customer evidence", async () => {
+    setup("customer", { ...base, policy_evidence: { ...evidence, excerpt: null } });
+    renderApp("/cases/c-1");
+    await screen.findByText(base.message);
+    expect(screen.queryByText(/Delivery terms/)).toBeNull();
+  });
+
+  it.each(["focus", CHANGED_EVENT, "visibilitychange"])("drops a withdrawn passage after %s even on settled cases", async (event) => {
+    let current: CasePolicyEvidence | null = evidence;
+    setup("customer", () => ({ ...base, stage: "confirmed", policy_evidence: current }));
+    renderApp("/cases/c-1");
+    await screen.findByText(/Keep the receipt/);
+    current = null;
+    await act(async () => { (event === "visibilitychange" ? document : window).dispatchEvent(new Event(event)); });
+    expect(screen.queryByText(/Keep the receipt/)).toBeNull();
+    expect(screen.getByText(base.message)).toBeInTheDocument();
+  });
+
+  it("rechecks a settled case left open when the policy is withdrawn elsewhere", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let current: CasePolicyEvidence | null = evidence;
+    setup("customer", () => ({ ...base, stage: "confirmed", policy_evidence: current }));
+    renderApp("/cases/c-1");
+    await screen.findByText(/Keep the receipt/);
+    current = null;
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_001); });
+    expect(screen.queryByText(/Keep the receipt/)).toBeNull();
+  });
+});
 
 describe("case page", () => {
   it.each(["customer", "hq_owner"] as Role[])("shows why the amount is what it is, with a link to the policy section (%s)", async (role) => {

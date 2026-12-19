@@ -77,15 +77,16 @@ const pdf = { ...docs[0], id: "pdf_demo", title: "Returns SOP", sections: [] };
 const pages = [HOSTILE, "Returns are free.\nReturns require a receipt."];
 const reviewToken = "b".repeat(64);
 
-function setupReview({ reviewable = true, conflict = false, unavailable = false, concurrentRevoke = false } = {}) {
+function setupReview({ reviewable = true, conflict = false, unavailable = false, concurrentRevoke = false, topic = pdf.topic } = {}) {
   let status = "draft";
   const managed = () => ({
-    ...pdf, doc_key: pdf.id, source_type: "pdf", status, page_count: 2, chunk_count: 2, reviewable,
+    ...pdf, topic, doc_key: pdf.id, source_type: "pdf", status, page_count: 2, chunk_count: 2, reviewable,
     category: null, reviewed_at: null, has_public_passage: false,
   });
   seedSession();
   const { calls } = mockFetch({
     "GET /me": { body: makeMe("hq_owner") },
+    "GET /meta/categories": { body: { categories: ["late_delivery", "wrong_item"], free_text: false } },
     "GET /policies": () => ({ body: status === "published" ? [...docs, pdf] : docs }),
     "GET /policies/rules-summary": { body: rules },
     "GET /policies/scopes": { body: { brands: [], locations: [] } },
@@ -107,6 +108,17 @@ function setupReview({ reviewable = true, conflict = false, unavailable = false,
 }
 
 describe("policies page", () => {
+  it("shows exactly which rule a Policy can support, while SOP and catalogue publication stays separate", async () => {
+    const { user } = setupReview({ topic: "case_wrong_item" });
+    await user.click(await screen.findByRole("button", { name: "Review draft" }));
+    const category = await screen.findByLabelText("Document category");
+    await user.selectOptions(category, "policy");
+    expect(screen.getByText(/Case rule · Wrong item/)).toHaveTextContent(/own matching case/);
+    await user.selectOptions(category, "sop");
+    expect(screen.getByText(/SOP and catalogue approvals are for future use only/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Approve one passage/)).not.toBeChecked();
+  });
+
   it("publishes for staff only after review and refreshes the reading list on publish and revoke", async () => {
     const { calls, user } = setupReview();
     const review = await screen.findByRole("button", { name: "Review draft" });
@@ -236,7 +248,7 @@ describe("policies page", () => {
     renderApp("/policies");
     expect(await screen.findByRole("heading", { name: "Business PDF policies" })).toBeInTheDocument();
     expect(screen.getByLabelText(/^PDF file/)).toHaveAttribute("accept", "application/pdf,.pdf");
-    expect(screen.getByText(/excluded from case answers and customer views/i)).toBeInTheDocument();
+    expect(screen.getByText(/The full PDF stays private/i)).toBeInTheDocument();
   });
 
   it.each(["customer", "location_manager", "franchisee_owner"] as const)("keeps PDF management away from %s", async (role) => {
@@ -280,6 +292,7 @@ describe("policies page", () => {
   it("uploads the PDF as multipart metadata and explains the draft is not searchable", async () => {
     const requests = mockFetch({
       "GET /me": { body: makeMe("hq_owner") },
+      "GET /meta/categories": { body: { categories: ["late_delivery", "wrong_item"], free_text: false } },
       "GET /policies": { body: docs },
       "GET /policies/rules-summary": { body: rules },
       "GET /policies/manage": { body: [] },
@@ -292,13 +305,21 @@ describe("policies page", () => {
     const user = userEvent.setup();
     await user.upload(screen.getByLabelText(/^PDF file/), new File(["policy text"], "policy.pdf", { type: "application/pdf" }));
     fireEvent.change(screen.getByLabelText("Document title"), { target: { value: "Late policy" } });
-    fireEvent.change(screen.getByLabelText("Topic key"), { target: { value: "late_delivery" } });
+    const rule = screen.getByLabelText("Case rule (optional)");
+    expect(rule).toHaveValue("");
+    fireEvent.change(screen.getByLabelText("Topic key"), { target: { value: "delivery_reference" } });
+    expect(rule).toHaveValue("");
+    await user.selectOptions(rule, "late_delivery");
+    expect(screen.getByLabelText("Topic key")).toHaveValue("case_late_delivery");
     fireEvent.submit(screen.getByRole("button", { name: "Upload PDF for review" }).closest("form") as HTMLFormElement);
     expect(await screen.findByText(/Indexed 2 pages in 4 chunks.*not searchable/i)).toBeInTheDocument();
     const upload = requests.calls.find((call) => call.path === "/policies/uploads");
     expect(upload?.body).toBeInstanceOf(FormData);
     expect((upload?.body as FormData).get("file")).toBeInstanceOf(File);
     expect((upload?.body as FormData).get("scope")).toBe("org");
+    expect((upload?.body as FormData).get("topic")).toBe("case_late_delivery");
+    expect(screen.getByLabelText("Topic key")).toHaveValue("");
+    expect(rule).toHaveValue("");
   });
 
   it("shows documents and sections with an anchor per section, without the version, to a customer", async () => {

@@ -9,7 +9,7 @@ execution; this adds expiry and that the proposal still hashes to what was appro
 import json
 import uuid
 from dataclasses import dataclass, replace
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import exists, select
 from sqlalchemy.exc import IntegrityError
@@ -20,16 +20,19 @@ from app.core import audit, events
 from app.core.models import (
     ActionProposal,
     Approval,
+    AuditEvent,
     Case,
     Customer,
+    Membership,
     ProposalSupersession,
     Transaction,
+    User,
 )
 from app.core.settings_resolver import effective_settings
-from app.core.tenancy import TenantContext
+from app.core.tenancy import TenantContext, load_context
 from app.engine.eligibility import fair_use, order_facts
 from app.engine.offer_state import open_offer
-from app.engine.proposals import proposal_hash_is_intact
+from app.engine.proposals import policy_current, proposal_hash_is_intact
 
 # A decision moves the case on only from these (an escalated or closed case stays put).
 DECIDABLE_CASE_STATUSES = ("awaiting_approval", "executing")
@@ -131,6 +134,12 @@ def check_usable(approval: Approval | None, proposal: ActionProposal, now: datet
         return Usability(False, "payload_changed")
     if now >= approval.expires_at:
         return Usability(False, "expired")
+    if db is None:
+        return Usability(False, "missing_session")
+    if approval.mode == "human" and not _approver_current(db, approval, proposal):
+        return Usability(False, "approver_changed")
+    if not policy_current(db, proposal):
+        return Usability(False, "case_policy_changed")
     return Usability(True)
 
 
@@ -152,6 +161,53 @@ def proposal_location(session: Session, proposal: ActionProposal) -> uuid.UUID |
     return order.location_id
 
 
+def _authority(session: Session, proposal: ActionProposal, actor_id: uuid.UUID):
+    """Reload the actor after waiting for locks. The service account cannot approve a payout."""
+    row = session.execute(
+        select(Membership.id, Membership.updated_at)
+        .join(User, User.id == Membership.user_id)
+        .where(Membership.user_id == actor_id, User.erased_at.is_(None))
+        .with_for_update(read=True)
+    ).one_or_none()
+    if row is None:
+        raise NotFound("proposal not found")
+    ctx = load_context(session, proposal.tenant_id, actor_id)
+    if ctx is None or ctx.membership_id != row.id:
+        raise NotFound("proposal not found")
+    scoped_proposal(session, ctx, proposal.id)
+    return ctx, {
+        "membership_id": str(row.id),
+        "updated_at": row.updated_at.astimezone(UTC).isoformat(),
+        "role": ctx.role,
+    }
+
+
+def _approver_current(session: Session, approval: Approval, proposal: ActionProposal) -> bool:
+    try:
+        ctx, authority = _authority(session, proposal, approval.decided_by)
+    except NotFound:
+        return False
+    # Older approvals have no recorded membership generation. Still require live authority.
+    recorded = session.scalar(
+        select(AuditEvent.payload).where(
+            AuditEvent.event == "approval.approved",
+            AuditEvent.entity_type == "proposal",
+            AuditEvent.entity_id == proposal.id,
+            AuditEvent.actor_id == str(ctx.user_id),
+        )
+    )
+    if recorded and "authority" in recorded and recorded["authority"] != authority:
+        return False
+    if ctx.role != "hq_owner" and proposal.action == "refund":
+        order = session.get(Transaction, _order_id(session, proposal))
+        settings = effective_settings(
+            session, brand_id=order.brand_id, location_id=order.location_id
+        )
+        if proposal.params["amount_paise"] > settings["refund_without_escalation_paise"]:
+            return False
+    return True
+
+
 def evaluate_proposal(session, ctx, proposal, now: datetime):
     """The action's own checks, plus the fair-use signal for compensation actions. Fair use
     only adds checks: it never makes a proposal ineligible (a person can still approve)."""
@@ -163,6 +219,8 @@ def evaluate_proposal(session, ctx, proposal, now: datetime):
         facts = Facts(settings=effective_settings(session))
     inp = action.Input.model_validate_json(json.dumps(proposal.params))
     result = action.validate(ctx, inp, facts)
+    if not policy_current(session, proposal):
+        result = replace(result, ok=False, errors=[*result.errors, "case_policy_changed"])
     if action.counts_as_grant:
         case = session.get(Case, proposal.case_id)
         usage = fair_use(session, case.customer_id, facts.settings, now, proposal.id)
@@ -177,14 +235,16 @@ def scoped_proposal(session: Session, ctx: TenantContext, proposal_id: uuid.UUID
     proposal = session.get(ActionProposal, proposal_id)  # RLS: other tenants' don't exist
     if proposal is None or not ctx.is_staff:
         raise NotFound("proposal not found")
-    try:
-        location_id = proposal_location(session, proposal)
-    except LookupError:
-        raise NotFound("proposal not found") from None
-    in_scope = ctx.role == "hq_owner" or (
-        location_id is not None and ctx.can_see_location(location_id)
-    )
-    if not in_scope:
+    order_id = _order_id(session, proposal)
+    if order_id is None:
+        if ctx.role != "hq_owner":
+            raise NotFound("proposal not found")
+    elif (
+        session.scalar(
+            select(Transaction.id).where(Transaction.id == order_id, ctx.visible_orders())
+        )
+        is None
+    ):
         raise NotFound("proposal not found")
     return proposal
 
@@ -210,6 +270,9 @@ def decide(
     # Same lock as switching the remedy: if an approver switched this proposal first, it is
     # superseded and nobody may decide it any more (the new proposal has its own decision).
     lock_case(session, proposal.case_id)
+    live, authority = _authority(session, proposal, ctx.user_id)
+    if live.membership_id != ctx.membership_id or live.role != ctx.role:
+        raise NotFound("proposal not found")
     if is_superseded(session, proposal.id):
         raise AlreadyDecided("this proposal was superseded by another remedy")
     if decision == "approved" and open_offer(session, proposal.id, now) is not None:
@@ -247,7 +310,7 @@ def decide(
         event=f"approval.{decision}",
         entity_type="proposal",
         entity_id=proposal.id,
-        payload={"checks": result.checks, "note": note}
+        payload={"checks": result.checks, "note": note, "authority": authority}
         | ({"self_approved": True, "self_approval_basis": self_approved} if self_approved else {}),
     )
     case = session.get(Case, proposal.case_id)

@@ -48,6 +48,8 @@ The in-process scheduler is opt-in through `SCHEDULER_ENABLED`. `app/core/schedu
 
 For a manual support retention preview, explicitly set `APP_ENV` in the invoking process and run `make retention` with `APPLY` unset. The Makefile treats even `APPLY=0` as a request to redact. Read `scripts/retention.py` before any irreversible run.
 
+The demo was upgraded through 0038 and 0039 without refreshing or reseeding. S16.2b uses schema 0039. Check the database target and Alembic revision before starting the API. Run integration and browser fixtures only on the separate test database. For missing guidance, verify the case rule, order dates, scope, reviewer and proposal binding in that order. Never restore a passage by editing a stored fingerprint.
+
 PDF retention has a separate approved design in `docs/sprints/sprint-15-retention.md`. Withdrawal ends use immediately. The planned purge delay is seven days by default, configurable by HQ from one to thirty days. Unpublished drafts retire after thirty days. The support retention job does not implement this PDF schedule.
 
 ## Diagnose failures

@@ -60,9 +60,10 @@ from app.engine.dispatch import run_approved
 from app.engine.eligibility import order_facts
 from app.engine.needs import NEED_DETAILS, NEED_ORDER, question_for
 from app.engine.privacy import ESCALATION_REASON, PRIVACY_CATEGORY
-from app.engine.proposals import ProposalError, create_proposal
+from app.engine.proposals import ProposalError, create_proposal, policy_current
 from app.engine.resolver import Remedy, decide_remedy, record_fallback
 from app.llm.providers import LLMError
+from app.rag.case_policy import select_case_policy
 from app.rag.retrieve import search_policies
 
 log = logging.getLogger(__name__)
@@ -104,7 +105,7 @@ class CaseState(TypedDict, total=False):
     category: str | None  # a code from the tenant's own category list
     need: str | None  # NEED_ORDER | NEED_DETAILS
     proposal_id: str | None
-    approval_status: str | None  # pending | approved | rejected
+    approval_status: str | None  # pending | approved | rejected | stale
     execution_status: str | None  # executed | declined | escalated | approved (no executor)
     # proposed | awaiting_info | approved | declined | processing | resolved | escalated | skipped
     outcome: str
@@ -220,9 +221,14 @@ def build_graph(deps: Deps, checkpointer=None):
         w = _work(deps, state)
         order_id = w["evidence"]["order"]["transaction_id"]
         with tenant_session(tid, deps.engine) as s:
+            case = s.get(Case, uuid.UUID(state["case_id"]))
+            policy = select_case_policy(s, case)
+            if policy.state == "blocked" or policy.fingerprint != w["policy_fingerprint"]:
+                w["reason"] = "policy requires HQ review"
+                return {"outcome": "escalated", "step_count": step}
             actions = enabled_actions(tenant_pack(s).actions)
             _, facts = order_facts(s, uuid.UUID(order_id))
-            ceiling = decide_remedy(s, s.get(Case, uuid.UUID(state["case_id"])))
+            ceiling = decide_remedy(s, case)
             record_fallback(s, tid, uuid.UUID(state["case_id"]), ceiling)
         if ceiling.action is None:  # business rules allow nothing automatic: a person decides
             w["reason"] = f"business rules: {ceiling.reason}"
@@ -264,6 +270,9 @@ def build_graph(deps: Deps, checkpointer=None):
             interrupt({"kind": "approval", "proposal_id": state["proposal_id"]})
             decision = _decision(deps, state)  # the database is the truth, not the resume value
         head = _current_proposal(deps, state)  # an approver may have switched the remedy (S7.10)
+        if decision == "stale":
+            _work(deps, state)["reason"] = "policy requires HQ review"
+            return {"approval_status": "stale", "outcome": "escalated", "proposal_id": head}
         if decision is None:  # woken without a decision: pause again
             return {"approval_status": "pending", "proposal_id": head}
         outcome = "declined" if decision == "rejected" else "approved"
@@ -319,6 +328,8 @@ def build_graph(deps: Deps, checkpointer=None):
         status = state.get("approval_status")
         if status == "pending":
             return "approve"
+        if status == "stale":
+            return "escalate"
         return "execute" if status == "approved" else END
 
     def after_execute(state: CaseState) -> str:
@@ -351,13 +362,16 @@ def _current_proposal(deps: Deps, state: CaseState) -> str:
 
 
 def _decision(deps: Deps, state: CaseState) -> str | None:
-    """approved | rejected | None (no decision yet), for this state's current proposal."""
+    """Preserve decided work for reconciliation. Revalidate before waiting on a human."""
     tid = uuid.UUID(state["tenant_id"])
     with tenant_session(tid, deps.engine) as s:
         proposal = s.get(ActionProposal, head_proposal_id(s, uuid.UUID(state["proposal_id"])))
         if proposal is None or str(proposal.case_id) != state["case_id"]:
             return "rejected"  # never act on a proposal that is not this case's
-        return s.scalar(select(Approval.decision).where(Approval.proposal_id == proposal.id))
+        decision = s.scalar(select(Approval.decision).where(Approval.proposal_id == proposal.id))
+        if decision is None and not policy_current(s, proposal):
+            return "stale"
+        return decision
 
 
 def gather_evidence(s, tid: uuid.UUID, case: Case) -> dict | None:
@@ -396,6 +410,17 @@ def retrieve_policies(deps: Deps, state: CaseState, query: str) -> CaseState:
     order = evidence["order"]
     vector = _QueryVector(deps.embedder.embed_query(query))
     with tenant_session(uuid.UUID(state["tenant_id"]), deps.engine) as s:
+        case = s.get(Case, uuid.UUID(state["case_id"]))
+        if str(case.transaction_id) != order["transaction_id"]:
+            w["reason"] = "order changed during investigation"
+            return {"outcome": "escalated"}
+        # PDFs are a deterministic execution guard, never model context. A cache hit
+        # cannot substitute for live selection or the locked check at proposal creation.
+        policy = select_case_policy(s, case)
+        if policy.state == "blocked":
+            w["reason"] = "policy requires HQ review"
+            return {"outcome": "escalated"}
+        w["policy_fingerprint"] = policy.fingerprint if case.category else None
         findings = search_policies(
             s,
             vector,
@@ -403,6 +428,7 @@ def retrieve_policies(deps: Deps, state: CaseState, query: str) -> CaseState:
             as_of=date.fromisoformat(evidence["order_business_date"]),  # order date
             brand_id=uuid.UUID(order["brand_id"]),
             location_id=uuid.UUID(order["location_id"]),
+            include_pdfs=False,
             k=POLICY_K,
         )
     w["citations"] = [
@@ -447,6 +473,7 @@ def store_proposal(deps: Deps, state: CaseState) -> CaseState:
             proposal = create_proposal(
                 s, tid, case_id=uuid.UUID(state["case_id"]), action=draft.action,
                 params=draft.params, reason=draft.reason, citations=citations,
+                expected_policy_fingerprint=w["policy_fingerprint"],
                 run_id=uuid.UUID(state["run_id"]),
             )  # fmt: skip
             # Same as the deterministic path: auto-approval only where settings allow.

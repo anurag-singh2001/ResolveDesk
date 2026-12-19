@@ -34,8 +34,15 @@ from app.core.models import (
     Transaction,
 )
 from app.core.tenancy import TenantContext
-from app.engine.approvals import check_usable, evaluate_proposal
-from app.engine.executor import EXEC_FORWARD, RESERVE_RACE_CONSTRAINTS, TERMINAL, ExecutionRefused
+from app.engine.approvals import check_usable
+from app.engine.eligibility import order_facts
+from app.engine.executor import (
+    EXEC_FORWARD,
+    RESERVE_RACE_CONSTRAINTS,
+    TERMINAL,
+    ExecutionRefused,
+    dispatch_permission,
+)
 
 ACTION = "free_item_voucher"
 # provider outcome -> execution status
@@ -78,8 +85,7 @@ def execute_voucher(
     now: datetime | None = None,
     unavailable_retries: int = 2,
 ) -> VoucherResult:
-    now = now or datetime.now(UTC)
-    job = _start(engine, ctx, proposal_id, now)
+    job = _start(engine, ctx, proposal_id, now or datetime.now(UTC))
     if isinstance(job, VoucherResult):
         return job
     connector = connector_for(job.settings, "vouchers")
@@ -90,26 +96,21 @@ def execute_voucher(
             return _current(engine, ctx, proposal_id)
         if found is not None:
             return _persist(engine, ctx, proposal_id, job.key, found)
-        with tenant_session(ctx.tenant_id, engine) as s:
-            usable = check_usable(
-                s.scalar(select(Approval).where(Approval.proposal_id == proposal_id)),
-                s.get(ActionProposal, proposal_id),
-                now,
-            )
+    for attempt in range(max(0, unavailable_retries) + 1):
+        if attempt:
+            time.sleep(0.2 * attempt)
+        usable = dispatch_permission(engine, ctx, proposal_id, now)
+        if usable.reason == "already_sent":
+            return _current(engine, ctx, proposal_id)
         if not usable.ok:
             # An earlier request may still land; record what we know and send nothing.
             _persist(engine, ctx, proposal_id, job.key, VoucherOutcome("unknown"))
             raise ExecutionRefused(usable.reason)
-    outcome = connector.issue(
-        ctx, job.key, job.customer_reference, job.order_reference, job.value_paise
-    )
-    for attempt in range(1, unavailable_retries + 1):
-        if outcome.status != "unavailable":
-            break
-        time.sleep(0.2 * attempt)
         outcome = connector.issue(
             ctx, job.key, job.customer_reference, job.order_reference, job.value_paise
         )
+        if outcome.status != "unavailable":
+            break
     return _persist(engine, ctx, proposal_id, job.key, outcome)
 
 
@@ -196,7 +197,8 @@ def _start_once(engine, ctx, proposal_id, now) -> "_Job | VoucherResult":
             return VoucherResult(
                 existing.status, existing.idempotency_key, existing.provider_reference
             )
-        _, _, facts, result = evaluate_proposal(s, ctx, proposal, now)  # validate is identity-free
+        # Provider reads must remain possible even when the original policy is gone.
+        _, facts = order_facts(s, inp.transaction_id, exclude_proposal=proposal.id)
         job = _Job(
             key=existing.idempotency_key if existing else voucher_key(proposal.id),
             customer_reference=str(case.customer_id),  # from the case row, never from params
@@ -211,6 +213,7 @@ def _start_once(engine, ctx, proposal_id, now) -> "_Job | VoucherResult":
         usable = check_usable(approval, proposal, now)
         if not usable.ok:
             raise ExecutionRefused(usable.reason)
+        result = get_action(ACTION)().validate(ctx, inp, facts)
         if not result.ok:
             raise ExecutionRefused("not_eligible: " + "; ".join(result.errors))
         s.add(

@@ -41,6 +41,7 @@ from app.core.models import (
 from app.core.tenancy import TenantContext
 from app.engine.remedy_choice import customer_language
 from app.engine.rules_summary import RulesSummary, build_rules_summary
+from app.rag.case_policy import lock_policy_changes
 from app.rag.embeddings import FastEmbedder
 from app.rag.pdf_policy import MAX_PDF_BYTES, PdfPolicyError, parse_policy_pdf
 from app.rag.pdf_review import (
@@ -221,6 +222,8 @@ def _locked_pdf(
     db: Session, ctx: TenantContext, key: str, *, preview: bool = False
 ) -> tuple[PolicyDocument, datetime]:
     _require_hq(ctx)
+    if not preview:
+        lock_policy_changes(db, ctx.tenant_id)
     doc = db.scalar(
         select(PolicyDocument)
         .where(

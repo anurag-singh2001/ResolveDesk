@@ -40,9 +40,11 @@ For new tables, include tenant identity in foreign keys so a child cannot refere
 
 Migration `0012_policy_documents_and_chunks.py` groups sections under `policy_documents` by tenant and document key. Effective dates use an exclusive end. Scope can be tenant-wide, brand-specific or location-specific. A composite foreign key ties `policy_chunks` to its document and cascades physical deletion. Section references are unique within a tenant. Python `meta` maps to the JSONB column `metadata`. The vector index uses HNSW with cosine distance over 384 dimensions.
 
-Migration `0038_policy_pdf_lifecycle.py` adds source type, publication state, uploader and page count. The application stores derived content and vectors. The business retains the original. Markdown synchronization in `app/rag/ingest.py` limits cleanup to Markdown records. The case retrieval path still excludes PDFs by default. A populated index alone does not authorize an excerpt.
+Migration `0038_policy_pdf_lifecycle.py` adds source type, publication state, uploader and page count. The application stores derived content and vectors. The business retains the original. Markdown synchronization in `app/rag/ingest.py` limits cleanup to Markdown records. Model retrieval excludes PDFs. A separate selector checks reviewed case policies. A populated index alone does not authorize an excerpt.
 
 Migration `0039_policy_pdf_review.py` adds six nullable columns to the existing RLS-protected `policy_documents` table. A composite foreign key keeps reviewers inside the tenant. A check constraint requires complete review evidence for new indexed publications. Existing publications have no approved passage and stay staff-only. Revocation preserves evidence for later retention processing. Treat `public_passage` as sensitive derived text during cleanup and recovery.
+
+S16.2b uses existing validation and audit JSON fields. A shared transaction advisory lock on the tenant protects case decisions even when the policy query finds zero rows. Publication and withdrawal take the exclusive lock before locking document rows. The selector then reads the current evidence in a separate statement. Release the transaction before calling any external service.
 
 ## Schema changes and recovery
 

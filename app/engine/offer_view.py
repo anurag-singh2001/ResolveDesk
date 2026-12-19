@@ -10,10 +10,11 @@ from datetime import datetime
 from sqlalchemy.orm import Session
 
 from app.core.i18n import case_language, t
-from app.core.models import Case, ProposalOffer
+from app.core.models import ActionProposal, Case, ProposalOffer
 from app.core.money import format_inr
 from app.engine.ask_customer import current_offer, proposal_is_pending
 from app.engine.offer_state import is_expired, is_open, offer_for_proposal
+from app.engine.proposals import policy_current
 
 
 def _kind(action: str) -> str:
@@ -35,6 +36,9 @@ def customer_offer(session: Session, case: Case, now: datetime) -> dict:
     live_id = offer.new_proposal_id or offer.proposal_id
     if not proposal_is_pending(session, live_id):
         return none
+    proposal = session.get(ActionProposal, live_id)
+    if proposal is None or proposal.case_id != case.id or not policy_current(session, proposal):
+        return {**none, "state": "review", "status_text": t("offer.status.review", lang)}
     if is_open(offer, now):
         options = []
         for o in offer.options:
