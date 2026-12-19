@@ -61,7 +61,10 @@ def escalate(
         payload = {"reason": reason[:500], **({"code": code} if code else {})}
         audit.record(s, tenant_id, actor_type="system", actor_id=None, event="case.escalated",
                      entity_type="case", entity_id=case_id, payload=payload)  # fmt: skip
-        events.emit(s, tenant_id, "case.escalated", case_id, {"reason": reason[:200]})
+        event_data = {"reason": reason[:200]}
+        if code == "policy_review":
+            event_data["policy_review"] = True
+        events.emit(s, tenant_id, "case.escalated", case_id, event_data)
 
 
 def execute_approved(
@@ -87,7 +90,8 @@ def execute_approved(
         if exc.reason == "no_approval":  # ran before the decision committed: nothing to do
             return "pending"
         log.info("%s %s not executed: %s", action, proposal_id, exc.reason)
-        escalate(engine, tenant_id, case_id, f"execution refused: {exc.reason}")
+        code = "policy_review" if exc.reason == "case_policy_changed" else ""
+        escalate(engine, tenant_id, case_id, f"execution refused: {exc.reason}", code=code)
         return "escalated"
     _executed(engine, tenant_id, case_id, proposal_id, result)
     return "executed"

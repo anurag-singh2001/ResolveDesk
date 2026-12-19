@@ -157,13 +157,26 @@ def pick_owner(session: Session, case: Case) -> uuid.UUID | None:
     return _lowest_user(session, "hq_owner", None, brand_id)
 
 
-def assign_owner(session: Session, tenant_id: uuid.UUID, case: Case, now: datetime) -> None:
-    """Give a case that needs a person its owner. Idempotent: an owner already set (by the
-    engine or by a person) is kept."""
-    if case.owner_user_id is not None or case.status not in NEEDS_PERSON_STATUSES:
+def assign_owner(
+    session: Session,
+    tenant_id: uuid.UUID,
+    case: Case,
+    now: datetime,
+    *,
+    policy_review: bool = False,
+) -> None:
+    """Escalate stale policy to HQ, preserving any later human reassignment on replay."""
+    if case.status not in NEEDS_PERSON_STATUSES:
         return
-    owner = pick_owner(session, case)
-    if owner is None:
+    if policy_review and case.status == "escalated":
+        if case.owner_assigned_at and case.owner_assigned_at > now:
+            return
+        owner = _lowest_user(session, "hq_owner", None, case_brand(session, case))
+    elif case.owner_user_id is None:
+        owner = pick_owner(session, case)
+    else:
+        return
+    if owner is None or owner == case.owner_user_id:
         return
     case.owner_user_id = owner
     case.owner_assigned_at = now

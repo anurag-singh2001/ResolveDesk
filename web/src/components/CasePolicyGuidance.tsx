@@ -42,6 +42,7 @@ export function CasePolicyGuidance({ evidence, staff, language = "en" }: Props) 
             <p className="font-medium">{title}</p>
             <p className="text-xs text-muted-foreground">
               {evidence.staff_version != null && <span className="mr-2">Version {evidence.staff_version}</span>}
+              {page != null && <span className="mr-2">Page {page}</span>}
               <span className="font-mono">{evidence.staff_key}</span>
             </p>
             <p className="text-muted-foreground">Staff reference only. Use the verified case status above for the outcome.</p>

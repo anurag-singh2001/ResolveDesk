@@ -101,6 +101,14 @@ describe("case policy guidance", () => {
     expect(within(card).queryByRole("link")).toBeNull();
   });
 
+  it("identifies the approved page for staff without rendering any excerpt", async () => {
+    setup("hq_owner", { ...base, policy_evidence: evidence });
+    renderApp("/cases/c-1");
+    const card = await screen.findByRole("region", { name: "Policy guidance" });
+    expect(card).toHaveTextContent("Page 2");
+    expect(card).not.toHaveTextContent("Keep the receipt");
+  });
+
   it.each(["customer", "hq_owner"] as const)("omits every document field if guidance is blocked (%s)", async (role) => {
     setup(role, { ...base, policy_evidence: { ...evidence, state: "blocked" } });
     renderApp("/cases/c-1");

@@ -113,6 +113,7 @@ def test_withdrawal_after_approval_escalates_unsent_work(app_engine, world, with
     assert lifecycle.execute_and_verify(app_engine, w["tid"], pid) == "escalated"
     with tenant_session(w["tid"], app_engine) as db:
         assert db.get(Case, w["case_id"]).status == "escalated"
+        assert db.get(Case, w["case_id"]).owner_user_id == w["hq"].user_id
         assert db.scalar(select(Execution.id).where(Execution.proposal_id == pid)) is None
     assert not refunds.ledger(app_engine, w) and not refunds.provider_ops(w)
 

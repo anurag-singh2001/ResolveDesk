@@ -49,7 +49,7 @@ Staff use `/queue` and `/approvals/:proposalId`. `routing.py` assigns above-thre
 
 ## Case policy changes during work
 
-A PDF can explain a policy and prevent a stale action. It cannot set a refund amount, change order facts or grant approval. The graph compares current evidence before drafting and again when saving a proposal. Only a fingerprint of the selected publication and order context is stored in proposal validation. A changed selection requires a fresh decision, including when an older proposal had no PDF. Information replies rerun retrieval.
+A PDF can explain a policy and prevent a stale action. It cannot set a refund amount, change order facts or grant approval. The graph compares current evidence before drafting and again when saving a proposal. Only a fingerprint of the selected publication and order context is stored in proposal validation. A changed selection requires a fresh decision, including when an older proposal had no PDF. Information replies rerun retrieval. On a policy escalation, the case owner subscriber uses the internal policy_review flag to route the case to a brand-authorized HQ owner. Redelivery respects later manual assignments.
 
 Approval checks live membership and order scope. New human decisions record membership identity, role and update time in the audit event. Dispatch rechecks that authority and the proposal's policy before a new write or retry. Legacy decisions still require current authority. On a mismatch, review the case and its scope before creating a new proposal. For refunds and vouchers already sent, reconcile the original execution key first. A verified outcome survives withdrawal and must never trigger a second payout.
 

@@ -224,7 +224,7 @@ def build_graph(deps: Deps, checkpointer=None):
             case = s.get(Case, uuid.UUID(state["case_id"]))
             policy = select_case_policy(s, case)
             if policy.state == "blocked" or policy.fingerprint != w["policy_fingerprint"]:
-                w["reason"] = "policy requires HQ review"
+                w.update(reason="policy requires HQ review", policy_review=True)
                 return {"outcome": "escalated", "step_count": step}
             actions = enabled_actions(tenant_pack(s).actions)
             _, facts = order_facts(s, uuid.UUID(order_id))
@@ -271,7 +271,7 @@ def build_graph(deps: Deps, checkpointer=None):
             decision = _decision(deps, state)  # the database is the truth, not the resume value
         head = _current_proposal(deps, state)  # an approver may have switched the remedy (S7.10)
         if decision == "stale":
-            _work(deps, state)["reason"] = "policy requires HQ review"
+            _work(deps, state).update(reason="policy requires HQ review", policy_review=True)
             return {"approval_status": "stale", "outcome": "escalated", "proposal_id": head}
         if decision is None:  # woken without a decision: pause again
             return {"approval_status": "pending", "proposal_id": head}
@@ -418,7 +418,7 @@ def retrieve_policies(deps: Deps, state: CaseState, query: str) -> CaseState:
         # cannot substitute for live selection or the locked check at proposal creation.
         policy = select_case_policy(s, case)
         if policy.state == "blocked":
-            w["reason"] = "policy requires HQ review"
+            w.update(reason="policy requires HQ review", policy_review=True)
             return {"outcome": "escalated"}
         w["policy_fingerprint"] = policy.fingerprint if case.category else None
         findings = search_policies(
@@ -480,6 +480,7 @@ def store_proposal(deps: Deps, state: CaseState) -> CaseState:
             lifecycle.proposal_made(s, tid, case, proposal.id, now)
             proposal_id = str(proposal.id)
     except ProposalError as exc:
+        w["policy_review"] = str(exc) == "case_policy_changed"
         w["reason"] = f"proposal refused: {exc}"
         return {"outcome": "escalated", "step_count": step}
     return {"outcome": "proposed", "proposal_id": proposal_id, "step_count": step}
@@ -498,7 +499,8 @@ def escalate_case(deps: Deps, state: CaseState) -> CaseState:
     reason = w.get("reason") or (
         "step limit reached" if state.get("step_count", 0) >= MAX_STEPS else "needs a person"
     )
-    _finish(deps, state, "escalated", reason)
+    policy_review = w.get("policy_review", False)
+    _finish(deps, state, "escalated", reason, code="policy_review" if policy_review else "")
     w["reason"] = reason
     return {"outcome": "escalated", "step_count": _step(state)}
 
@@ -585,7 +587,10 @@ def _finish(
             payload["code"] = code
         audit.record(s, tid, actor_type="agent", actor_id=None, event=f"case.{status}",
                      entity_type="case", entity_id=case.id, payload=payload)  # fmt: skip
-        events.emit(s, tid, f"case.{status}", case.id, {"run_id": state.get("run_id")})
+        event_data = {"run_id": state.get("run_id")}
+        if code == "policy_review":
+            event_data["policy_review"] = True
+        events.emit(s, tid, f"case.{status}", case.id, event_data)
 
 
 def _claim(engine: Engine, tenant_id: uuid.UUID, case_id: uuid.UUID) -> uuid.UUID | None:

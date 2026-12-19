@@ -2,6 +2,13 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-20 · S16.2b · Route policy escalations to HQ
+
+- **Change** — Added a policy review flag to graph and execution escalations. The case owner subscriber can hand a previously assigned case to HQ. Staff see the page of an approved passage.
+- **Why** — An existing outlet assignment could keep a stale case out of the HQ queue. The page helps staff check the exact source without copying customer text into the staff card.
+- **Verification** — Initial test-branch CI passed on `ac1c967`. Neon test runs passed 36 checks and six additional cases. Local checks confirmed both paused workflows reached HQ.
+- **Next** — Finish regression checks and verify the updated staff view.
+
 ## 2026-12-20 · S16.2b · Recheck case policy and approval authority
 
 - **Change** — Upgraded the demo from 0037 to 0039. Added scoped PDF evidence in `app/rag/case_policy.py`, case detail, HQ rule selection and rechecks in the graph, approval and execution paths.

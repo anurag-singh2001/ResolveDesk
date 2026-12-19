@@ -148,6 +148,7 @@ def _case_policy_evidence(
         return StaffPolicyEvidence(
             state="available",
             title=selected.staff_title,
+            page=selected.page,
             staff_key=selected.staff_key,
             staff_version=selected.staff_version,
         )

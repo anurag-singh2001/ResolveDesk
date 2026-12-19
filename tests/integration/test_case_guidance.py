@@ -2,7 +2,10 @@
 """S16.2b: exact role-specific evidence and stale work across real tenant transactions."""
 
 import pytest
+from sqlalchemy import select
 
+from app.core.db import tenant_session
+from app.core.models import Case, Membership
 from app.engine import graph
 from tests.integration.test_agent_graph import (
     FakeLLM,
@@ -64,6 +67,7 @@ def test_customer_passage_and_stale_approval(api, flow, uploaded_docs):  # noqa:
         assert value not in customer.text
     staff = api.get(path, headers=hq).json()["policy_evidence"]
     assert staff["staff_key"] == key and staff["staff_version"] == 1
+    assert staff["page"] == 1 and staff["excerpt"] is None
     assert api.post(f"/policies/{key}/revoke", headers=hq).status_code == 200
     withdrawn = api.get(path, headers=flow["customer"])
     assert withdrawn.json()["policy_evidence"]["state"] == "blocked"
@@ -83,6 +87,12 @@ def test_staff_only_never_becomes_customer_guidance(api, flow, uploaded_docs):  
     assert api.get(path, headers=flow["customer"]).json()["policy_evidence"] is None
 
 
+def _assert_hq_owner(engine, case):
+    with tenant_session(case["tid"], engine) as db:
+        owner = db.get(Case, case["case_id"]).owner_user_id
+        assert db.scalar(select(Membership.role).where(Membership.user_id == owner)) == "hq_owner"
+
+
 def test_withdrawal_while_paused_escalates_before_waiting_again(
     api, app_engine, case, seeded, tenant, uploaded_docs
 ):
@@ -95,6 +105,7 @@ def test_withdrawal_while_paused_escalates_before_waiting_again(
     assert not result["paused"] and result["outcome"] == "escalated"
     assert _state(app_engine, case, pid, run_id)["status"] == "escalated"
     assert not _ops(case)
+    _assert_hq_owner(app_engine, case)
 
 
 def test_withdrawal_during_model_call_blocks_even_a_valid_cached_draft(
@@ -123,3 +134,4 @@ def test_withdrawal_during_model_call_blocks_even_a_valid_cached_draft(
     assert result["outcome"] == "escalated"
     assert "case_policy_changed" in result["reason"]
     assert not _case(app_engine, case)[1]
+    _assert_hq_owner(app_engine, case)
