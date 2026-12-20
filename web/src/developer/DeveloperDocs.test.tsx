@@ -54,6 +54,19 @@ describe("local developer handbook", () => {
     expect(closed.current).toBe(18);
   });
 
+  it("selects a newly planned sprint even when every story is open", () => {
+    const planned = readSprints([
+      "| 16 | Closed | Verified |",
+      "| 17 | Active from today · 8 SP | Planning |",
+      "- [x] S16.4 Recovery (3 SP, builder)",
+      "- [ ] S17.1c Evidence (5 SP, builder)",
+      "- [ ] S17.1d Access (3 SP, builder)",
+    ].join("\n"));
+    expect(planned.current).toBe(17);
+    expect(planned.stories.filter(s => s.sprint === planned.current).map(s => s.status))
+      .toEqual(["Open", "Open"]);
+  });
+
   it("renders the live checklist and credits completed points", async () => {
     renderApp("/docs/progress");
     const selector = await screen.findByLabelText("Sprint");

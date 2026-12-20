@@ -55,6 +55,18 @@ HQ can choose a configured issue when uploading a policy. The stable topic is `c
 
 The model, answer cache and graph checkpoints receive no PDF body or excerpt. The internal `include_pdfs=True` search is for index checks. Never use it to authorize guidance. See `test_case_policy.py`, `test_case_guidance.py` and `test_case_policy_dispatch.py` under `tests/integration/`.
 
+## Sprint 17 plan for case questions
+
+This is a design for the next implementation. Today the case page displays guidance. The planned question panel will sit beside it, separate from sending a reply, rerunning AI or deciding a case.
+
+1. **Authorize the case (S17.1d).** Start in My cases or the staff queue. Resolve the case and its linked order on the server. Text cannot switch orders. Deny inaccessible targets without disclosing their existence. Decline unrelated questions before retrieval.
+2. **Verify each claim (S17.1c).** Reuse the case rule selection above. A payment result comes from matched execution and verification records. A policy explains a rule and cannot prove payment. Recheck access and evidence before display. Discard delayed results when the case or session changes.
+3. **Separate the audiences (S17.1a and S17.1b).** Staff need the applicable rule, scope, options and approval limits. Customers need a clear answer and next step. Cite only an approved public passage with a safe title and verified page or section. Never send internal notes or document keys to the customer browser.
+4. **Handle uncertainty (S17.1e).** If a refund is processing, say so without predicting a credit date. If rules conflict, preserve verified facts and request HQ review through authorized application code. Say the request was sent only after confirmation. A refusal or denied request never starts a referral.
+5. **Check both businesses (S17.1f).** Use the 12 synthetic scenario families and compare English, Hindi and Hinglish answers. Check status, citations, access and side effects independently of tone. Missing required evidence blocks a pass.
+
+Search the handbook for a story ID to open its progress entry. The complete plan lives in `docs/sprints/sprint-17.md`.
+
 ## From PDF bytes to complete windows
 
 `app/rag/pdf_policy.py` parses the whole upload synchronously. Each accepted window belongs to exactly one page.

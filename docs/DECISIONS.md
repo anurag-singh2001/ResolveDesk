@@ -9,6 +9,12 @@ Format:
 - Why:
 - Alternative rejected:
 
+## 2026-12-20 · Plan case questions around verified evidence
+
+- Plan a read-only question panel on an existing case. Establish access and evidence checks before building separate staff and customer views. Application code owns any HQ referral and needs confirmation before reporting delivery.
+- A policy can explain review criteria. Only matched transaction records can establish a payment outcome. Keeping the two sources distinct prevents a confident policy answer from becoming an unsupported promise.
+- Rejected a general PDF chat box and reuse of the reply composer. Both would make case boundaries or the effect of asking a question unclear. [Sprint 17](sprints/sprint-17.md) tracks the planned work. No answer feature is enabled by this decision.
+
 ## 2026-12-20 · Separate PDF retirement, deletion and recovery
 
 - HQ selects a delay for future retirements. Freeze prior deadlines before saving a new delay, and require the current document timestamp when changing a hold. This prevents a stale tab from releasing a newer hold.

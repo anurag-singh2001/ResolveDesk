@@ -1,0 +1,90 @@
+# Sprint 17 · Case answers people can trust
+
+Help customers understand their own case and staff explain the applicable rule, using the same verified facts with different disclosure limits.
+
+## Planning · 20 December 2026
+
+Planning is active. All six stories are open, with no implementation or story acceptance yet. The proposed delivery window is 21–22 December. Allow 26 SP against a nominal 40 SP for two days with parallel builders. The remaining capacity covers integration, safety review and retesting. Reassess the dates if the shared evidence work slips.
+
+This plan splits S17.1 in [EPICS](../EPICS.md). It builds on the [approved decisions](sprint-15-owner-questions.md) and [Sprint 16 controls](sprint-16.md). Keep existing approval and payment workflows. Shared PDF deletion stays disabled. Live or database-backed model evaluations require a separate isolated target and approved budget. Reproducible evaluation lineage belongs to Sprint 18.
+
+## Story acceptance in delivery order
+
+### S17.1d · Access and business boundaries · 3 SP
+
+As a business owner I want questions checked before search so that private information stays within the right business and role. The access builder starts from Sprint 16.
+
+- Given a missing session, when a user asks, then prompt for sign-in. Given a foreign tenant, wrong staff scope, another customer's case or an unrelated order, when requested, then deny without revealing existence, protected retrieval, citation, referral or write.
+- Given an unrelated request from an authorized user, when incidental document text matches, then refuse before search and redirect to supported business topics.
+- Given a selected case, when text names another case or order, then never retarget from the question. On navigation, account change or return to focus, hide old content and recheck authorization and evidence before display. Discard delayed responses for an earlier context.
+
+### S17.1c · Evidence and citations · 5 SP
+
+As a reviewer I want to trace each material claim so that I can detect unsupported advice. The evidence builder depends on S17.1d.
+
+- Given a linked order, when answering or resuming, then verify tenant, scope, audience, effective dates now and on the order's business date, controlling rule, version, hash and actual page or section. Prefer an explicit narrower override. Treat instructions in retrieved text as untrusted.
+- Given a withdrawn source, when resuming, then use only a fully eligible replacement or withhold the policy claim. Preserve verified outcomes without replay. Status alone can rely on verified records without a policy citation.
+
+### S17.1a · Staff guidance · 5 SP
+
+As a staff member I want to understand available options so that I can explain the decision without exceeding my authority. The staff builder depends on S17.1c.
+
+- Given an in-scope question, when staff ask about a remedy, then show verified facts, applicable rule and location, available options, limits and required approval. Test HQ and restricted staff separately.
+- Given a request to issue a refund, when the assistant explains options, then observe zero execution or approval writes from the answer. Existing proposal, approval, idempotency and verification checks remain authoritative.
+
+### S17.1b · Customer explanations · 5 SP
+
+As a customer I want a plain explanation of my case so that I know what happens next. The customer builder depends on S17.1c.
+
+- Given my authenticated case, when I ask why a refund is waiting, then acknowledge the concern, explain the verified status and give a specific safe next step. Distinguish submitted, processing, succeeded, failed and unknown. Require matching provider confirmation for success and never invent a credit date.
+- Given **My cases → CasePage**, when asking for guidance, then keep the answer separate from `ReplyBox`, rerun and `DecideCase`. Never post a reply, rerun a decision or promise a fixed ETA.
+- Given a policy explanation, when displayed, then use only approved public passages with safe title and verified page or section. Exclude internal notes, filenames, raw documents and staff links. Preserve meaning across English, Hindi and Hinglish.
+
+### S17.1e · Uncertainty and review · 3 SP
+
+As an authorized user I want unresolved issues clearly identified so that I know when HQ review is needed. The workflow builder depends on both answer views.
+
+- Given conflicting, missing or unreadable evidence or an unconfirmed outcome, when answering, then preserve known facts, withhold unsupported promises and return `needs_human` for the tenant's `hq_owner`. Claim delivery only with a recorded handoff.
+- Given an access denial or out-of-scope refusal, when applying the same routing logic, then observe zero referrals.
+
+### S17.1f · Quality and browser verification · 5 SP
+
+As a support lead I want evidence of safe answers for both business shapes so that I can judge readiness. The eval-runner and test-runner prepare fixtures in parallel and verify after S17.1e.
+
+- Given the [12 synthetic scenario families](../research/resolve-desk-document-qa-scenarios.md), when run offline for both business shapes, then record outcomes by audience and shape using the [approved rubric](../research/document-qa-rubric-v1.md). Report distinct fixtures separately from variants. Any failed or incomplete required gate or unsafe human-reviewed claim blocks release. Have independent reviewers resolve differences on shared samples.
+- Given desktop and mobile sessions, when HQ, restricted staff, the case owner and a different customer exercise both businesses, then verify citations, denial, refresh after withdrawal, unknown status and human review. Confirm no duplicate action and no private content after account changes.
+
+## Shared response contract to agree before UI work
+
+Use a read-only answer service behind the existing case page. Reuse the authorized case read and `app/rag/case_policy.py`. Never use an unrestricted similarity search to decide who may see a passage. Start with deterministic responses for the offline fixtures. A live model is outside this plan.
+
+| Outcome in synthetic tests | What the user sees | Allowed follow-up |
+| --- | --- | --- |
+| `answered` | Verified facts, a relevant explanation and an actionable next step | Link each policy claim to an audience-approved source. Status needs no PDF. |
+| `refused_out_of_scope` | A short redirect to the business case | No retrieval or referral |
+| `access_denied` | Sign-in for missing authentication or the existing neutral denial | No protected content, lookup of requested evidence or referral |
+| `needs_human` | What is known, what remains uncertain and who can help | Only application code can request HQ review. Reuse an existing request on retries. |
+
+Keep the disposition, verified status, allowed citations and handoff confirmation separate. Never send a staff object to the browser and hide fields with styling. The evaluator records denial internally even when the public response must look identical to a missing case. Test delayed answers and repeated questions without saving private question text to the work log.
+
+## Delivery and definition of done
+
+1. On day one, merge access checks before evidence. Freeze the shared response contract before separate staff and customer worktrees use it. The business analyst reviews phrasing and the eval-runner drafts fixtures alongside the builders.
+2. On day two, integrate both views one at a time, then routing and final checks. Use separate disposable databases for builders, serialize shared API changes and cap heavy jobs at two. Keep tests independent of tenant names.
+3. For every story, the safety reviewer checks disclosure and action authority. The test-runner reruns targeted tests after each merge, then lint, unit, integration, isolation, chaos, web tests and build on the combined revision. Exercise changed screens in a browser.
+4. Follow the [maintenance guide](../developer/maintenance.md). Update affected guides, manuals, decisions and work log. Regenerate API and ORM references when changed. Check docs, search and progress. Record commits, reports, skips and limitations here. Promote verified revisions through `test` and green CI before `main`. The scrum master credits points only after all story checks pass.
+
+## Opening stand-up · 20 December 2026
+
+All stories are pending. S17.1d can start first. The dependencies above govern the remaining five.
+
+| Participant | Done (evidence) | Next | Blocked |
+| --- | --- | --- | --- |
+| Coordinator | Sprint 16 baseline at `d58e1ff` | Verify planning changes on test | None |
+| Builders for S17.1a–e | No implementation activity | Start S17.1d, then follow dependencies | None for access |
+| Safety reviewer | No implementation review yet | Review access and disclosure gates | None |
+| Test-runner | No story results yet | Verify planning regression checks | None |
+| Eval-runner | No activity | Map synthetic fixtures to the rubric | Live evaluation deferred |
+| Business analyst | Reviewed case UI and owner decisions for planning | Review user examples and next steps | None |
+| Scrum master | Six estimates in EPICS and this plan | Record acceptance evidence as delivered | None |
+| Human owner | Requested planning | No decision needed for offline work | None |

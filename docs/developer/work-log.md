@@ -2,6 +2,13 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-20 · S17.1 · Case answer planning
+
+- **Change** — Split the proposed case assistant into six open stories worth 26 points. See `docs/sprints/sprint-17.md`, Sprint progress and the RAG guide. Customer and staff screens still work as before.
+- **Why** — Start with access and shared evidence. Staff and customers need different explanations of the same verified facts.
+- **Verification** — The product review checked the existing case screens and approved scenario matrix. The test runner reported 867 unit passes and one inapplicable check. Tracker and browser checks follow on `test`.
+- **Next** — Start S17.1d after planning. The planned answer flows and quality checks remain open.
+
 ## 2026-12-20 · S16.3 and S16.4 · PDF lifecycle and recovery
 
 - **Change** — Added schema 0040, HQ retention and hold controls, explicit PDF replacement, daily retirement, a read-only operator preview and an isolated recovery rehearsal. Between sprints the handbook shows the last verified total.
