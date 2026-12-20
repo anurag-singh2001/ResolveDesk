@@ -2,6 +2,13 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-20 · S16.3 and S16.4 · PDF lifecycle and recovery
+
+- **Change** — Added schema 0040, HQ retention and hold controls, explicit PDF replacement, daily retirement, a read-only operator preview and an isolated recovery rehearsal. Between sprints the handbook shows the last verified total.
+- **Why** — Prevent outdated material from returning through old links, stale decisions, delayed cleanup or a restore. Preserve verified financial outcomes without sending a second payment.
+- **Verification** — The Neon test migration preserved counts and isolation. Browser checks covered separate tenant delays, hold and release, a replacement, frozen deadlines, restricted roles and phone layout. An initial physical recovery rehearsal passed five checks and verified cleanup of all temporary databases.
+- **Next** — Finish regression, documentation and CI checks. Keep destructive cleanup disabled on shared data.
+
 ## 2026-12-20 · S16.2b · Verification complete on test
 
 - **Change** — Verified the case policy and workflow changes through `53b988b`. The tracker shows four of six Sprint 16 stories complete, worth 23 of 31 points.

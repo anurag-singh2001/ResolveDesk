@@ -44,6 +44,8 @@ import type {
   RulesSummary,
   PolicySectionDetail,
   ManagedPolicyDoc,
+  PdfHold,
+  PdfRetention,
   PolicyPublication,
   PolicyReview,
   PolicyScopes,
@@ -121,12 +123,17 @@ export const api = {
   policySection: (docKey: string, section: string) =>
     request<PolicySectionDetail>(`/policies/${enc(docKey)}/${enc(section)}`),
   managedPolicies: () => request<ManagedPolicyDoc[]>("/policies/manage"),
+  pdfRetention: () => request<PdfRetention>("/policies/retention"),
+  savePdfRetention: (days: number) =>
+    request<PdfRetention>("/policies/retention", { method: "PUT", body: { days } }),
+  savePdfHold: (id: string, hold: PdfHold, expected_updated_at: string) =>
+    request<PdfRetention>(`/policies/${enc(id)}/hold`, { method: "PUT", body: { hold, expected_updated_at } }),
   policyScopes: () => request<PolicyScopes>("/policies/scopes"),
   uploadPolicyPdf: (form: FormData) =>
     request<ManagedPolicyDoc>("/policies/uploads", { method: "POST", body: form }),
   reviewPolicy: (id: string) => request<PolicyReview>(`/policies/${enc(id)}/review`),
-  publishPolicy: (id: string, body: PolicyPublication) =>
-    request<ManagedPolicyDoc>(`/policies/${enc(id)}/publish`, { method: "POST", body }),
+  publishPolicy: (id: string, body: PolicyPublication, replaces = "") =>
+    request<ManagedPolicyDoc>(`/policies/${enc(id)}/publish${replaces ? "?replaces=" + enc(replaces) : ""}`, { method: "POST", body }),
   revokePolicy: (id: string) =>
     request<ManagedPolicyDoc>(`/policies/${enc(id)}/revoke`, { method: "POST", body: {} }),
   privacyContact: () => request<PrivacyContact>("/meta/privacy"),

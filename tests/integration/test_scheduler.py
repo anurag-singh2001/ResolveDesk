@@ -303,6 +303,7 @@ def test_real_jobs_run_and_are_recorded_per_tenant(app_engine, tid):
     assert {(j, st) for j, st, _ in job_rows(app_engine, tid)} == {
         ("sweep", "ok"),
         ("retention_dry_run", "ok"),
+        ("pdf_retirement", "ok"),
         ("growth_nightly", "ok"),
     }
     assert platform_rows(app_engine) == []  # nothing failed, so nothing platform-level

@@ -9,6 +9,12 @@ Format:
 - Why:
 - Alternative rejected:
 
+## 2026-12-20 · Separate PDF retirement, deletion and recovery
+
+- HQ selects a delay for future retirements. Freeze prior deadlines before saving a new delay, and require the current document timestamp when changing a hold. This prevents a stale tab from releasing a newer hold.
+- Publication can replace a named lower version atomically. Automatic replacement by upload time could withdraw an unrelated policy. Expiry uses tenant time even if an outlet or demo clock differs.
+- Keep deletion restricted to disposable tests. Recovery uses independent evidence and provider lookup by the original key. A shared branch rollback could affect other databases, so the drill creates temporary synthetic copies with verified teardown instead.
+
 ## 2026-12-20 · Bind reviewed PDF guidance to verified cases
 
 - HQ opts into each configured issue with an explicit policy topic. Rule identity and scope determine precedence. Chunk similarity alone cannot establish that two clauses govern the same issue.

@@ -8,6 +8,7 @@ import { categoryLabel } from "../lib/format";
 
 type Props = {
   docKey: string;
+  replacements: ManagedPolicyDoc[];
   caseRules: string[];
   onCancel: () => void;
   onRefresh: (published?: ManagedPolicyDoc) => Promise<void>;
@@ -24,12 +25,13 @@ function passageError(text: string, excerpt: string) {
   return null;
 }
 
-export function PolicyPdfReview({ docKey, caseRules, onCancel, onRefresh }: Props) {
+export function PolicyPdfReview({ docKey, replacements, caseRules, onCancel, onRefresh }: Props) {
   const { data: doc, loading, error } = useApi(() => api.reviewPolicy(docKey), [docKey]);
   const [page, setPage] = useState(1);
   const source = useRef<HTMLTextAreaElement>(null);
   const [category, setCategory] = useState<PolicyPublication["category"] | "">("");
   const [confirmed, setConfirmed] = useState(false);
+  const [replaces, setReplaces] = useState("");
   const [approvePassage, setApprovePassage] = useState(false);
   const [title, setTitle] = useState("");
   const [excerpt, setExcerpt] = useState("");
@@ -52,6 +54,7 @@ export function PolicyPdfReview({ docKey, caseRules, onCancel, onRefresh }: Prop
   }
 
   const text = doc.pages[page - 1];
+  const candidates = replacements.filter((old) => old.category === category && old.scope_key === doc.scope_key);
   const rule = caseRules.find((key) => doc.topic === `case_${key}`);
   const publicTitle = title.trim();
   const passage = excerpt.trim();
@@ -75,7 +78,7 @@ export function PolicyPdfReview({ docKey, caseRules, onCancel, onRefresh }: Prop
         category,
         confirmed_original: true,
         ...(approvePassage && { public_passage: { title: publicTitle, page, excerpt: passage } }),
-      });
+      }, replaces);
       await onRefresh(published);
     } catch (err) {
       if (err instanceof ApiError && [403, 404, 409, 410, 412].includes(err.status)) setStale(true);
@@ -116,7 +119,11 @@ export function PolicyPdfReview({ docKey, caseRules, onCancel, onRefresh }: Prop
         <div className="min-w-0 space-y-4">
           <label className="block font-semibold">
             Document category
-            <select className={field} value={category} onChange={(event) => setCategory(event.target.value as typeof category)}>
+            <select className={field} value={category} onChange={(event) => {
+              setCategory(event.target.value as typeof category);
+              setReplaces("");
+              setConfirmed(false);
+            }}>
               <option value="">Choose a category</option>
               <option value="policy">Policy</option>
               <option value="sop">SOP</option>
@@ -169,6 +176,23 @@ export function PolicyPdfReview({ docKey, caseRules, onCancel, onRefresh }: Prop
               </>
             )}
           </div>
+          {candidates.length > 0 && (
+            <div className="space-y-2">
+              <label className="block font-medium">
+                Replace published PDF (optional)
+                <select className={field} value={replaces} onChange={(event) => {
+                  setReplaces(event.target.value);
+                  setConfirmed(false);
+                }}>
+                  <option value="">No replacement</option>
+                  {candidates.map((old) => (
+                    <option key={old.doc_key} value={old.doc_key}>{old.title} · v{old.version} · {old.doc_key}</option>
+                  ))}
+                </select>
+              </label>
+              {replaces && <Alert tone="warning">Publishing retires the selected version immediately. The new version must already be in force.</Alert>}
+            </div>
+          )}
           <label className="flex items-start gap-2">
             <input type="checkbox" className="mt-1 shrink-0" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
             I compared every page with the original PDF and verified this version, scope and effective dates.

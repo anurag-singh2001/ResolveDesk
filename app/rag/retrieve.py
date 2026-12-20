@@ -21,7 +21,9 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.core.models import PolicyChunk, PolicyDocument
+from app.core.settings_resolver import effective_settings
 from app.rag.embeddings import Embedder
+from app.rag.pdf_retention import pdf_effective
 
 SCOPE_RANK = {"org": 0, "brand": 1, "location": 2}
 
@@ -88,7 +90,15 @@ def search_policies(
         query_docs = query_docs.where(PolicyDocument.source_type == "markdown")
     if topic is not None:
         query_docs = query_docs.where(PolicyDocument.topic == topic)
-    docs = session.scalars(query_docs).all()
+    # Finish embedding before selecting evidence. A withdrawal during embedding
+    # must remove the reference from conflicts and considered IDs as well as text.
+    if include_pdfs:
+        qvec = embedder.embed_query(query)
+        query_docs = query_docs.order_by(PolicyDocument.id).with_for_update(read=True)
+    docs = session.scalars(query_docs.execution_options(populate_existing=True)).all()
+    if include_pdfs and any(d.source_type == "pdf" for d in docs):
+        settings = effective_settings(session)
+        docs = [d for d in docs if d.source_type != "pdf" or pdf_effective(d, settings)]
     if not docs:
         return PolicyFindings(citations=[], missing=True)
 
@@ -130,7 +140,8 @@ def search_policies(
             claimed |= level_numbers
 
     by_id = {d.id: d for d in docs}
-    qvec = embedder.embed_query(query)
+    if not include_pdfs:
+        qvec = embedder.embed_query(query)
     distance = PolicyChunk.embedding.cosine_distance(qvec)
     rows = session.execute(
         select(PolicyChunk, distance.label("distance"))

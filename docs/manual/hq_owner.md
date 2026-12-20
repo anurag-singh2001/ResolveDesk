@@ -194,7 +194,18 @@ Only HQ owners can manage **Business PDF policies**. Staff can read the full doc
 
 **Policy guidance on a case.** Check the title, version and document key. When you approved a customer passage, the reference also shows its page. If a policy changes during drafting, a paused approval or dispatch, check your queue for escalations. Use the verified case status above the guidance for the decision and payment progress. The policy must apply both on the order date and today. A matching location takes priority over a brand, then the whole business. Keep one applicable policy per rule at each scope. If guidance is blocked, check for overlapping versions, withdrawn documents, changed approvals and incorrect dates. Ask the responsible HQ owner to resolve any conflict before relying on a passage.
 
-**Corrections and withdrawal.** Choose **Cancel review** to leave a draft unchanged. If a review becomes invalid, choose **Refresh documents** and check the current draft again. If an older draft cannot be verified, revoke it and upload the original again. Choose **Revoke** to withdraw a draft or published PDF. Its record stays in **Uploaded documents**, and staff can no longer open it.
+**Corrections and withdrawal.** Choose **Cancel review** to leave a draft unchanged. If a review becomes invalid, choose **Refresh documents** and check the current draft again. If an older draft cannot be verified, revoke it and upload the original again. Choose **Revoke** to withdraw a draft or published PDF. Staff lose access immediately. The record stays in **Uploaded documents** until cleanup.
+
+**Replacing a version.** Review a higher version with the same scope, topic and category. Choose the exact older version under **Replace published PDF (optional)** and confirm the original again. Both versions must be in force today. Publishing retires the selected version immediately. Leaving **No replacement** keeps the older version in place. Overlapping case rules can block guidance.
+
+### PDF retention
+
+In **Policies → PDF retention**, enter 1–30 whole days and choose **Save retention**. The default is seven days. Changes apply to future retirements for this business. Existing retirement deadlines stay fixed. This setting leaves support messages and financial records unchanged.
+
+- **Refresh preview** checks current counts without deleting anything. **Due** excludes holds. **Overdue** counts eligible PDFs at least 24 hours past their deadline. Ask an operator to check overdue cleanup and records marked **Needs review**. While cleanup is disabled, deadlines still appear.
+- Under **Uploaded documents**, review the UTC dates for retirement and cleanup. A private draft retires 30 days after upload or at an earlier expiry. A policy expires at the start of its end date in the business timezone. The delay uses full 24-hour days, independent of the demo clock.
+- Choose **Legal** or **Investigation** under **Deletion hold**, then **Save hold**. A hold pauses deletion only. It cannot restore access or extend publication. To release it, choose **No hold** and **Release hold**. A due document becomes eligible at the next enabled cleanup. Hold changes are audited.
+- If another HQ session changes the document first, your hold change is rejected and the preview reloads. Check the latest hold and deadlines before deciding whether to try again.
 
 **Rules in plain words** at the top of the page lists, for each issue category, what a customer gets and who decides (instant or a team member). As staff you also see the pack version, the date the settings last changed, and a table of the settings behind the rules, showing whether each value is the pack default or a tenant override. Change a setting and this summary changes with it; it is generated from the same rules the system applies.
 

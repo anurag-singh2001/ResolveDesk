@@ -51,11 +51,13 @@ class Organization(TenantOwned, Base):
     __table_args__ = (
         CheckConstraint("tenant_id = id", name="ck_organizations_tenant_is_self"),
         UniqueConstraint("slug", name="uq_organizations_slug"),
+        CheckConstraint("pdf_retention_days BETWEEN 1 AND 30", name="ck_pdf_retention_days"),
     )
 
     slug: Mapped[str] = mapped_column(String(64), nullable=False)
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     vertical_pack: Mapped[str] = mapped_column(String(64), nullable=False)
+    pdf_retention_days: Mapped[int] = mapped_column(Integer, server_default="7")
 
 
 class Brand(TenantOwned, Base):
@@ -979,6 +981,20 @@ class PolicyDocument(TenantOwned, Base):
 
     __tablename__ = "policy_documents"
     __table_args__ = (
+        CheckConstraint(
+            "(retention_hold IS NULL OR (source_type='pdf' AND purged_at IS NULL "
+            "AND retention_hold IN ('legal','investigation'))) AND "
+            "((retired_at IS NULL AND purge_due_at IS NULL AND purged_at IS NULL AND "
+            "(retirement_reason IS NULL OR (source_type='pdf' AND status='revoked' "
+            "AND retirement_reason='quarantined'))) OR "
+            "(source_type='pdf' AND status='revoked' AND retired_at IS NOT NULL AND "
+            "retirement_reason IS NOT NULL AND retirement_reason IN "
+            "('expired','draft_expired','revoked','superseded') AND purge_due_at IS NOT NULL AND "
+            "purge_due_at BETWEEN retired_at + interval '24 hours' AND "
+            "retired_at + interval '720 hours' AND "
+            "(purged_at IS NULL OR purged_at>=purge_due_at)))",
+            name="ck_pdf_retirement",
+        ),
         UniqueConstraint("tenant_id", "id", name="uq_policy_documents_tenant_id"),
         UniqueConstraint("tenant_id", "doc_key", name="uq_policy_documents_key"),
         ForeignKeyConstraint(["tenant_id", "brand_id"], ["brands.tenant_id", "brands.id"]),
@@ -1028,6 +1044,11 @@ class PolicyDocument(TenantOwned, Base):
     category: Mapped[str | None] = mapped_column(String(16))
     public_passage: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     review_binding: Mapped[str | None] = mapped_column(String(64))
+    retired_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    retirement_reason: Mapped[str | None] = mapped_column(String(16))
+    purge_due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    retention_hold: Mapped[str | None] = mapped_column(String(16))
+    purged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class PolicyChunk(TenantOwned, Base):

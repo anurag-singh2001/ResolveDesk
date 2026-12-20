@@ -251,6 +251,8 @@ def build_rules_summary(
     # these rules use. With neither, the pack's first load.
     docs_from = session.scalars(
         select(PolicyDocument.effective_from).where(
+            PolicyDocument.source_type == "markdown",
+            PolicyDocument.status == "published",
             PolicyDocument.brand_id.is_(None),
             PolicyDocument.location_id.is_(None),
             PolicyDocument.effective_from <= today,

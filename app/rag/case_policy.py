@@ -175,7 +175,9 @@ def select_case_policy(db: Session, case: Case, *, lock: bool = False) -> CasePo
         candidates = candidates.with_for_update(read=True)
     scoped = list(db.scalars(candidates))
     try:
-        doc = _choose(scoped, ordered, business_date(datetime.now(UTC), settings))
+        # The order uses outlet settings. Retirement uses the tenant-wide clock.
+        today = business_date(datetime.now(UTC), effective_settings(db, pack=pack))
+        doc = _choose(scoped, ordered, today)
         if doc is None:
             return _NONE
         # Recheck publication and reviewer authority as we fetch the index. A

@@ -6,8 +6,8 @@ export function Sprint({ compact = false }: { compact?: boolean }) {
   const { hash } = useLocation();
   const navigate = useNavigate();
   const sprints = [...new Set(tracker.stories.map(s => s.sprint))].sort((a, b) => b - a);
-  const number = compact ? tracker.active : tracker.stories.find(s => s.id === hash.slice(1))?.sprint
-    ?? sprints.find(n => hash === "#sprint-" + n) ?? tracker.active;
+  const number = compact ? tracker.current : tracker.stories.find(s => s.id === hash.slice(1))?.sprint
+    ?? sprints.find(n => hash === "#sprint-" + n) ?? tracker.current;
   const { stories, total, done } = progress(number);
   const next = stories.find(s => s.status !== "Verified");
   const label = number ? "Sprint " + number : "No active sprint";
@@ -16,7 +16,7 @@ export function Sprint({ compact = false }: { compact?: boolean }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         {compact ? <Link className="font-semibold" to="/docs/progress">{label} ↗</Link> :
           <select aria-label="Sprint" value={number ?? ""} onChange={e => navigate("#sprint-" + e.target.value)}>
-            {!tracker.active && <option value="">Choose a sprint</option>}
+            {!tracker.current && <option value="">Choose a sprint</option>}
             {sprints.map(n => <option key={n} value={n}>Sprint {n}</option>)}
           </select>}
         <span className="font-mono text-xs">{done} / {total} SP</span>

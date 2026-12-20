@@ -34,6 +34,10 @@ sweep:
 seed:
 	uv run python -m scripts.seed $(TENANT) --seed $(SEED)
 
+.PHONY: pdf-retention
+pdf-retention:
+	uv run python -m scripts.pdf_retention
+
 # DPDP retention (S5.1): dry run by default; `make retention APPLY=1` really redacts (irreversible).
 retention:
 	uv run python -m scripts.retention $(if $(APPLY),--apply,)

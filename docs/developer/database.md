@@ -44,6 +44,10 @@ Migration `0038_policy_pdf_lifecycle.py` adds source type, publication state, up
 
 Migration `0039_policy_pdf_review.py` adds six nullable columns to the existing RLS-protected `policy_documents` table. A composite foreign key keeps reviewers inside the tenant. A check constraint requires complete review evidence for new indexed publications. Existing publications have no approved passage and stay staff-only. Revocation preserves evidence for later retention processing. Treat `public_passage` as sensitive derived text during cleanup and recovery.
 
+Migration `0040_pdf_retention.py` adds `organizations.pdf_retention_days` with a default of seven and a range of 1–30. Five nullable lifecycle fields on `policy_documents` record retirement time and reason, purge deadline, hold and completion. Existing forced RLS and tenant grants still apply. Earlier revocations have unknown cutoffs and require review. A database constraint prevents a completed purge before its deadline or while held.
+
+The PDF lifecycle uses the tenant policy lock for publication, retirement, setting changes, holds and cleanup. Deadlines use elapsed 24-hour days from the earliest cutoff. An expired draft or published version is inaccessible before the daily job persists the transition. Markdown and support-message retention are independent.
+
 S16.2b uses existing validation and audit JSON fields. A shared transaction advisory lock on the tenant protects case decisions even when the policy query finds zero rows. Publication and withdrawal take the exclusive lock before locking document rows. The selector then reads the current evidence in a separate statement. Release the transaction before calling any external service.
 
 ## Schema changes and recovery

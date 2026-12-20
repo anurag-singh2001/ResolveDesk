@@ -1,7 +1,7 @@
 import { fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import type { PolicyDoc, Role, RulesSummary } from "../api/types";
+import type { PdfDeadline, PdfRetention, PolicyDoc, Role, RulesSummary } from "../api/types";
 import { makeMe, mockFetch, renderApp, seedSession } from "../test/utils";
 
 const HOSTILE = '<script>window.__pwned = 1</script><img src=x onerror="window.__pwned = 1"> **bold** [x](javascript:alert(1))';
@@ -76,6 +76,15 @@ function setup(role: Role, summary: RulesSummary = rules) {
 const pdf = { ...docs[0], id: "pdf_demo", title: "Returns SOP", sections: [] };
 const pages = [HOSTILE, "Returns are free.\nReturns require a receipt."];
 const reviewToken = "b".repeat(64);
+const deadline: PdfDeadline = {
+  updated_at: "2026-09-01T00:00:00.123456Z",
+  doc_key: pdf.id, version: pdf.version, reason: "draft_expired", draft_expires_at: "2026-09-30T12:00:00Z",
+  cutoff: "2026-09-30T12:00:00Z", due_at: "2026-10-07T12:00:00Z", purged_at: null, hold: null,
+};
+const preview: PdfRetention = {
+  as_of: "2026-09-20T12:00:00Z", days: 7, enabled: false, due: 0, overdue: 0, purged: 0,
+  needs_review: 0, held: 0, documents: [deadline],
+};
 
 function setupReview({ reviewable = true, conflict = false, unavailable = false, concurrentRevoke = false, topic = pdf.topic } = {}) {
   let status = "draft";
@@ -91,6 +100,7 @@ function setupReview({ reviewable = true, conflict = false, unavailable = false,
     "GET /policies/rules-summary": { body: rules },
     "GET /policies/scopes": { body: { brands: [], locations: [] } },
     "GET /policies/manage": () => ({ body: [managed()] }),
+    "GET /policies/retention": { body: preview },
     "GET /policies/pdf_demo/review": () => unavailable ? { status: 403 } : {
       body: { ...managed(), pages, review_token: reviewToken, content_hash: "a".repeat(64) },
     },
@@ -106,6 +116,126 @@ function setupReview({ reviewable = true, conflict = false, unavailable = false,
   renderApp("/policies");
   return { user: userEvent.setup(), calls };
 }
+
+describe("PDF retention", () => {
+  const changedAt = "2026-09-20T12:00:00.234567Z";
+  function setupRetention(state = preview, fail = false, conflict = false, publishedLegacy = false) {
+    seedSession();
+    const draft = { ...pdf, scope_key: "org", doc_key: pdf.id, source_type: "pdf", status: "draft", reviewable: true, page_count: 2 };
+    const published = { ...draft, category: "policy", status: "published", version: 2 };
+    const older = [
+      { ...published, doc_key: "pdf_previous" },
+      { ...published, doc_key: "pdf_other_scope", scope_key: "brand:other" },
+      { ...published, doc_key: "pdf_other_category", category: "sop" },
+    ];
+    const { fn, calls } = mockFetch({
+      "GET /me": { body: makeMe("hq_owner") },
+      "GET /policies": { body: [] },
+      "GET /policies/manage": { body: publishedLegacy ? [{ ...draft, status: "published" }] : [draft, ...older] },
+      "GET /policies/retention": () => fail ? { status: 503 } : { body: {
+        ...state, documents: [...state.documents, ...older.map(({ doc_key, version }) =>
+          ({ ...deadline, doc_key, version, cutoff: null, draft_expires_at: null, due_at: null, reason: null }))],
+      } },
+      "PUT /policies/retention": ({ body }) => {
+        state = { ...state, ...(body as { days: number }) };
+        return { body: state };
+      },
+      "PUT /policies/pdf_demo/hold": ({ body }) => {
+        const { hold } = body as Pick<PdfDeadline, "hold">;
+        if (conflict) {
+          state = { ...state, documents: [{ ...state.documents[0], updated_at: changedAt }] };
+          return { status: 409 };
+        }
+        state = { ...state, held: hold ? 1 : 0, documents: [{ ...state.documents[0], hold,
+          updated_at: hold ? changedAt : "2026-09-20T12:01:00Z" }] };
+        return { body: state };
+      },
+      "GET /policies/pdf_demo/review": { body: { ...draft, pages, review_token: reviewToken, content_hash: "a".repeat(64) } },
+      "POST /policies/pdf_demo/publish": { body: published },
+    });
+    renderApp("/policies");
+    return { user: userEvent.setup(), calls, fn };
+  }
+
+  it("uses server deadlines and permits only whole days in range", async () => {
+    const { calls, user } = setupRetention();
+    const input = await screen.findByLabelText("Retention days");
+    expect(input).toHaveValue(7);
+    expect(screen.getByText(/Draft retires/)).toHaveTextContent("2026-09-30 12:00:00 UTC");
+    expect(screen.getByText(/Cleanup due/)).toHaveTextContent("2026-10-07 12:00:00 UTC");
+    expect(screen.getByText("Cleanup disabled")).toBeVisible();
+    const save = screen.getByRole("button", { name: "Save retention" });
+    for (const value of ["0", "1.5", "31"]) {
+      fireEvent.change(input, { target: { value } });
+      expect(save).toBeDisabled();
+    }
+    fireEvent.change(input, { target: { value: "30" } });
+    await user.click(save);
+    expect(await screen.findByText(/for 30 days after retirement/)).toBeVisible();
+    expect(calls.filter((call) => call.method !== "GET")).toEqual([
+      expect.objectContaining({ method: "PUT", path: "/policies/retention", body: { days: 30 } }),
+    ]);
+  });
+
+  it("hides expired review, warns on overdue cleanup and makes hold release explicit", async () => {
+    const { calls, user } = setupRetention({ ...preview, overdue: 1, needs_review: 1, as_of: deadline.cutoff! });
+    expect(await screen.findByText(/Cleanup is overdue/)).toBeVisible();
+    expect(screen.getByText(/deadlines cannot be verified/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Review draft" })).toBeNull();
+    const card = screen.getByText("Retired", { selector: "p" }).parentElement!;
+    await user.selectOptions(within(card).getByLabelText("Deletion hold"), "legal");
+    await user.click(within(card).getByRole("button", { name: "Save hold" }));
+    const held = (await screen.findByText("Legal hold")).parentElement!;
+    await user.selectOptions(within(held).getByLabelText("Deletion hold"), "");
+    expect(screen.getByText(/Once released/)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Release hold" }));
+    expect(calls.filter((call) => call.path.endsWith("/hold")).map((call) => call.body))
+      .toEqual([{ hold: "legal", expected_updated_at: deadline.updated_at }, { hold: null, expected_updated_at: changedAt }]);
+    expect(screen.queryByText("Legal hold")).toBeNull();
+  });
+
+  it("refreshes and discards a stale release without retrying it when another tab changed the record", async () => {
+    const { user, calls } = setupRetention({ ...preview, documents: [{ ...deadline, hold: "legal" }] }, false, true);
+    const card = (await screen.findByText("Legal hold")).parentElement!;
+    await user.selectOptions(within(card).getByLabelText("Deletion hold"), "");
+    await user.click(screen.getByRole("button", { name: "Release hold" }));
+    expect(await screen.findByText(/record changed since the preview/)).toBeVisible();
+    expect(within(screen.getByText("Legal hold").parentElement!).getByLabelText("Deletion hold")).toHaveValue("legal");
+    expect(screen.queryByRole("button", { name: "Release hold" })).toBeNull();
+    expect(calls.filter((call) => call.method === "PUT")).toHaveLength(1);
+  });
+
+  it("keeps withdrawal available when a published legacy deadline needs review", async () => {
+    setupRetention({ ...preview, needs_review: 1, documents: [{
+      ...deadline, cutoff: null, due_at: null, draft_expires_at: null, reason: "needs_review",
+    }] }, false, false, true);
+    expect(await screen.findByText("Retirement deadline needs review.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Revoke" })).toBeEnabled();
+  });
+
+  it("never invents missing deadlines", async () => {
+    setupRetention(preview, true);
+    expect(await screen.findByText(/PDF deadlines are unavailable/)).toBeVisible();
+    expect(screen.queryByLabelText("Retention days")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Review draft" })).toBeNull();
+  });
+
+  it("only replaces a matching version after an explicit selection and fresh confirmation", async () => {
+    const { user, fn } = setupRetention();
+    await user.click(await screen.findByRole("button", { name: "Review draft" }));
+    await user.selectOptions(await screen.findByLabelText("Document category"), "policy");
+    const picker = screen.getByLabelText(/Replace published PDF/);
+    expect(picker).toHaveValue("");
+    expect(within(picker).getAllByRole("option")).toHaveLength(2);
+    const check = screen.getByLabelText(/I compared every page/);
+    await user.click(check);
+    await user.selectOptions(picker, "pdf_previous");
+    expect(check).not.toBeChecked();
+    await user.click(check);
+    await user.click(screen.getByRole("button", { name: "Publish for staff" }));
+    expect(fn.mock.calls.some(([url]) => String(url).endsWith("/publish?replaces=pdf_previous"))).toBe(true);
+  });
+});
 
 describe("policies page", () => {
   it("shows exactly which rule a Policy can support, while SOP and catalogue publication stays separate", async () => {
@@ -256,7 +386,7 @@ describe("policies page", () => {
     renderApp("/policies");
     await screen.findByRole("heading", { name: role === "customer" ? "Our policies" : "Policies" });
     expect(screen.queryByTestId("pdf-policy-manager")).toBeNull();
-    expect(calls.some((call) => call.path.endsWith("/manage") || call.path.endsWith("/review"))).toBe(false);
+    expect(calls.some((call) => /\/(manage|review|retention|hold)$/.test(call.path))).toBe(false);
   });
 
   it("does not show publish or revoke controls for canonical Markdown policies", async () => {

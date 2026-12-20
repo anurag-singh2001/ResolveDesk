@@ -8,8 +8,8 @@ another tenant's document is simply absent (404, hard rule 8).
 import math
 import re
 import uuid
-from datetime import date, datetime
-from typing import Annotated
+from datetime import UTC, date, datetime, timedelta
+from typing import Annotated, Literal
 
 from fastapi import (
     APIRouter,
@@ -22,7 +22,7 @@ from fastapi import (
     UploadFile,
     status,
 )
-from pydantic import BaseModel
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
@@ -38,9 +38,11 @@ from app.core.models import (
     PolicyDocument,
     User,
 )
+from app.core.settings_resolver import effective_settings
 from app.core.tenancy import TenantContext
 from app.engine.remedy_choice import customer_language
 from app.engine.rules_summary import RulesSummary, build_rules_summary
+from app.rag import pdf_retention as retention
 from app.rag.case_policy import lock_policy_changes
 from app.rag.embeddings import FastEmbedder
 from app.rag.pdf_policy import MAX_PDF_BYTES, PdfPolicyError, parse_policy_pdf
@@ -94,6 +96,7 @@ class ManagedPolicyOut(BaseModel):
     in_force_from: date
     in_force_to: date | None
     scope: str
+    scope_key: str
     page_count: int | None
     chunk_count: int
     category: str | None
@@ -232,7 +235,7 @@ def _locked_pdf(
         )
         .with_for_update(read=preview)
     )
-    if doc is None:
+    if doc is None or doc.purged_at is not None:
         raise not_found()
     membership_version = _lock_hq(db, ctx)
     if doc.source_type != "pdf":
@@ -241,7 +244,12 @@ def _locked_pdf(
 
 
 def _draft_pages(db: Session, doc: PolicyDocument) -> list[str]:
-    if doc.status != "draft" or not doc.review_manifest:
+    if (
+        doc.status != "draft"
+        or not doc.review_manifest
+        or retention.draft_expired(doc)
+        or retention.pdf_expired(doc, effective_settings(db))
+    ):
         raise HTTPException(409, "Review requires a current, fully indexed PDF draft.")
     chunks = list(
         db.scalars(
@@ -307,6 +315,9 @@ def _managed_out(
         in_force_from=doc.effective_from,
         in_force_to=doc.effective_to,
         scope=_scope_label(doc, brands, locations),
+        scope_key=f"brand:{doc.brand_id}"
+        if doc.brand_id
+        else (f"location:{doc.location_id}" if doc.location_id else "org"),
         page_count=doc.page_count,
         chunk_count=count,
         category=doc.category,
@@ -318,23 +329,33 @@ def _managed_out(
 
 @router.get("/policies")
 def list_policies(
+    response: Response,
     ctx: TenantContext = Depends(get_tenant_context),
     db: Session = Depends(tenant_db),
     now: datetime = Depends(get_clock),
 ) -> list[PolicyOut]:
     """Documents in force today, each with its sections."""
+    response.headers["Cache-Control"] = "private, no-store"
     today = now.date()
     docs = db.scalars(
         select(PolicyDocument)
         .where(
             PolicyDocument.status == "published",
-            PolicyDocument.effective_from <= today,
-            or_(PolicyDocument.effective_to.is_(None), PolicyDocument.effective_to > today),
+            or_(
+                PolicyDocument.source_type == "pdf",
+                (PolicyDocument.effective_from <= today)
+                & or_(PolicyDocument.effective_to.is_(None), PolicyDocument.effective_to > today),
+            ),
         )
         .order_by(PolicyDocument.title, PolicyDocument.doc_key)
     ).all()
     brands, locations = _scope_names(db)
     visible = [d for d in docs if _visible(d, ctx)]
+    if any(d.source_type == "pdf" for d in visible):
+        settings = effective_settings(db)
+        visible = [
+            d for d in visible if d.source_type != "pdf" or retention.pdf_effective(d, settings)
+        ]
     sections = _sections(db, visible)
     return [
         PolicyOut(
@@ -368,6 +389,81 @@ def rules_summary(
     return build_rules_summary(db, chosen, now, staff=ctx.is_staff)
 
 
+class RetentionOut(retention.RetentionPreview):
+    as_of: datetime
+    enabled: Literal[False] = False
+
+
+class RetentionIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    days: int = Field(strict=True, ge=1, le=30)
+
+
+class HoldIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    hold: Literal["legal", "investigation"] | None
+    expected_updated_at: AwareDatetime
+
+
+def _retention_result(response: Response, report: retention.RetentionPreview) -> RetentionOut:
+    response.headers["Cache-Control"] = "private, no-store"
+    return RetentionOut(**report.model_dump(), as_of=datetime.now(UTC))
+
+
+@router.get("/policies/retention")
+def preview_retention(
+    response: Response,
+    ctx: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(tenant_db),
+) -> RetentionOut:
+    """Preview this business's PDF deadlines without retiring or deleting anything."""
+    _require_hq(ctx)
+    _lock_hq(db, ctx)
+    return _retention_result(response, retention.preview(db, ctx.tenant_id))
+
+
+@router.put("/policies/retention")
+def configure_retention(
+    body: RetentionIn,
+    response: Response,
+    ctx: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(tenant_db),
+) -> RetentionOut:
+    """Change the delay for future PDF retirements only."""
+    _require_hq(ctx)
+    try:
+        return _retention_result(response, retention.configure(db, ctx, body.days))
+    except PermissionError:
+        raise HTTPException(403, "hq_owner only") from None
+
+
+@router.put("/policies/{doc_key}/hold")
+def change_pdf_hold(
+    doc_key: str,
+    body: HoldIn,
+    response: Response,
+    ctx: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(tenant_db),
+) -> RetentionOut:
+    """Hold deletion or release a hold. Never restore document access."""
+    _require_hq(ctx)
+    try:
+        return _retention_result(
+            response,
+            retention.set_hold(
+                db, ctx, doc_key, body.hold, expected_updated_at=body.expected_updated_at
+            ),
+        )
+    except retention.StaleHold:
+        raise HTTPException(
+            409, "The PDF changed. Refresh the preview before changing its hold."
+        ) from None
+    except PermissionError:
+        raise HTTPException(403, "hq_owner only") from None
+    except LookupError:
+        raise not_found() from None
+
+
 @router.get("/policies/{doc_key}/review")
 def review_policy(
     doc_key: str,
@@ -396,13 +492,16 @@ def review_policy(
 def get_policy_section(
     doc_key: str,
     section: str,
+    response: Response,
     ctx: TenantContext = Depends(get_tenant_context),
     db: Session = Depends(tenant_db),
 ) -> PolicySectionOut:
-    """One section by document and number. Older versions resolve too, so a decision made under
-    them can still link to its source."""
+    """Historical Markdown links remain valid. PDF references require current evidence."""
+    response.headers["Cache-Control"] = "private, no-store"
     doc = db.scalar(select(PolicyDocument).where(PolicyDocument.doc_key == doc_key))
     if doc is None or doc.status != "published" or not _visible(doc, ctx):
+        raise not_found()
+    if doc.source_type == "pdf" and not retention.pdf_effective(doc, effective_settings(db)):
         raise not_found()
     found = next((s for s in _sections(db, [doc])[doc.id] if s.id == section), None)
     if found is None:
@@ -419,13 +518,17 @@ def get_policy_section(
 
 @router.get("/policies/manage", response_model=list[ManagedPolicyOut])
 def manage_policies(
+    response: Response,
     ctx: TenantContext = Depends(get_tenant_context),
     db: Session = Depends(tenant_db),
 ) -> list[ManagedPolicyOut]:
     """Tenant HQ owner sees draft, published and revoked document metadata."""
     _require_hq(ctx)
+    response.headers["Cache-Control"] = "private, no-store"
     docs = db.scalars(
-        select(PolicyDocument).order_by(PolicyDocument.title, PolicyDocument.id)
+        select(PolicyDocument)
+        .where(PolicyDocument.purged_at.is_(None))
+        .order_by(PolicyDocument.title, PolicyDocument.id)
     ).all()
     return _managed_docs(db, list(docs))
 
@@ -466,7 +569,9 @@ def upload_policy_pdf(
     _require_hq(ctx)
     if file.content_type not in {"application/pdf", "application/octet-stream"}:
         raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "Upload must be a PDF")
-    if effective_to is not None and effective_to <= effective_from:
+    if effective_to is not None and (
+        effective_to <= effective_from or effective_to > date.max - timedelta(days=31)
+    ):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Invalid effective date range")
     if not re.fullmatch(r"[a-z0-9_ -]+", topic.lower()):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Invalid topic")
@@ -532,6 +637,8 @@ def upload_policy_pdf(
         uploaded_by=ctx.user_id,
         page_count=parsed.page_count,
     )
+    if retention.pdf_expired(doc, effective_settings(db)):
+        raise HTTPException(422, "The policy end date has already passed.")
     chunks = []
     for chunk, vector in zip(parsed.chunks, vectors, strict=True):
         ref = f"{key}#{chunk.number}"
@@ -565,6 +672,7 @@ def upload_policy_pdf(
 def publish_policy(
     doc_key: str,
     review: PublishReview,
+    replaces: Annotated[str | None, Query(max_length=100)] = None,
     ctx: TenantContext = Depends(get_tenant_context),
     db: Session = Depends(tenant_db),
 ) -> ManagedPolicyOut:
@@ -576,6 +684,22 @@ def publish_policy(
         raise HTTPException(409, "Review is stale. Open this draft again.") from None
     except ValueError:
         raise HTTPException(422, "Select an exact, unique excerpt on the stated page.") from None
+    if replaces is not None:
+        # Only an explicit HQ choice may supersede a live policy. Never infer a
+        # replacement from overlapping dates or a higher version alone.
+        old, _ = _locked_pdf(db, ctx, replaces)
+        settings = effective_settings(db)
+        if (
+            old.status != "published"
+            or old.version >= doc.version
+            or (old.topic, old.brand_id, old.location_id, old.category)
+            != (doc.topic, doc.brand_id, doc.location_id, doc.category)
+            or not all(retention.pdf_effective(d, settings) for d in (old, doc))
+        ):
+            raise HTTPException(
+                409, "Choose a current, older version with matching scope, topic and category."
+            )
+        retention.retire(db, old, reason="superseded")
     _audit_transition(db, ctx, doc)
     db.flush()
     return _managed_docs(db, [doc])[0]
@@ -590,7 +714,7 @@ def revoke_policy(
     doc, _ = _locked_pdf(db, ctx, doc_key)
     if doc.status == "revoked":
         raise HTTPException(status.HTTP_409_CONFLICT, "Policy is already revoked")
-    doc.status = "revoked"
+    retention.retire(db, doc)
     _audit_transition(db, ctx, doc)
     db.flush()
     return _managed_docs(db, [doc])[0]

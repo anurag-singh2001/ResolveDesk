@@ -18,7 +18,13 @@ export function readSprints(text: string) {
       status: status === "x" ? "Verified" : status === "~" ? "In progress" : "Open",
       id, sprint: Number(sprint), title, points: Number(size),
     }));
-  return { history, active: active?.number, stories };
+  // Between sprints keep the last verified total visible, even with a future backlog.
+  const completed = history.filter(row => {
+    const items = stories.filter(s => s.sprint === row.number);
+    return items.length && items.every(s => s.status === "Verified");
+  }).map(row => row.number);
+  const current = active?.number ?? (completed.length ? Math.max(...completed) : undefined);
+  return { history, active: active?.number, current, stories };
 }
 
 export const tracker = readSprints(epics);

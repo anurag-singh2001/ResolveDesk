@@ -489,6 +489,7 @@ All 46 mapped tables from `app/core/models.py`. This describes the ORM. Read the
 | `slug` | `VARCHAR(64)` | Yes | — |
 | `name` | `VARCHAR(200)` | Yes | — |
 | `vertical_pack` | `VARCHAR(64)` | Yes | — |
+| `pdf_retention_days` | `INTEGER` | Yes | — |
 | `id` | `UUID` | Primary key | — |
 | `tenant_id` | `UUID` | Yes | — |
 | `created_at` | `TIMESTAMP WITH TIME ZONE` | Yes | — |
@@ -588,6 +589,11 @@ All 46 mapped tables from `app/core/models.py`. This describes the ORM. Read the
 | `category` | `VARCHAR(16)` | No | — |
 | `public_passage` | `JSONB` | No | — |
 | `review_binding` | `VARCHAR(64)` | No | — |
+| `retired_at` | `TIMESTAMP WITH TIME ZONE` | No | — |
+| `retirement_reason` | `VARCHAR(16)` | No | — |
+| `purge_due_at` | `TIMESTAMP WITH TIME ZONE` | No | — |
+| `retention_hold` | `VARCHAR(16)` | No | — |
+| `purged_at` | `TIMESTAMP WITH TIME ZONE` | No | — |
 | `id` | `UUID` | Primary key | — |
 | `tenant_id` | `UUID` | Yes | `brands.tenant_id`, `locations.tenant_id`, `users.tenant_id`, `users.tenant_id` |
 | `created_at` | `TIMESTAMP WITH TIME ZONE` | Yes | — |

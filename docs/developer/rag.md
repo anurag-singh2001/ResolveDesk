@@ -28,9 +28,14 @@ Only `hq_owner` can manage uploads. The API derives the tenant from the authenti
 | `GET /policies/manage` | Inspect draft, published and revoked document metadata. |
 | `GET /policies/{doc_key}/review` | HQ-only, non-cacheable preview of cleaned pages, scope, dates, version, file hash and a personal review token. |
 | `POST /policies/{doc_key}/publish` | Confirm the exact reviewed draft. Effective dates determine when it appears in the current policy list. |
+| `GET /policies/retention` | Preview this business's PDF deadlines and counts, including overdue and held items. |
+| `PUT /policies/retention` | HQ sets `days` to a whole number from 1 through 30. Already retired rows retain their deadlines. |
+| `PUT /policies/{doc_key}/hold` | HQ sends the original `expected_updated_at` and `hold` of `legal`, `investigation` or null. A 409 requires a fresh review. |
 | `POST /policies/{doc_key}/revoke` | Withdraw an uploaded PDF. Stored text and vectors remain until cleanup. |
 
-`GET /policies` uses the application clock and checks publication and staff scope. Customers cannot browse uploaded PDFs. `GET /policies/{doc_key}/{section}` checks publication and visibility but permits historical links outside the current list's date window. Hidden and missing sections both return 404.
+PDF access uses real tenant business time, including direct section links. Hidden, expired and missing PDFs return 404 on direct access. Historical Markdown references remain available. Customers cannot browse uploaded PDFs. Diagnostic vector search completes query embedding before locking and selecting current PDFs, so withdrawals during embedding cannot leave stale references.
+
+To retire an older publication atomically, pass its opaque key as `?replaces=` when publishing. HQ must choose the replacement explicitly. Both versions must be current and match in topic, category and scope, and the new version must be higher. A rejected replacement leaves the original publication and the draft unchanged.
 
 ## How HQ approval binds to a version
 
@@ -99,6 +104,6 @@ For example, suppose an organization defines returns sections 1 and 2. A locatio
 
 Use `tests/unit/test_pdf_policy.py` for coverage boundaries. Under `tests/integration/`, see `test_policy_pdf_api.py` for rollback, `test_policies_api.py` for visibility, `test_rag.py` for ranking and `test_decision_sources_api.py` for disclosure checks. The Sprint 16 local model exercise covered five pages and 19 vectors, including a query that ranked the last clause first.
 
-## Remaining Sprint 16 work
+## Retention safeguards
 
-`docs/sprints/sprint-16.md` tracks acceptance evidence for selection and dispatch. S16.3 and S16.4 cover retention and isolated recovery rehearsal. Destructive cleanup remains disabled pending verification and authorization.
+`docs/sprints/sprint-16.md` tracks acceptance evidence for selection and dispatch. See Operations for retirement, recovery and the separate decision required before enabling deletion.

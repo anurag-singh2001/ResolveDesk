@@ -6,11 +6,15 @@ import { Alert, Badge, Button, Card, EmptyState, Loading } from "../components/u
 import { useApi } from "../lib/useApi";
 import { categoryLabel } from "../lib/format";
 import { PolicyPdfReview } from "./PolicyPdfReview";
+import { isRetired, PdfDeadlines, PolicyPdfRetention } from "./PolicyPdfRetention";
 
 const today = new Date().toISOString().slice(0, 10);
 
 export function PolicyPdfManager({ onStatusChange }: { onStatusChange: () => Promise<void> }) {
   const { data, error, loading, reload } = useApi(() => api.managedPolicies(), []);
+  const retention = useApi(() => api.pdfRetention(), []);
+  const preview = retention.error ? undefined : retention.data;
+  const deadlines = new Map(preview?.documents.map((item) => [item.doc_key, item]));
   const { data: scopes, error: scopesError } = useApi(() => api.policyScopes(), []);
   const categories = useApi(() => api.categories(), []);
   const rules = categories.data?.categories ?? [];
@@ -20,7 +24,24 @@ export function PolicyPdfManager({ onStatusChange }: { onStatusChange: () => Pro
   const [reviewId, setReviewId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [retentionError, setRetentionError] = useState<string | null>(null);
   const uploadedPdfs = data?.filter((doc) => doc.source_type === "pdf") ?? [];
+
+  async function updateRetention(save?: () => Promise<unknown>) {
+    if (busy || reviewId) return;
+    setBusy(true);
+    setRetentionError(null);
+    try {
+      await save?.();
+    } catch (err) {
+      setRetentionError(err instanceof ApiError && err.status === 409
+        ? "This record changed since the preview loaded. Review the latest hold and deadlines before trying again."
+        : errorMessage(err));
+    } finally {
+      await refresh();
+      setBusy(false);
+    }
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -61,7 +82,7 @@ export function PolicyPdfManager({ onStatusChange }: { onStatusChange: () => Pro
       const pages = draft.page_count === 1 ? "1 page" : `${draft.page_count} pages`;
       const chunks = draft.chunk_count === 1 ? "1 chunk" : `${draft.chunk_count} chunks`;
       setMessage(`Indexed ${pages} in ${chunks}. This draft is not searchable. Review the original before publishing.`);
-      reload();
+      await Promise.all([reload(), retention.reload()]);
     } catch (err) {
       setProblem(err instanceof ApiError && err.status === 503
         ? "PDF indexing is unavailable. Ask an operator to check the local model before retrying."
@@ -72,7 +93,7 @@ export function PolicyPdfManager({ onStatusChange }: { onStatusChange: () => Pro
   }
 
   async function refresh() {
-    await Promise.all([reload(), onStatusChange()]);
+    await Promise.all([reload(), retention.reload(), onStatusChange()]);
   }
 
   async function revoke(doc: ManagedPolicyDoc) {
@@ -150,6 +171,10 @@ export function PolicyPdfManager({ onStatusChange }: { onStatusChange: () => Pro
           </div>
         </form>
       </Card>
+      <PolicyPdfRetention preview={preview} loading={retention.loading} disabled={busy || !!reviewId}
+        onReload={() => void updateRetention()}
+        onSave={(days) => void updateRetention(() => api.savePdfRetention(days))} />
+      {retentionError && <Alert>Could not update retention. {retentionError}</Alert>}
       <div>
         <h3 className="font-montserrat text-base font-semibold text-foreground">Uploaded documents</h3>
         {loading ? <Loading label="Loading uploaded policies…" /> : error ? (
@@ -158,11 +183,22 @@ export function PolicyPdfManager({ onStatusChange }: { onStatusChange: () => Pro
           <EmptyState title="No business PDFs uploaded yet" />
         ) : (
           <div className="mt-3 space-y-3">
-            {uploadedPdfs.map((doc) => (
+            {uploadedPdfs.map((doc) => {
+              const entry = deadlines.get(doc.doc_key);
+              const item = entry?.version === doc.version ? entry : undefined;
+              if (item?.purged_at) return null;
+              const retired = preview && item && isRetired(item, preview.as_of);
+              return (
               <Card key={doc.doc_key} className="p-4 sm:p-5">
                 {reviewId === doc.doc_key ? (
                   <PolicyPdfReview
                     docKey={doc.doc_key}
+                    replacements={uploadedPdfs.filter((old) => {
+                      const state = deadlines.get(old.doc_key);
+                      return old.status === "published" && !!old.scope_key && old.scope_key === doc.scope_key && old.topic === doc.topic
+                        && old.version < doc.version && state?.version === old.version
+                        && preview && !isRetired(state, preview.as_of);
+                    })}
                     caseRules={rules}
                     onCancel={() => setReviewId(null)}
                     onRefresh={async (published) => {
@@ -176,34 +212,41 @@ export function PolicyPdfManager({ onStatusChange }: { onStatusChange: () => Pro
                     <div className="min-w-0 [overflow-wrap:anywhere]">
                       <div className="flex flex-wrap items-center gap-2">
                         <h4 className="font-medium text-foreground">{doc.title}</h4>
-                        <Badge tone={doc.status === "published" ? "success" : doc.status === "revoked" ? "muted" : "warning"}>{doc.status}</Badge>
+                        <Badge tone={retired || doc.status === "revoked" ? "muted" : doc.status === "published" ? "success" : "warning"}>
+                          {retired && doc.status !== "revoked" ? "Retired" : doc.status}
+                        </Badge>
                       </div>
                       <p className="mt-1 text-xs text-muted-foreground">
                         {doc.topic} · v{doc.version} · {doc.scope === "org" ? "Whole business" : doc.scope} · {doc.page_count ?? "—"} {doc.page_count === 1 ? "page" : "pages"} · {doc.chunk_count} {doc.chunk_count === 1 ? "chunk" : "chunks"} · from {doc.in_force_from}{doc.in_force_to ? ` to ${doc.in_force_to}` : ""}
                       </p>
                       <p className="mt-1 text-xs text-muted-foreground">
-                        {doc.status === "draft" && (doc.reviewable ? "Private draft for HQ review." : "This draft cannot be verified. Revoke it and upload the original again.")}
-                        {doc.status === "published" && (doc.has_public_passage ? "Staff access · One passage approved." : "Staff only.")}
+                        {!retired && doc.status === "draft" && (doc.reviewable ? "Private draft for HQ review." : "This draft cannot be verified. Revoke it and upload the original again.")}
+                        {!retired && doc.status === "published" && (doc.has_public_passage ? "Staff access · One passage approved." : "Staff only.")}
                         {doc.status === "revoked" && "Withdrawn from staff browsing."}
                         {doc.reviewed_at && ` Reviewed ${doc.reviewed_at.slice(0, 10)} · ${doc.category === "sop" ? "SOP" : doc.category}`}
                       </p>
                     </div>
                     <div className="flex shrink-0 flex-wrap items-center gap-2">
-                      {doc.status === "draft" && doc.reviewable && (
+                      {item && !retired && doc.status === "draft" && doc.reviewable && (
                         <Button type="button" variant="soft" disabled={busy || !!reviewId} onClick={() => {
                           setMessage(null);
                           setProblem(null);
                           setReviewId(doc.doc_key);
                         }}>Review draft</Button>
                       )}
-                      {doc.status !== "revoked" && (
+                      {!retired && doc.status !== "revoked" && (
                         <Button type="button" variant="danger" disabled={busy || !!reviewId} onClick={() => void revoke(doc)}>Revoke</Button>
                       )}
                     </div>
                   </div>
                 )}
+                {item && preview && reviewId !== doc.doc_key && (
+                  <PdfDeadlines key={item.updated_at} item={item} asOf={preview.as_of} disabled={busy || !!reviewId || !item.updated_at}
+                    onSave={(hold) => void updateRetention(() => api.savePdfHold(item.doc_key, hold, item.updated_at))} />
+                )}
               </Card>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

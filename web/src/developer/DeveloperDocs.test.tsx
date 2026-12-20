@@ -48,6 +48,12 @@ describe("local developer handbook", () => {
     }
   });
 
+  it("keeps the last verified sprint visible until the next sprint starts", () => {
+    const closed = readSprints("| 18 | Closed | Done |\n- [x] S18.1 Done (3 SP, dev)\n- [ ] S19.1 Later (1 SP, dev)");
+    expect(closed.active).toBeUndefined();
+    expect(closed.current).toBe(18);
+  });
+
   it("renders the live checklist and credits completed points", async () => {
     renderApp("/docs/progress");
     const selector = await screen.findByLabelText("Sprint");

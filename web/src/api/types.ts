@@ -88,7 +88,34 @@ export interface PolicyDoc {
 
 export type ManagedPolicyStatus = "draft" | "quarantined" | "published" | "revoked";
 
+export type PdfHold = "legal" | "investigation" | null;
+
+export interface PdfDeadline {
+  updated_at: string;
+  doc_key: string;
+  version: number;
+  reason: string | null;
+  draft_expires_at: string | null;
+  cutoff: string | null;
+  due_at: string | null;
+  hold: PdfHold;
+  purged_at: string | null;
+}
+
+export interface PdfRetention {
+  as_of: string;
+  days: number;
+  enabled: boolean;
+  due: number;
+  overdue: number;
+  held: number;
+  needs_review: number;
+  purged: number;
+  documents: PdfDeadline[];
+}
+
 export interface ManagedPolicyDoc {
+  scope_key: string;
   doc_key: string;
   title: string;
   topic: string;

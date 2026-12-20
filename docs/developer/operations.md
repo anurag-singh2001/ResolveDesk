@@ -50,7 +50,32 @@ For a manual support retention preview, explicitly set `APP_ENV` in the invoking
 
 The demo was upgraded through 0038 and 0039 without refreshing or reseeding. S16.2b uses schema 0039. Check the database target and Alembic revision before starting the API. Run integration and browser fixtures only on the separate test database. For missing guidance, verify the case rule, order dates, scope, reviewer and proposal binding in that order. Never restore a passage by editing a stored fingerprint.
 
-PDF retention has a separate approved design in `docs/sprints/sprint-15-retention.md`. Withdrawal ends use immediately. The planned purge delay is seven days by default, configurable by HQ from one to thirty days. Unpublished drafts retire after thirty days. The support retention job does not implement this PDF schedule.
+The separate PDF lifecycle requires schema 0040. Each HQ can choose 1–30 days, default seven. Drafts retire after 30 days. Revocation ends use immediately. A hold blocks deletion only. Neither the support cleanup switch nor a successful recovery drill authorizes PDF deletion on the demo.
+
+## Preview PDF cleanup
+
+Run `make pdf-retention` for read-only counts per configured tenant. A nonzero exit signals overdue documents, missing evidence or a failed preview. Check the HQ preview before investigating. The in-app scheduler, when enabled, runs `pdf_retirement` daily and records per-tenant counts in `job_runs`. Failures and overdue items produce warnings without document text. This job records elapsed retirements only. At 24 hours past the deadline an unheld pending item counts as overdue.
+
+The purge path requires explicit opt-in on a disposable loopback test target. It removes chunks and vectors, clears identifying and review metadata, and leaves a minimal revoked record. Never enable deletion on shared data without separate approval and a verified backup expiry. Before activation, resolve how to preserve narrower-rule suppression after topic and scope are scrubbed. A previously bound case still rejects changed evidence, but a new case might fall back to a broader policy after a purge.
+
+## Recover policy evidence and payments
+
+The approved demo plan in `docs/sprints/sprint-15-retention.md` keeps six hours of Neon history. Before a risky migration or the first authorized purge, take a manual snapshot with an explicit 24-hour expiry. Read back the actual expiry and record it with the restore point, responsible operator and copy inventory. Check removal after expiry. An application purge cannot erase an old snapshot. Demo, test and evaluation databases can share a branch, so avoid in-place branch rollback.
+
+1. Freeze source writes. Restore to a separate isolated target. Keep traffic, model calls, workers, outbound connectors and cached responses disabled. Record the point in UTC, database, schema revision and deadline to discard each temporary copy. Preserve the source until verification finishes.
+2. Obtain independent current evidence from the frozen source or a trusted removal ledger. Match tenant, document ID and version. Reconcile superseded, revoked, expired and purged versions, their original cutoffs, deadlines and holds. A backup's own audit history cannot prove what happened later.
+3. If the inventory is incomplete, quarantine the restored PDFs. Mark them revoked with reason `quarantined`, leaving unverified deadlines unset. Keep purged tombstones intact. Block reads and jobs, discard suspect copies and require new review of business originals. Never infer a cutoff from file age. Otherwise preview due removals, respect holds and reapply authorized purges under tenant locks before restoring access.
+4. Invalidate cached guidance and recheck pending approvals against live membership and policy bindings. Check tenant isolation, the original customer's case, a denied customer and historical links. Verify content and vectors are absent after purge. Reconcile execution keys against independent provider records using read-only lookups. Retain uncertain balances for manual review. Never retry an external write to discover whether it succeeded.
+5. Release only verified data for the affected database after review. Record residual gaps, remove temporary copies and verify absence. Keep the independent minimal recovery list until every older copy has expired or been reconciled. Do not copy document content, credentials or customer details into the record.
+
+## Rehearse an older restore on synthetic data
+
+Run `tests/recovery/test_policy_restore.py` in a dedicated process on a disposable loopback PostgreSQL 16 cluster with pgvector. Use the three roles from `scripts/neon_bootstrap.sql`. The migration role needs permission to create databases and the vector extension in that cluster. Never grant these privileges to the runtime role. Use temporary credentials and no shared volume. Set a teardown deadline on the host running the drill so an interrupted run cannot leave copies indefinitely.
+
+- Start with an empty settings file and no application, migration or maintenance targets outside the three test URLs. Set `APP_ENV=test`, `DEMO_AUTH=true`, `BCRYPT_ROUNDS=4` and `RD_REHEARSAL=local-disposable` for that process only. Leave scheduling, persistent mocks and live providers off.
+- Set `TEST_DATABASE_URL`, `TEST_MIGRATION_DATABASE_URL` and `TEST_MAINT_DATABASE_URL` for the corresponding roles, all using `postgresql+psycopg`, `127.0.0.1`, one explicit port, database `resolvedesk_test` and no query options. Run `uv run pytest -q -s --tb=short tests/recovery/test_policy_restore.py`. Check for actual passes. The destructive rehearsal cases skip without explicit opt-in.
+- The drill creates a randomly named source from `template0`, migrates it and loads synthetic fixtures. It clones this quiescent database using PostgreSQL templates before withdrawal and settlement. The configured database is never cloned. A test client and an in-memory provider exercise both business configurations, with independent and incomplete evidence. The source and restored copies expire on fixture exit. Each drop is checked against the database catalog.
+- Record restore and removal times, test counts, isolation, blocked stale evidence, due purge and a single provider operation in the sprint record. If the run stops early, keep the cluster isolated and dispose of the entire dedicated test environment. Confirm removal before closing the drill. This exercises PostgreSQL recovery logic locally. A live Neon restore and verification of provider snapshot expiry remain separate operational checks.
 
 ## Diagnose failures
 
