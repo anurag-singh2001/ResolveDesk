@@ -6,7 +6,7 @@ Developers record decisions, verification and follow-up here. Expand recent Git 
 
 - **Change** — Split the proposed case assistant into six open stories worth 26 points. See `docs/sprints/sprint-17.md`, Sprint progress and the RAG guide. Customer and staff screens still work as before.
 - **Why** — Start with access and shared evidence. Staff and customers need different explanations of the same verified facts.
-- **Verification** — The product review checked the existing case screens and approved scenario matrix. The test runner reported 867 unit passes and one inapplicable check. Tracker and browser checks follow on `test`.
+- **Verification** — The product review checked the existing case screens and approved scenario matrix. On `test`, 867 unit tests passed with one inapplicable check. All 299 web tests, lint, docs checks, production build and CI passed. Desktop and mobile browser checks covered the tracker, search, RAG plan and work log. No database, live provider or answer workflow was exercised.
 - **Next** — Start S17.1d after planning. The planned answer flows and quality checks remain open.
 
 ## 2026-12-20 · S16.3 and S16.4 · PDF lifecycle and recovery
