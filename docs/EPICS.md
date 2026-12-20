@@ -50,7 +50,7 @@ Definition of Done (all must hold before `[x]`):
 | 13 | 2026-11-03 (acceptance reviewed 2026-12-09) | Hardening; 13/28 SP verified, with S13.3–S13.5 carried over as partial |
 | 14 | 2026-12-12 → 2026-12-13 (proposed) | Sprint 13 carry-overs remain blocked by missing demo data/job history and unapproved eval target/budget |
 | 15 | 2026-12-14 → 2026-12-20 | 13 SP design accepted by owner; S15.1–S15.3 closed with decision, threat-model, rubric, and retention evidence |
-| 16 | Active from 2026-12-19 · 31 SP | S16.2a, S16.1a, S16.1b and S16.2b verified on `test` (23 SP). Two stories remain open (8 SP). S16.3 and S16.4 are in verification. |
+| 16 | 2026-12-19 → 2026-12-20 · 31 SP | All six stories verified on `test`. Shared PDF deletion remains disabled. |
 
 ---
 
@@ -235,9 +235,9 @@ Verified 13 of 28 SP on 9 December 2026. The [Sprint 13 acceptance review](sprin
 - [~] S13.4 Demo reseed, Spice Route ROI and staff mobile walkthrough (5 SP). Staff mobile walkthrough recorded. Offer expiry, demo reseed and displayed measurement need evidence.
 - [~] S13.5 Queue controls, order-card language and demo sweep (5 SP). Component checks passed. Demo sweep needs a run record.
 
-## E20 · Customer trust, business-context documents, and AI reliability — Sprint 15+ (Sprint 16 active)
+## E20 · Customer trust, business-context documents, and AI reliability — Sprint 15+ (Sprint 16 closed)
 
-The owner confirmed PDF scope and own-case customer access on 2026-12-13. The initial upload and retrieval implementation shipped in `5d48e3b` before [Sprint 15](sprints/sprint-15.md) closed. On 2026-12-18 the three reviewers and owner accepted the revised design, including demo retention and recovery. [Sprint 16](sprints/sprint-16.md) started on 2026-12-19. Its first two stories passed [verification on test](sprints/sprint-16.md#verification-on-19-december-2026) at `162afa5`. Live or database-backed model evaluation still requires a separate isolated target and budget.
+The owner confirmed PDF scope and own-case customer access on 2026-12-13. The initial upload and retrieval implementation shipped in `5d48e3b` before [Sprint 15](sprints/sprint-15.md) closed. On 2026-12-18 the three reviewers and owner accepted the revised design, including demo retention and recovery. [Sprint 16](sprints/sprint-16.md) ran from 2026-12-19 to 2026-12-20. Its first two stories passed [verification on test](sprints/sprint-16.md#verification-on-19-december-2026) at `162afa5`. Live or database-backed model evaluation still requires a separate isolated target and budget.
 
 - [x] S15.1 Business/customer decision contract (5 SP, business-analyst + product owner) — owner accepted the revised decision contract and scenario matrix; audience, scope/refusal, ownership, evidence conflicts, approvals and verified outcomes are specified in the dated artifacts. Design-only closure; no behavior verification implied. [Owner acceptance 2026-12-18; docs/sprints/sprint-15.md; docs/research/resolve-desk-document-qa-scenarios.md]
 - [x] S15.2 PDF lifecycle/access threat model (5 SP, main session + safety-reviewer) — revised threat model passed safety review and owner accepted the design, including `hq_owner`-only management/publication, immediate revocation, configured purge, citation boundary, retention bounds and demo backup settings. Current parser has no OCR or malware scanning. Design-only closure; no implementation or DB change implied. [Safety review 2026-12-18; owner acceptance 2026-12-18; docs/research/pdf-policy-threat-model.md; docs/sprints/sprint-15-retention.md]
@@ -246,7 +246,7 @@ The owner confirmed PDF scope and own-case customer access on 2026-12-13. The in
 - [x] S16.1a Complete tenant-scoped PDF extraction (5 SP, builder) — `dd73501` checks complete page and embedding coverage. `0b8e88e` refreshes published content. Both tenant shapes passed ingestion and disclosure checks on `test` [`162afa5`].
 - [x] S16.1b Reviewed PDF publication and HQ management (5 SP, builder) — HQ review binds publication and any approved passage to the exact PDF version. Both tenant shapes passed publication, access and withdrawal checks on `test` [`2655dc5`].
 - [x] S16.2b Revalidate scoped retrieval and resumed workflows (8 SP, builder) — Scoped case guidance, withdrawal, approval authority and provider reconciliation verified for both businesses on `test` [`53b988b`].
-- [~] S16.3 Tenant-configured derivative lifecycle (5 SP, builder) — proposed; implement the owner-approved demo settings with preview-first cleanup and verified backup expiry; no cleanup job or database setting has been activated.
-- [~] S16.4 Isolated recovery rehearsal and operations (3 SP, builder + safety) — proposed; exercise the recovery procedure with synthetic data on a disposable target after S16.2b and S16.3.
+- [x] S16.3 Tenant-configured derivative lifecycle (5 SP, builder) — HQ delays, holds, replacement and preview verified for both tenant shapes. Deletion tested only on disposable data [`8902757`].
+- [x] S16.4 Isolated recovery rehearsal and operations (3 SP, builder + safety) — Five isolated recovery checks passed, including stale evidence denial, payment reconciliation and copy cleanup [`8902757`].
 - [ ] S17.1 Staff/customer relationship-centered answer flows (estimate after S15 decisions; builder) — proposed only; requires audience-specific disclosure, business-scope refusal, grounded citations and browser walkthroughs.
 - [ ] S18.1 Reproducible document-QA/evaluation lineage (estimate after rubric; eval-runner + builder) — proposed only; extend without weakening case/order evaluation or zero-tolerance safety gates.

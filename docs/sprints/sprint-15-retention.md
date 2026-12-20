@@ -32,4 +32,4 @@ Keep the six-hour history setting. Before a risky migration or the first purge, 
 3. Reapply due purges and invalidate caches, old references and pending work. Check both tenant shapes, audience permissions, RLS and case ownership. Prove that a policy revoked after the backup cannot be retrieved, cited or acted on even after resume. Reconcile external outcomes and idempotency records before enabling workers. Never replay a completed payment.
 4. Recover only verified data needed for the affected database. Record recovery evidence, any unresolved gaps and expiry of temporary copies. Keep a copy inventory through cleanup. Exercise this procedure with synthetic data in an isolated environment before enabling purge.
 
-Sources were consulted on 18 December 2026. The time limits above are approved for the synthetic demo only. No recovery drill has been run.
+Sources were consulted on 18 December 2026. The time limits above are approved for the synthetic demo only. At approval the drill was still pending. [Sprint 16](sprint-16.md) records the isolated rehearsal.

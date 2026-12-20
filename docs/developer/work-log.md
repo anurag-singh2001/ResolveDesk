@@ -7,7 +7,9 @@ Developers record decisions, verification and follow-up here. Expand recent Git 
 - **Change** — Added schema 0040, HQ retention and hold controls, explicit PDF replacement, daily retirement, a read-only operator preview and an isolated recovery rehearsal. Between sprints the handbook shows the last verified total.
 - **Why** — Prevent outdated material from returning through old links, stale decisions, delayed cleanup or a restore. Preserve verified financial outcomes without sending a second payment.
 - **Verification** — The Neon test migration preserved counts and isolation. Browser checks covered separate tenant delays, hold and release, a replacement, frozen deadlines, restricted roles and phone layout. An initial physical recovery rehearsal passed five checks and verified cleanup of all temporary databases.
-- **Next** — Finish regression, documentation and CI checks. Keep destructive cleanup disabled on shared data.
+- **Acceptance** — On `test`, `8902757` passed CI, safety review, 867 unit tests, 2,040 database-backed checks, 298 web tests and the production build. Seventeen checks skipped. Five recovery checks passed again with no temporary databases left. The Neon test preview flagged eight legacy records for review because their cleanup dates were unknown.
+- **Rollout** — Upgraded the Neon demo from 0039 to 0040. Row counts and forced tenant isolation held. Both businesses showed seven days and zero items due or awaiting review.
+- **Next** — Keep deletion disabled on shared data. Before activation, protect new cases from falling back to broader rules after purge, verify backup expiry and obtain separate approval. The rehearsal used synthetic PostgreSQL copies. Live Neon restore and provider calls remain untested.
 
 ## 2026-12-20 · S16.2b · Verification complete on test
 
