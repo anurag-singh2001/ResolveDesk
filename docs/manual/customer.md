@@ -93,6 +93,17 @@ timeline shows "You replied".
 | **With our team** | A person is handling your case directly. |
 | **Closed** | The case is finished. If we closed it without a refund or voucher, the message says so in plain words, how to write to our privacy and grievance contact if you think we missed something (we reply within 2 working days and aim to settle within 30 days), and that you can call the National Consumer Helpline on 1915 (consumerhelpline.gov.in). |
 
+## Ask about this case
+
+1. Open **My orders**, select the order and use **Report a problem** to start a case. If you already reported it, open the case from **My cases**.
+2. In **Ask about this case**, choose English, Hindi or Hinglish. Select **What is my case status?**, **Which policy applies?** or **What are my options?** to fill in the question. Then choose **Ask**.
+3. For a refund, you can also type **Did my refund go through?** Submitted or processing means completion is still unconfirmed. A policy alone cannot prove payment or tell you when money will reach your account.
+4. If the answer links to a policy, follow it to the approved passage for your case. **HQ review requested** means the business has a request to check this case. It does not mean a refund was approved.
+
+The panel recognizes a limited set of questions. Try a suggested question if your wording isn't recognized. To ask about another order, open its own case. After switching tabs you may need to ask again.
+
+Asking never posts a message or chooses a remedy. To provide details requested by the team, use the reply area on the case. The HQ review request identifies the case without forwarding the words you typed.
+
 ## What happens after you report
 
 1. Our assistant reads your message and checks the facts on record for **your** order only.

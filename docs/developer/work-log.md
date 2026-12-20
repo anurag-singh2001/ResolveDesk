@@ -2,6 +2,13 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-21 · S17.1a–f · Case questions and HQ reviews
+
+- **Change** — Added the case question endpoint, role-specific panel, deterministic multilingual responses and a separate HQ inbox. Updated the four role guides, workflow and RAG notes, API reference and scenario report.
+- **Why** — A customer needs the verified outcome and next step. Staff need the applicable rule, scope and approval constraints. Asking a question must never authorize compensation.
+- **Verification** — On `test`, exercised two imported short orders from customer report to franchise approval or kitchen rejection, customer follow-up and HQ acknowledgement with mock payments. The [sprint record](../sprints/sprint-17.md) tracks regression coverage and review findings.
+- **Next** — Keep human language calibration separate from deterministic checks. No live provider evaluation, shared database changes or PDF deletion.
+
 ## 2026-12-20 · S17.1 · Case answer planning
 
 - **Change** — Split the proposed case assistant into six open stories worth 26 points. See `docs/sprints/sprint-17.md`, Sprint progress and the RAG guide. Customer and staff screens still work as before.

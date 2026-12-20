@@ -2,9 +2,11 @@
 
 Help customers understand their own case and staff explain the applicable rule, using the same verified facts with different disclosure limits.
 
+**Implementation in verification · 20 December 2026** · All six stories are in progress. No points awarded yet. See the [implementation checks](#implementation-verification--20-december-2026).
+
 ## Planning · 20 December 2026
 
-Planning is active. All six stories are open, with no implementation or story acceptance yet. The proposed delivery window is 21–22 December. Allow 26 SP against a nominal 40 SP for two days with parallel builders. The remaining capacity covers integration, safety review and retesting. Reassess the dates if the shared evidence work slips.
+The original delivery window was 21–22 December. The plan allowed 26 SP against a nominal 40 SP for two days with parallel builders. The remaining capacity covers integration, safety review and retesting.
 
 This plan splits S17.1 in [EPICS](../EPICS.md). It builds on the [approved decisions](sprint-15-owner-questions.md) and [Sprint 16 controls](sprint-16.md). Keep existing approval and payment workflows. Shared PDF deletion stays disabled. Live or database-backed model evaluations require a separate isolated target and approved budget. Reproducible evaluation lineage belongs to Sprint 18.
 
@@ -94,3 +96,24 @@ All stories are pending. S17.1d can start first. The dependencies above govern t
 - [Test CI for `ac4d6b4`](https://github.com/anurag-singh2001/ResolveDesk/actions/runs/50609512363) passed. Local checks included lint, docs against `d58e1ff`, 867 unit passes with one inapplicable refund-limit test, 299 web passes and a production build without handbook content.
 - In a logged-out browser, story search opened S17.1d. All six stories showed Open at 0/26 SP and Sprint 16 retained 31/31. At 390 pixels the RAG plan and work log opened without horizontal overflow.
 - These checks cover the plan and tracker. No product, API or database behavior changed. Database regression suites and the planned case-answer walkthroughs belong to implementation. No points awarded.
+
+## Implementation verification · 20 December 2026
+
+The [question API](../../app/api/routes_case_questions.py) uses [case visibility and policy evidence](../../app/api/routes_cases.py) and a [deterministic answer engine](../../app/engine/case_answers.py). [CasePage](../../web/src/pages/CasePage.tsx) hosts [case questions](../../web/src/components/CaseQuestions.tsx) separately from replies and decisions. [QueuePage](../../web/src/pages/QueuePage.tsx) hosts the [HQ review list](../../web/src/components/QuestionReviews.tsx).
+
+The matrix identifies checks in the [integration suite](../../tests/integration/test_case_questions.py), [unit suite](../../tests/unit/test_case_answers.py) and [web suite](../../web/src/pages/CaseQuestions.test.tsx). Each row still requires execution evidence.
+
+| Story | Automated check | Walkthrough or review required |
+| --- | --- | --- |
+| S17.1a | `test_order_report_operator_review_and_verified_refund` | Compare scoped staff and HQ options, approval limits and absence of payment writes from questions. |
+| S17.1b | `test_staff_only_rule_is_not_a_customer_source`, `test_status_rechecks_provider_evidence_even_if_the_case_still_says_confirmed` | Verify the owner's safe citation, status and next step. Check that guidance never posts a reply. |
+| S17.1c | `test_hidden_offer_proposal_still_binds_policy`, `test_narrow_rule_precedence_then_conflict` | Withdraw evidence, refresh and confirm the old citation disappears while verified outcomes remain. |
+| S17.1d | `test_deny_and_refuse_before_policy_lookup`, `test_dqa03_to_05_reject_mixed_or_retargeted_questions` | Exercise foreign targets, scope refusal, account changes and delayed answers after focus returns. |
+| S17.1e | `test_unreadable_source_and_no_delivery_promise` | Confirm a single pending HQ request, refusal of stale acknowledgements and unchanged case state. Acknowledgement alone proves neither resolution nor payment. |
+| S17.1f | `test_dqa12_parity`, web check “discards delayed answers after returning to the tab without resending” | Review all 12 families by audience and tenant shape, language parity and desktop and mobile behavior. |
+
+**Limits** — The matcher covers supported case questions. Synthetic assertions alone cannot establish free-text quality, independent reviewer agreement or production accuracy. Live provider evaluation and shared deletion remain outside this verification.
+
+- **Automated results** — Pending final revision, suite counts, skips, build and CI.
+- **Browser and documentation** — Pending role walkthroughs, viewport results, handbook search and tracker check.
+- **Release review** — Pending safety findings, rubric evidence and remaining gaps. Keep all six stories in progress until their acceptance checks are verified.

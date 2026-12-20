@@ -130,9 +130,23 @@ class StaffPolicyEvidence(PublicPolicyEvidence):
 
 
 def _case_policy_evidence(
-    db: Session, ctx: TenantContext, case: Case, proposal: ActionProposal | None
+    db: Session,
+    ctx: TenantContext,
+    case: Case,
+    proposal: ActionProposal | None,
+    *,
+    include_passage: bool = False,
 ) -> StaffPolicyEvidence | PublicPolicyEvidence | None:
     """Only after visible_case. Never substitute new evidence for a historical decision."""
+    # Customer offers hide the proposal and amount from the status DTO, but
+    # policy disclosure must still honor that proposal's original fingerprint.
+    if proposal is None:
+        proposal = db.scalar(
+            select(ActionProposal)
+            .where(ActionProposal.case_id == case.id, not_superseded())
+            .order_by(ActionProposal.created_at.desc())
+            .limit(1)
+        )
     selected = select_case_policy(db, case, lock=True)
     stored = proposal.validation if proposal and isinstance(proposal.validation, dict) else {}
     bound = stored.get("case_policy_fingerprint", "")
@@ -149,6 +163,7 @@ def _case_policy_evidence(
             state="available",
             title=selected.staff_title,
             page=selected.page,
+            excerpt=selected.excerpt if include_passage else None,
             staff_key=selected.staff_key,
             staff_version=selected.staff_version,
         )

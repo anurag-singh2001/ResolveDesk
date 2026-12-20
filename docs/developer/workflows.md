@@ -11,6 +11,18 @@ In `web/src/pages/ReportProblemPage.tsx` a customer selects an issue on `/orders
 - **Categorized report.** `resolver.py` uses business rules directly, including when agent mode is enabled. `ENGINE_MODE=deterministic` is the default and returns 422 for a missing category.
 - **Uncategorized report.** With `ENGINE_MODE=agents`, a new investigating case schedules `agent_runner.run_agents` after commit. The customer follows progress in `/cases/:caseId`.
 
+## Case questions and HQ review
+
+The question panel on an order-linked case is separate from the agent graph. The browser submits a single question to `POST /cases/{case_id}/questions` in `app/api/routes_case_questions.py`. The language selector controls the answer copy. Staff context and source material retain their own wording.
+
+1. Resolve the authenticated tenant, check `visible_case` and match the linked order to the case customer. The question cannot choose a different target. `app/engine/case_answers.py` matches whole phrases in English, Hindi or Hinglish. Deny restricted targets and redirect unsupported questions before policy retrieval.
+2. Derive status from case and payment records. An open or closed case or a confirmed voucher cannot prove a refund. For policy, review and options questions, reuse the case evidence checks. Return only the permitted source fields. Staff can also see business scope, escalation limits and proposal or option details.
+3. Recheck access before returning a supported answer. Unconfirmed outcomes, missing required policy evidence and exact credit date requests can trigger HQ review. The answer path does not post a reply, rerun the graph, approve or execute a remedy. The browser clears prior answers on focus changes and does not automatically resubmit questions.
+4. HQ reads `GET /case-question-reviews` from **Cases to handle**. Pending state comes from the latest request or acknowledgment event per case. A transaction lock serializes changes so repeated questions share an open request. The inbox returns only the case ID and request time. The review events omit question and policy text.
+5. Opening a request passes its timestamp to the case page. HQ sends that timestamp to `POST /cases/{case_id}/question-review/ack`. A stale acknowledgment returns 409. Refresh the inbox before retrying. Acknowledgment clears that request without closing the case.
+
+For a regression walkthrough, report a missing item from an existing order, request a refund where eligible, check the pending case as scoped staff and verify status again as the customer after the decision. Ask a question requiring HQ review twice. Verify one inbox item, acknowledge it as HQ and confirm the payment count is unchanged.
+
 ## LangGraph state and routing
 
 `app/engine/graph.py` defines `CaseState`. The identifiers are `tenant_id`, `case_id` and `run_id`. Routing uses `category`, `need`, `proposal_id`, `approval_status`, `execution_status`, `outcome` and `step_count`. Message text, evidence, citations and drafts stay in working memory during a run. `checkpoint.py` uses a direct autocommit connection to schema `lg`. Checkpoint tables lack tenant RLS, so derive the thread key `tenant_id:case_id` only from trusted context. Read durable decisions from application tables when resuming.

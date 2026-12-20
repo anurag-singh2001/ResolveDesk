@@ -12,6 +12,7 @@ import type {
   ChannelMix,
   ManualSpend,
   Case,
+  CaseAnswer,
   GrowthSignal,
   BrandSignalsResponse,
   LocationRef,
@@ -141,6 +142,16 @@ export const api = {
   order: (id: string) => request<OrderDetail>(`/orders/${enc(id)}`),
   cases: (limit = 100) => request<Case[]>(`/cases?limit=${limit}`),
   case: (id: string) => request<Case>(`/cases/${enc(id)}`),
+  askCase: (id: string, question: string, language: Language, signal: AbortSignal) =>
+    request<CaseAnswer>(`/cases/${enc(id)}/questions`, {
+      method: "POST", body: { question, language }, signal,
+    }),
+  questionReviews: () =>
+    request<{ case_id: string; requested_at: string }[]>("/case-question-reviews"),
+  acknowledgeQuestion: (id: string, requested_at: string) =>
+    request<{ ok: boolean }>(`/cases/${enc(id)}/question-review/ack`, {
+      method: "POST", body: { requested_at },
+    }),
   replyTemplates: (id: string) => request<ReplyTemplates>(`/cases/${enc(id)}/reply-templates`),
   staffReply: (id: string, body: { template_id: string; note?: string; idempotency_key: string }) =>
     request<{ sent: boolean }>(`/cases/${enc(id)}/staff-reply`, { method: "POST", body }),

@@ -80,6 +80,23 @@ Each row shows the case (category, order and outlet), the **reason** it needs a 
 
 Every such case has one owner, chosen automatically when it needs a person: the location manager of the order's outlet; if the outlet has none, its franchisee owner; and HQ when the amount is above the limit an outlet may handle, when there is no outlet, or when nobody else is assigned. You can hand any case to another staff member who can see its outlet (a case with no outlet can only be owned by HQ). The change is recorded in the case's events. Being the owner means the case is yours to chase. It does not change who may approve: the approval rules are the same as before.
 
+## Ask about this case
+
+Open the case from **Cases** and check the linked order. If **Cases to handle** takes you to an approval, return to **Cases** to ask about the report. In **Ask about this case**, choose English, Hindi or Hinglish, select a suggested question and choose **Ask**. The panel recognizes a limited set of questions about the current case.
+
+- **What is my case status?** checks progress. Submitted and processing are distinct from a confirmed payment. Never promise a credit date.
+- **Which policy applies?** links to the applicable guidance when available. Check the scope and current version before relying on it. Only share information approved for customers.
+- **What are my options?** helps you check the proposal or available options, when shown, against the outlet's HQ approval threshold. Other limits still apply. Use the usual decision controls to approve or reject a proposal.
+
+If evidence is unavailable or the outcome is uncertain, look for **HQ review requested**. Asking does not send a customer reply, run the case again or authorize a payment. Open a different case to check a different order.
+
+
+## Reviewing questions for HQ
+
+1. Under **Cases to handle**, find **Case questions for HQ**. Choose **Refresh questions** for the current list. A pending request represents one case, even if several questions require review. The inbox shows a case reference and time. It omits the original question.
+2. Follow **Review case** from that list. Check the customer's report, linked order, payment evidence and current policy. Use the normal case controls for any response or decision.
+3. Choose **Acknowledge review** to clear that request. This leaves the case, remedy and customer conversation unchanged. If the request changed, return to the inbox and refresh before opening the current request. A later question may start a new review.
+
 ## Cases
 
 **Cases** lists every case in the business, newest first, with a stage badge. Filter with

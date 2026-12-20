@@ -10,6 +10,7 @@ from app.api import (
     routes_approvals,
     routes_auth,
     routes_brand_signals,
+    routes_case_questions,
     routes_cases,
     routes_data_rights,
     routes_growth,
@@ -94,6 +95,7 @@ def create_app() -> FastAPI:
     app.include_router(routes_orders.router)
     app.include_router(routes_policies.router)
     app.include_router(routes_cases.router)
+    app.include_router(routes_case_questions.router)
     app.include_router(routes_approvals.router)
     app.include_router(routes_offers.router)
     app.include_router(routes_growth.router)

@@ -7,6 +7,8 @@ import type { AuditEvent, Case, TimelineEntry } from "../api/types";
 import { useAuth } from "../auth/session";
 import { StageBadge } from "../components/badges";
 import { CasePolicyGuidance } from "../components/CasePolicyGuidance";
+import { CaseQuestions } from "../components/CaseQuestions";
+import { QuestionReview } from "../components/QuestionReviews";
 import { DecideCase } from "../components/DecideCase";
 import { StageStepper } from "../components/StageStepper";
 import { CustomerMessages, OrderCard } from "../components/OrderCard";
@@ -239,6 +241,13 @@ function AuditTrail({ caseId }: { caseId: string }) {
 export function CasePage() {
   const { caseId = "" } = useParams();
   const { me } = useAuth();
+  // Remount before rendering a different case or audience, even with a pending request.
+  const context = [caseId, me?.user_id, me?.tenant?.slug, me?.role, me?.location_ids, me?.brand_ids];
+  return <CaseDetail key={JSON.stringify(context)} caseId={caseId} />;
+}
+
+function CaseDetail({ caseId }: { caseId: string }) {
+  const { me } = useAuth();
   const staff = isStaff(me?.role);
   const kase = useApi(() => api.case(caseId), [caseId]);
   const timeline = useApi(() => loadTimeline(caseId), [caseId]);
@@ -254,7 +263,8 @@ export function CasePage() {
   // its last response during reload, so hide that passage until a fresh read wins.
   const [rechecking, setRechecking] = useState(false);
   const reloadCase = kase.reload;
-  const monitor = !!kase.data?.policy_evidence && (timedOut || !isActiveStage(stage));
+  const [hasAnswer, setHasAnswer] = useState(false);
+  const monitor = (!!kase.data?.policy_evidence || hasAnswer) && (timedOut || !isActiveStage(stage));
   useEffect(() => { setRechecking(false); }, [kase.data]);
   useEffect(() => {
     function refresh() {
@@ -316,6 +326,14 @@ export function CasePage() {
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           <div className="min-w-0 space-y-6 lg:col-span-2">
+            {me?.role === "hq_owner" && c.id === caseId && <QuestionReview caseId={caseId} />}
+            {c.id === caseId && c.transaction_id && !prefs.loading && (
+              <CaseQuestions
+                key={JSON.stringify([c.stage, c.action, c.message, c.proposal_id, c.policy_evidence, prefs.data?.language])}
+                caseId={caseId} staff={staff} language={prefs.data?.language ?? "en"} rechecking={rechecking}
+                onAnswer={setHasAnswer} evidence={c.policy_evidence}
+              />
+            )}
             {!rechecking && c.id === caseId && c.policy_evidence && (
               <CasePolicyGuidance evidence={c.policy_evidence} staff={staff} language={prefs.data?.language} />
             )}

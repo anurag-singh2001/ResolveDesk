@@ -1,6 +1,6 @@
 # HTTP endpoints
 
-All 103 OpenAPI operations in the test configuration. Availability depends on environment, feature flags and permissions. Admin demo endpoints are development and test only. Platform routes require separate setup. Use the API server's `/docs` for parameters and response models.
+All 106 OpenAPI operations in the test configuration. Availability depends on environment, feature flags and permissions. Admin demo endpoints are development and test only. Platform routes require separate setup. Use the API server's `/docs` for parameters and response models.
 
 ## Service
 
@@ -44,6 +44,7 @@ All 103 OpenAPI operations in the test configuration. Availability depends on en
 
 | Method | Path | Operation |
 |---|---|---|
+| `GET` | `/case-question-reviews` | List Question Reviews |
 | `GET` | `/cases` | List Cases |
 | `POST` | `/cases` | Create Case |
 | `GET` | `/cases/queue` | Cases To Handle |
@@ -54,6 +55,8 @@ All 103 OpenAPI operations in the test configuration. Availability depends on en
 | `POST` | `/cases/{case_id}/messages` | Add Case Message |
 | `POST` | `/cases/{case_id}/owner` | Set Case Owner |
 | `POST` | `/cases/{case_id}/propose` | Propose Remedy |
+| `POST` | `/cases/{case_id}/question-review/ack` | Acknowledge Review |
+| `POST` | `/cases/{case_id}/questions` | Ask Question |
 | `PUT` | `/cases/{case_id}/remedy-choice` | Put Remedy Choice |
 | `GET` | `/cases/{case_id}/remedy-options` | Case Remedy Options |
 | `GET` | `/cases/{case_id}/reply-templates` | Reply Templates |

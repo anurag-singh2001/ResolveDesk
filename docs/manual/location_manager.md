@@ -103,6 +103,16 @@ Each row shows the case (category, order and outlet), the **reason** it needs a 
 
 Every such case has one owner, chosen automatically when it needs a person: the location manager of the order's outlet; if the outlet has none, its franchisee owner; and HQ when the amount is above the limit an outlet may handle, when there is no outlet, or when nobody else is assigned. You cannot hand a case to someone else; ask your franchisee owner or HQ to change the owner. Being the owner means the case is yours to chase. It does not change who may approve: the approval rules are the same as before.
 
+## Ask about this case
+
+Open the case from **Cases** and check the linked order. If **Cases to handle** takes you to an approval, return to **Cases** to ask about the report. In **Ask about this case**, choose English, Hindi or Hinglish, select a suggested question and choose **Ask**. The panel recognizes a limited set of questions about the current case.
+
+- **What is my case status?** checks progress. Submitted and processing are distinct from a confirmed payment. Never promise a credit date.
+- **Which policy applies?** links to the applicable guidance when available. Check the scope and current version before relying on it. Only share information approved for customers.
+- **What are my options?** helps you check the proposal or available options, when shown, against the outlet's HQ approval threshold. Other limits still apply. Use the usual decision controls to approve or reject a proposal.
+
+If evidence is unavailable or the outcome is uncertain, look for **HQ review requested**. Asking does not send a customer reply, run the case again or authorize a payment. Open a different case to check a different order.
+
 ## Cases
 
 **Cases** lists every case at your outlets, newest first, with a coloured stage badge. Use the

@@ -9,6 +9,12 @@ Format:
 - Why:
 - Alternative rejected:
 
+## 2026-12-21 · Keep case answers separate from decisions
+
+- Use a closed set of questions in English, Hindi and Hinglish. Read the linked order and existing authorization, proposal and reviewed PDF bindings for each request. Resolve ambiguous evidence through HQ. General document search or model generation could imply eligibility or a payment result outside those records.
+- Derive the HQ inbox from tenant-scoped audit events. A transaction lock serializes a request and its acknowledgement for the same case. Require the exact request timestamp before clearing it. Creating a new financial proposal or changing the case owner for every question would interfere with active decisions.
+- Keep the question itself out of the event. HQ gets a case link and request time, so the reviewer must inspect the case and may need to ask for more context.
+
 ## 2026-12-20 · Plan case questions around verified evidence
 
 - Plan a read-only question panel on an existing case. Establish access and evidence checks before building separate staff and customer views. Application code owns any HQ referral and needs confirmation before reporting delivery.

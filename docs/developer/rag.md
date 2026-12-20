@@ -55,9 +55,9 @@ HQ can choose a configured issue when uploading a policy. The stable topic is `c
 
 The model, answer cache and graph checkpoints receive no PDF body or excerpt. The internal `include_pdfs=True` search is for index checks. Never use it to authorize guidance. See `test_case_policy.py`, `test_case_guidance.py` and `test_case_policy_dispatch.py` under `tests/integration/`.
 
-## Sprint 17 plan for case questions
+## Case questions and citations
 
-This is a design for the next implementation. Today the case page displays guidance. The planned question panel will sit beside it, separate from sending a reply, rerunning AI or deciding a case.
+The question panel uses `POST /cases/{case_id}/questions` separately from the reply composer and decision actions. `app/engine/case_answers.py` recognizes complete supported phrases. This path does not call a language model or send PDFs to an embedding service. The existing reviewed PDF pipeline supplies a version-bound passage.
 
 1. **Authorize the case (S17.1d).** Start in My cases or the staff queue. Resolve the case and its linked order on the server. Text cannot switch orders. Deny inaccessible targets without disclosing their existence. Decline unrelated questions before retrieval.
 2. **Verify each claim (S17.1c).** Reuse the case rule selection above. A payment result comes from matched execution and verification records. A policy explains a rule and cannot prove payment. Recheck access and evidence before display. Discard delayed results when the case or session changes.
@@ -65,7 +65,9 @@ This is a design for the next implementation. Today the case page displays guida
 4. **Handle uncertainty (S17.1e).** If a refund is processing, say so without predicting a credit date. If rules conflict, preserve verified facts and request HQ review through authorized application code. Say the request was sent only after confirmation. A refusal or denied request never starts a referral.
 5. **Check both businesses (S17.1f).** Use the 12 synthetic scenario families and compare English, Hindi and Hinglish answers. Check status, citations, access and side effects independently of tone. Missing required evidence blocks a pass.
 
-Search the handbook for a story ID to open its progress entry. The complete plan lives in `docs/sprints/sprint-17.md`.
+A specific refund question requires an approved excerpt mentioning refunds. For a Section 2 guarantee question the parser checks that exact section for a supported review or approval clause. Unsupported phrasing can require human review. The excerpt remains in its approved language. Staff can see the document reference without a public passage. Customers cannot.
+
+A pending choice hides its proposal amount but still checks the original approval binding. A status question reads execution and verification independently. Missing or contradictory terminal evidence yields an unconfirmed answer. The question service records only review requests and acknowledgements, with no raw question or PDF body.
 
 ## From PDF bytes to complete windows
 

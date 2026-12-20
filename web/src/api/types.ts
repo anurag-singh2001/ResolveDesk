@@ -258,6 +258,15 @@ export interface CasePolicyEvidence {
   staff_version?: number | null;
 }
 
+export interface CaseAnswer {
+  disposition: "answered" | "needs_human" | "refused_out_of_scope";
+  message: string;
+  status: string | null;
+  policy_evidence: CasePolicyEvidence | null;
+  staff_context: string[];
+  review_requested: boolean;
+}
+
 export interface Case {
   id: string;
   customer?: CaseCustomer | null;

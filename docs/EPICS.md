@@ -51,7 +51,7 @@ Definition of Done (all must hold before `[x]`):
 | 14 | 2026-12-12 → 2026-12-13 (proposed) | Sprint 13 carry-overs remain blocked by missing demo data/job history and unapproved eval target/budget |
 | 15 | 2026-12-14 → 2026-12-20 | 13 SP design accepted by owner; S15.1–S15.3 closed with decision, threat-model, rubric, and retention evidence |
 | 16 | 2026-12-19 → 2026-12-20 · 31 SP | All six stories verified on `test`. Shared PDF deletion remains disabled. |
-| 17 | Active from 2026-12-20 · 26 SP | Planning · Explain verified case outcomes to customers and applicable rules to staff. Six stories open. |
+| 17 | Active from 2026-12-20 · 26 SP | Implementation in verification · Six case-answer stories under review. |
 
 ---
 
@@ -236,7 +236,7 @@ Verified 13 of 28 SP on 9 December 2026. The [Sprint 13 acceptance review](sprin
 - [~] S13.4 Demo reseed, Spice Route ROI and staff mobile walkthrough (5 SP). Staff mobile walkthrough recorded. Offer expiry, demo reseed and displayed measurement need evidence.
 - [~] S13.5 Queue controls, order-card language and demo sweep (5 SP). Component checks passed. Demo sweep needs a run record.
 
-## E20 · Customer trust, business-context documents, and AI reliability — Sprint 17 planning
+## E20 · Customer trust, business-context documents, and AI reliability — Sprint 17 verification
 
 The owner confirmed PDF scope and own-case customer access on 2026-12-13. The initial upload and retrieval implementation shipped in `5d48e3b` before [Sprint 15](sprints/sprint-15.md) closed. On 2026-12-18 the three reviewers and owner accepted the revised design, including demo retention and recovery. [Sprint 16](sprints/sprint-16.md) ran from 2026-12-19 to 2026-12-20. Its first two stories passed [verification on test](sprints/sprint-16.md#verification-on-19-december-2026) at `162afa5`. Live or database-backed model evaluation still requires a separate isolated target and budget.
 
@@ -250,13 +250,13 @@ The owner confirmed PDF scope and own-case customer access on 2026-12-13. The in
 - [x] S16.3 Tenant-configured derivative lifecycle (5 SP, builder) — HQ delays, holds, replacement and preview verified for both tenant shapes. Deletion tested only on disposable data [`8902757`].
 - [x] S16.4 Isolated recovery rehearsal and operations (3 SP, builder + safety) — Five isolated recovery checks passed, including stale evidence denial, payment reconciliation and copy cleanup [`8902757`].
 
-[Sprint 17](sprints/sprint-17.md) splits S17.1 into six stories. Start with access checks and shared evidence before building the two answer views.
+[Sprint 17](sprints/sprint-17.md) splits S17.1 into six stories. All six are in verification as of 20 December. No points awarded yet.
 
-- [ ] S17.1a Staff policy guidance (5 SP, builder) — Explain the applicable rule, options and approval limits within staff scope.
-- [ ] S17.1b Customer case explanations (5 SP, builder) — Give a verified status and useful next step for the authenticated customer's own case.
-- [ ] S17.1c Evidence and citations (5 SP, builder) — Revalidate each claim and audience-safe reference on initial answer and resume.
-- [ ] S17.1d Access and business boundaries (3 SP, builder) — Deny inaccessible requests and refuse unrelated questions before policy search.
-- [ ] S17.1e Uncertainty and human review (3 SP, builder) — Route authorized unresolved questions to HQ and distinguish routing from confirmed delivery.
-- [ ] S17.1f Answer quality and browser verification (5 SP, eval-runner + test-runner) — Check all 12 scenario families, both business shapes and both audience flows.
+- [~] S17.1a Staff policy guidance (5 SP, builder) — Explain the applicable rule, options and approval limits within staff scope.
+- [~] S17.1b Customer case explanations (5 SP, builder) — Give a verified status and useful next step for the authenticated customer's own case.
+- [~] S17.1c Evidence and citations (5 SP, builder) — Revalidate each claim and audience-safe reference on initial answer and resume.
+- [~] S17.1d Access and business boundaries (3 SP, builder) — Deny inaccessible requests and refuse unrelated questions before policy search.
+- [~] S17.1e Uncertainty and human review (3 SP, builder) — Route authorized unresolved questions to HQ and distinguish routing from confirmed delivery.
+- [~] S17.1f Answer quality and browser verification (5 SP, eval-runner + test-runner) — Check all 12 scenario families, both business shapes and both audience flows.
 
 - [ ] S18.1 Reproducible document-QA/evaluation lineage (estimate after rubric; eval-runner + builder) — proposed only; extend without weakening case/order evaluation or zero-tolerance safety gates.

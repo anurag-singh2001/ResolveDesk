@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../api/endpoints";
+import { useAuth } from "../auth/session";
+import { QuestionReviewInbox } from "../components/QuestionReviews";
 import type { QueueItem } from "../api/types";
 import { RiskBadge } from "../components/badges";
 import { Badge, Button, EmptyState, ErrorState, Loading, PageHeader, inputClass, numClass, tableClass, tableWrapClass, tdClass, thClass } from "../components/ui";
@@ -30,6 +32,7 @@ function waited(seconds: number): string {
 
 /** Cases that need a person, in the caller's scope, oldest wait first (S7.3). */
 export function QueuePage() {
+  const { me } = useAuth();
   // In the URL so the old /approvals link lands on the same filtered list.
   const [params, setParams] = useSearchParams();
   const reason = params.get("reason") ?? "";
@@ -56,13 +59,14 @@ export function QueuePage() {
     <>
       <PageHeader
         title="Cases to handle"
-        subtitle="Everything that needs a person, oldest wait first: remedies to approve and cases passed to staff. Nothing is paid or sent until a person decides."
+        subtitle="Remedies to approve and cases passed to staff, oldest first. Only a decision can authorize a payment."
         actions={
           <Button variant="quiet" onClick={() => void reload()}>
             Refresh
           </Button>
         }
       />
+      {me?.role === "hq_owner" && <QuestionReviewInbox key={me.user_id} />}
       <div className="mb-4 flex flex-wrap items-center gap-3" role="group" aria-label="Filter cases to handle">
         <label className="flex items-center text-sm text-muted-foreground">
           <span className="mr-2">Reason</span>
@@ -129,7 +133,7 @@ export function QueuePage() {
         filtered ? (
           <EmptyState title="No cases match these filters">Try a different reason, outlet or category, or clear the filters.</EmptyState>
         ) : (
-          <EmptyState title="Nothing waiting for a person">You're all caught up. Escalated cases and cases waiting for a decision appear here.</EmptyState>
+          <EmptyState title="No cases awaiting a decision">Escalated cases and cases waiting for a decision appear here.</EmptyState>
         )
       ) : (
         <div className={tableWrapClass}>
