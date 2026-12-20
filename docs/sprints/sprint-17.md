@@ -2,7 +2,7 @@
 
 Help customers understand their own case and staff explain the applicable rule, using the same verified facts with different disclosure limits.
 
-**Implementation in verification · 20 December 2026** · All six stories are in progress. No points awarded yet. See the [implementation checks](#implementation-verification--20-december-2026).
+**Closed 21 December 2026** · Six stories verified on `test`, 26 of 26 points. See the [implementation checks](#implementation-verification--20-december-2026).
 
 ## Planning · 20 December 2026
 
@@ -101,7 +101,7 @@ All stories are pending. S17.1d can start first. The dependencies above govern t
 
 The [question API](../../app/api/routes_case_questions.py) uses [case visibility and policy evidence](../../app/api/routes_cases.py) and a [deterministic answer engine](../../app/engine/case_answers.py). [CasePage](../../web/src/pages/CasePage.tsx) hosts [case questions](../../web/src/components/CaseQuestions.tsx) separately from replies and decisions. [QueuePage](../../web/src/pages/QueuePage.tsx) hosts the [HQ review list](../../web/src/components/QuestionReviews.tsx).
 
-The matrix identifies checks in the [integration suite](../../tests/integration/test_case_questions.py), [unit suite](../../tests/unit/test_case_answers.py) and [web suite](../../web/src/pages/CaseQuestions.test.tsx). Each row still requires execution evidence.
+The matrix identifies checks in the [integration suite](../../tests/integration/test_case_questions.py), [unit suite](../../tests/unit/test_case_answers.py) and [web suite](../../web/src/pages/CaseQuestions.test.tsx). Results follow the table.
 
 | Story | Automated check | Walkthrough or review required |
 | --- | --- | --- |
@@ -114,6 +114,20 @@ The matrix identifies checks in the [integration suite](../../tests/integration/
 
 **Limits** — The matcher covers supported case questions. Synthetic assertions alone cannot establish free-text quality, independent reviewer agreement or production accuracy. Live provider evaluation and shared deletion remain outside this verification.
 
-- **Automated results** — Pending final revision, suite counts, skips, build and CI.
-- **Browser and documentation** — Pending role walkthroughs, viewport results, handbook search and tracker check.
-- **Release review** — Pending safety findings, rubric evidence and remaining gaps. Keep all six stories in progress until their acceptance checks are verified.
+## Review and evidence · 21 December 2026
+
+- [CI on test](https://github.com/anurag-singh2001/ResolveDesk/actions/runs/50663902935) passed for `e23792f`. Lint, generated references, 934 unit tests, 310 web tests, the production build and five isolated recovery checks passed. One unit test was inapplicable.
+- The split integration, isolation and chaos run passed 2,056 checks with 16 configuration skips. After review fixes the affected case, guidance, offer and question suites passed 163 checks with one skip, including 34 question scenarios. The runs overlap. A machine restart interrupted an earlier repeat, which was rerun on a fresh disposable cluster.
+- [Offline evaluation](../research/sprint-17-offline-qa.md) covers the 12 families and two independent agent reviews. Review tightened terminal verification, hidden offer binding, section-specific citation checks and next steps. The remaining human calibration and live model work is separate from this deterministic demo. No real payments or shared database writes.
+
+### Browser journeys
+
+Start with synthetic order history (seed 17 at scale 0.1). Mark the latest customer's most expensive line one unit short before testing. Publish a reviewed missing-item policy per business. Orders enter through the simulator because the app does not provide checkout.
+
+1. **Franchise** — The customer opened the Baner order, checked the missing drink and submitted a missing-items case. A different franchise and another customer were denied. The authorized franchise owner read the report and scoped guidance, inspected the ₹210 proposal and separately approved it. The customer saw confirmation only after mock payment verification.
+2. **Shared kitchen** — The customer reported a missing side dish. The manager verified the kitchen and brand and rejected the ₹69 proposal. The customer saw the decline. A second customer could not open the case. The Hinglish answer preserved the pending status before the decision.
+3. **Both** — Repeated the journeys in fresh Chrome contexts. Checked approved citations and the section question at 390 px, unrelated refusal, unsupported credit date and HQ inbox acknowledgement. HQ then withdrew each synthetic policy. After reload, the old quote disappeared, the question requested HQ review and the existing outcome remained visible.
+
+### Retrospective
+
+Keep the two opposite decision paths and the cross-section counterexample in regression checks. The inbox omits the original question, so HQ may need to request context. The next proposed work is Sprint 18 evaluation lineage. Human scoring and live-provider evaluation remain outstanding.
