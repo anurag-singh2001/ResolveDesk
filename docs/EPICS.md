@@ -258,5 +258,8 @@ The owner confirmed PDF scope and own-case customer access on 2026-12-13. The in
 - [x] S17.1d Access and business boundaries (3 SP, builder) — Deny inaccessible requests and refuse unrelated questions before policy search.
 - [x] S17.1e Uncertainty and human review (3 SP, builder) — Route authorized unresolved questions to HQ and distinguish routing from confirmed delivery.
 - [x] S17.1f Answer quality and browser verification (5 SP, eval-runner + test-runner) — Check all 12 scenario families, both business shapes and both audience flows.
+  - Follow-up on 21 December · Customer-choice review and navigation audited on the test branch. See [handoff evidence](sprints/sprint-17.md#customer-choice-handoff-audit).
+  - Pending-decision walkthrough passed · [Case history by role](sprints/sprint-17.md#case-history-by-role) covers the original proposal, options offered, customer selection and decision status. After owner approval, the customer saw the demo provider confirmation. No separate dashboard alert was visible at that point.
+  - In review · [Customer notifications and refund links](sprints/sprint-17.md#customer-notifications-and-refund-links) adds a bell and direct links from orders to the matching cases. Verification pending.
 
 - [ ] S18.1 Reproducible document-QA/evaluation lineage (estimate after rubric; eval-runner + builder) — proposed only; extend without weakening case/order evaluation or zero-tolerance safety gates.

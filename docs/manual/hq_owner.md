@@ -35,7 +35,7 @@ Click **Review**. The page shows:
 2. **Why this was proposed**: the reason, based on the order's records.
 3. **Policy cited**: links to the exact policy section (document title and section number, with the version in force at the decision). Under "Why this was proposed", plain lines say which rule set the amount. Policy text never sets the amount; your configured rules do. If a section has changed since, the link opens the document and says so.
 4. **Checks**: ✓ passed, ✗ failed, and any problems.
-5. **Proposal**: action, amount, order total, when proposed, and **Open the case**.
+5. **Proposal**: action, amount, order total, when proposed, and **View conversation**.
 
 ### Deciding
 
@@ -62,11 +62,12 @@ If the proposed remedy is not the fair one (say a voucher where a partial refund
 
 ## Asking the customer first
 
-When you want the customer's view before anything is decided, click **Ask the customer** (outline button, under your decision). Read the policy cited above first. You get two options the rules allow right now, a voucher and a partial refund, each at its maximum; you can lower either amount. Click **Review question** and confirm with **Yes, ask the customer** (**Cancel** is selected first).
+When you want the customer's view before anything is decided, click **Ask the customer** (outline button, under your decision). Read the policy cited above first. Review the voucher and refund amounts allowed for this order. You can lower either amount. A refund may cover the whole order if the rules allow it. Click **Review question** and confirm with **Yes, ask the customer** (**Cancel** is selected first).
 
 - The proposal stays as it is and shows **Waiting for the customer**. It can't be approved until the customer answers or the time runs out (3 days by default). You can still reject it. Nothing is paid.
 - The customer sees the two options in their language, told plainly that it is a choice and that a team member reviews it.
-- When they pick, the case comes back to the queue as "The customer chose an option: review it", with a new proposal for that option. You or a colleague review it; the person who asked can't approve it, so a second person decides. Repeat-claim warnings still need a person.
+- When they pick, open **Cases to handle** and clear **Owned by me** if a colleague owns the case. Find **Customer chose** with the remedy and amount. Select **Review choice**. The person who offered the options cannot approve the pick. Another authorized staff member must decide. From the case, use **View pending proposal** or **Review decision**. Repeat-claim warnings still need a person.
+- In **Case history**, compare the earlier proposal, the options offered and the customer's selection by time. Even if the amounts match, the selection still needs review. Check the current proposal and order total before deciding. Use **View conversation** to read the messages on the case.
 - If they do not answer, the case comes back as "The customer did not answer" and the original proposal is yours to decide.
 - If you asked the customer and are the only person who can approve the pick (for example the only HQ owner), nobody else can approve it. Use the override route (S8.8) or reject it. If another approver exists, the case is handed to them when the customer picks.
 - You can't ask for allergy, illness or foreign-object reports (the policy sends those straight to a manager), for privacy requests, or for a delivery-app order where only a voucher is possible. The screen tells you why.
@@ -82,7 +83,7 @@ Every such case has one owner, chosen automatically when it needs a person: the 
 
 ## Ask about this case
 
-Open the case from **Cases** and check the linked order. If **Cases to handle** takes you to an approval, return to **Cases** to ask about the report. In **Ask about this case**, choose English, Hindi or Hinglish, select a suggested question and choose **Ask**. The panel recognizes a limited set of questions about the current case.
+Open the case from **Cases** and check the linked order. If **Cases to handle** takes you to an approval, choose **View conversation** to ask about the report. In **Ask about this case**, choose English, Hindi or Hinglish, select a suggested question and choose **Ask**. The panel recognizes a limited set of questions about the current case.
 
 - **What is my case status?** checks progress. Submitted and processing are distinct from a confirmed payment. Never promise a credit date.
 - **Which policy applies?** links to the applicable guidance when available. Check the scope and current version before relying on it. Only share information approved for customers.

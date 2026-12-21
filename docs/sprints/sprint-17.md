@@ -131,3 +131,34 @@ Start with synthetic order history (seed 17 at scale 0.1). Mark the latest custo
 ### Retrospective
 
 Keep the two opposite decision paths and the cross-section counterexample in regression checks. The inbox omits the original question, so HQ may need to request context. The next proposed work is Sprint 18 evaluation lineage. Human scoring and live-provider evaluation remain outstanding.
+
+## Customer choice handoff audit
+
+21 December 2026 · Follow-up to S17.1f. A customer chose the full refund after a staff offer. The queue hid the choice behind a generic reason and the case lacked a route to the new proposal. The author saw an approval button despite the independent review requirement.
+
+On the test branch the queue, case and proposal now show the choice. The browser check followed both staff accounts to the same replacement, checked disabled versus enabled approval and returned from the case at 390 px. The customer saw no staff assignment. No decision was submitted. The panel was opened for the owner and automation ran separately in Chrome. 83 targeted frontend tests passed. Added database assertions remain separate from this shared-demo check.
+
+## Case history by role
+
+21 December 2026 · S17.1f follow-up in review. A replacement proposal can match the original refund amount. The owner could not tell whether the customer had made a choice or why the case and approval looked alike.
+
+Use synthetic order `O0001459` on the shared demo. Replay the recorded steps without submitting a decision, repeating the offer or replacing the report.
+
+- As the customer, check the report, offered options, selected amount and current status. Confirm that staff-only proposals and assignments stay private.
+- As the offering franchisee owner and the reviewing location manager, compare the earlier proposal with the customer's selection in **Case history**. Check that only the eligible reviewer can approve.
+- Follow **View conversation** to the case messages and return to the current proposal. Check desktop and phone navigation.
+- If the owner has already decided, follow the customer update and distinguish approval from provider confirmation. Record any unobserved stages.
+
+21 December 2026 · Visible Codex browser replay of O0001459 on Neon. The customer saw the report, options and single recorded refund selection without the internal proposal. The franchisee owner saw the replaced proposal, selected refund and disabled approval at 390 px. The assigned location manager saw the same choice and an enabled approval. Both staff sessions reached Conversation and returned to the correct proposal. The docs search found the guide and work log and progress showed six of six sprint stories.
+
+58 backend and 84 frontend tests passed. Safety review identified an expiry appearing after rejection. Fixed and covered for both audiences along with proposal privacy, deduplication and event ordering. Build and lint passed. After the owner approved as Neha Joshi, the visible Codex browser showed Ananya K. the confirmed ₹210 refund in My cases for O0001459. Case history showed approval and demo provider confirmation separately at 1:29 PM. The ticket was resolved. The orders dashboard showed Completed without a separate refund alert. External delivery unverified. Vikram Rao’s original offer and the customer selection remain recorded. Replay is now read-only in the resolved state.
+
+## Customer notifications and refund links
+
+21 December 2026 · S17.1f follow-up. The customer found a confirmed refund in **My cases** while the order showed only its completion status. Use the latest update per case for the bell and order links. Keep read state in the customer's browser. This adds no external notifications or database migration.
+
+- Replay resolved synthetic order `O0001459` as the customer on the shared demo. Compare the amount and status in the bell, order list, order detail and case history. All three links should open the same case. Leave the recorded staff decision and provider result intact.
+- Verify that opening the bell alone preserves unread counts. Check reading one update, marking all as read, a new update and isolation between accounts. Check phone layout and keyboard access.
+- Cover pending approval, processing, confirmation and open offers with controlled tests. The resolved demo cannot reproduce these earlier live states.
+
+Notification verification pending. Record tests, browser replay, documentation checks, safety review and any remaining gaps here.

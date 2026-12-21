@@ -62,7 +62,10 @@ def test_a_proposal_chain_never_goes_back_in_time(monkeypatch):
 
     class _S:
         def scalars(self, _query):
-            return [SimpleNamespace(id="p")] if "action_proposals" in str(_query) else []
+            return []
+
+        def execute(self, _query):
+            return [(SimpleNamespace(id="p"), None)]
 
     monkeypatch.setattr(ct, "_proposal_steps", chain)
     case = SimpleNamespace(id="c", opened_at=NOW - timedelta(minutes=1))

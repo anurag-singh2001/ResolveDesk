@@ -2,6 +2,7 @@ import { Link, useParams } from "react-router-dom";
 import { api } from "../api/endpoints";
 import { useAuth } from "../auth/session";
 import { OrderStatusBadge } from "../components/badges";
+import { OrderCaseUpdates, OrderUpdatesNotice } from "../components/OrderCaseUpdates";
 import { Card, Dl, ErrorState, Loading, PageHeader, cx, numClass, tableClass, tdClass, thClass } from "../components/ui";
 import { formatDateTime } from "../lib/format";
 import { formatPaise } from "../lib/money";
@@ -36,6 +37,8 @@ export function OrderDetailPage() {
         }
       />
 
+      <OrderUpdatesNotice />
+      <OrderCaseUpdates orderId={o.id} detail />
       <div className="grid gap-6 lg:grid-cols-3">
         <Card className="overflow-hidden lg:col-span-2">
           <div className="border-b border-border px-4 py-3">
@@ -85,7 +88,7 @@ export function OrderDetailPage() {
           <h2 className="mb-4 font-montserrat text-sm font-semibold text-foreground">Details</h2>
           <Dl
             items={[
-              ["Status", <OrderStatusBadge key="s" status={o.status} />],
+              ["Fulfilment", <OrderStatusBadge key="s" status={o.status} />],
               ["Placed", formatDateTime(o.placed_at)],
               ["Promised by", formatDateTime(o.promised_at)],
               ["Delivered", formatDateTime(o.completed_at)],

@@ -12,6 +12,7 @@ import type {
   ChannelMix,
   ManualSpend,
   Case,
+  CustomerUpdate,
   CaseAnswer,
   GrowthSignal,
   BrandSignalsResponse,
@@ -140,6 +141,7 @@ export const api = {
   privacyContact: () => request<PrivacyContact>("/meta/privacy"),
   orders: (limit = 50) => request<Order[]>(`/orders?limit=${limit}`),
   order: (id: string) => request<OrderDetail>(`/orders/${enc(id)}`),
+  customerUpdates: () => request<CustomerUpdate[]>("/customer/updates"),
   cases: (limit = 100) => request<Case[]>(`/cases?limit=${limit}`),
   case: (id: string) => request<Case>(`/cases/${enc(id)}`),
   askCase: (id: string, question: string, language: Language, signal: AbortSignal) =>

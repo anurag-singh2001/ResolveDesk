@@ -2,6 +2,27 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-21 · S17.1f follow-up · Customer notifications and refund links
+
+- **Change** — Share the latest update per case between the customer bell and order pages. Link each update to its case. Read state stays in this browser. No migration or external notifications.
+- **Why** — A completed order gave the customer no direct way to find a confirmed refund.
+- **Verification** — Notification checks pending. The earlier walkthrough verified the refund in the case only.
+- **Next** — Compare the bell and both order links with case history. Verify customer isolation, read state and the distinction between processing and confirmation.
+
+## 2026-12-21 · S17.1f follow-up · Case history by role
+
+- **Change** — Show the recorded offer and selection in case history. Give staff the earlier proposal and history on the review screen, with a separate link to the conversation.
+- **Why** — The latest proposal alone left the customer unsure the choice was saved and the reviewer unable to compare it with the offer.
+- **Verification** — 58 backend and 84 UI tests passed. The visible Codex browser showed the saved choice for all three roles, staff-only proposal history, correct approval permissions, conversation navigation and the developer guide and progress display. Safety review caught an expiry after rejection. Both audiences now have regression tests. Build and lint passed.
+- **Gap and next step** — After owner approval, the customer saw approval and refund confirmation in My cases and case history. A separate dashboard alert was absent. Review notification discoverability. No destructive integration suite ran against the shared demo.
+
+## 2026-12-21 · S17.1f follow-up · Customer choice handoff
+
+- **Change** — Show the chosen remedy, assignment and independent review requirement across staff screens. Clarify the link to case history and provide a route back to the current proposal.
+- **Why** — The previous queue label hid the selected amount and the proposer discovered the approval restriction only after attempting to decide.
+- **Verification** — 83 targeted web tests passed. Browser checks covered the offering staff member, an eligible manager, the customer and mobile navigation. Checked the existing pending case through the Neon API without taking a decision.
+- **Next** — Run the added database assertions on an isolated Neon test target before promotion. Leave the demo decision to the owner.
+
 ## 2026-12-21 · S17.1a–f · Case questions and HQ reviews
 
 - **Change** — Added the case question endpoint, role-specific panel, deterministic multilingual responses and a separate HQ inbox. Updated the four role guides, workflow and RAG notes, API reference and scenario report.

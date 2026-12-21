@@ -51,7 +51,14 @@ class CitationOut(BaseModel):
     page_end: int | None = None
 
 
+class StaffReview(BaseModel):
+    customer_chose: bool
+    proposed_by_me: bool
+    owner_name: str | None
+
+
 class PendingOut(BaseModel):
+    staff_review: StaffReview
     proposal_id: uuid.UUID
     case_id: uuid.UUID
     category: str | None
@@ -146,6 +153,7 @@ def pending_approvals(
     out = []
     rows = db.execute(query).all()
     proposers = {p.proposed_by for p, *_ in rows if p.proposed_by}
+    proposers.update(c.owner_user_id for _, c, *_ in rows if c.owner_user_id)
     names = {
         uid: name if erased is None else "Former staff member"
         for uid, name, erased in db.execute(
@@ -161,6 +169,11 @@ def pending_approvals(
         why = decision_sources(db, ctx, proposal, "en")  # staff read English
         out.append(
             PendingOut(
+                staff_review=StaffReview(
+                    customer_chose=offer_reasons.get(proposal.id) == "customer_chose",
+                    proposed_by_me=proposal.proposed_by == ctx.user_id,
+                    owner_name=names.get(case.owner_user_id),
+                ),
                 proposal_id=proposal.id,
                 case_id=case.id,
                 category=case.category,

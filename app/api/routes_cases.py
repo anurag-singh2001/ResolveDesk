@@ -17,19 +17,23 @@ from app.api.deps import (
     require_staff,
     tenant_db,
 )
-from app.api.routes_approvals import run_execution
+from app.api.routes_approvals import StaffReview, run_execution
 from app.config import get_settings
 from app.core import audit
-from app.core.i18n import case_language
+from app.core.i18n import case_language, normalize
 from app.core.models import (
     ActionProposal,
     Approval,
     AuditEvent,
     Case,
     Customer,
+    Execution,
     Location,
+    ProposalOffer,
+    RefundOperation,
     Transaction,
     User,
+    Verification,
 )
 from app.core.settings_resolver import tenant_pack
 from app.core.tenancy import TenantContext, load_context
@@ -37,11 +41,11 @@ from app.engine import ai_rerun, staff_decisions
 from app.engine.agent_runner import resume_info, run_agents
 from app.engine.approvals import not_superseded
 from app.engine.case_messages import customer_messages, staff_messages
-from app.engine.case_status import case_status
+from app.engine.case_status import case_status, no_proposal_status, proposal_status
 from app.engine.case_timeline import case_timeline
 from app.engine.cases import CaseNotFound, InvalidCategory, NotAwaitingInfo, add_reply, open_case
 from app.engine.dispatch import executable
-from app.engine.offer_state import REASON_WAITING, queue_reasons
+from app.engine.offer_state import REASON_WAITING, is_open, queue_reasons
 from app.engine.remedy_choice import (
     ChoiceClosed,
     InvalidChoice,
@@ -175,6 +179,7 @@ def _case_policy_evidence(
 
 
 class CaseDetailOut(CaseOut):
+    staff_review: StaffReview | None = None
     policy_evidence: StaffPolicyEvidence | PublicPolicyEvidence | None = None
     # The customer's own words, oldest first. Only on GET /cases/{id}, after visible_case
     # (the owning customer or staff who can see the order); list responses omit the field.
@@ -418,6 +423,148 @@ def add_case_message(
     if get_settings().engine_mode == "agents":  # the graph re-reads the whole conversation
         background.add_task(_resume_after_reply, engine, ctx.tenant_id, case.id, body.message)
     return _out(db, case, now)
+
+
+class CustomerUpdate(BaseModel):
+    update_id: uuid.UUID
+    case_id: uuid.UUID
+    transaction_id: uuid.UUID | None
+    order_ref: str | None
+    updated_at: datetime
+    stage: str
+    message: str
+    action: str | None
+    amount_paise: int | None
+    awaiting_choice: bool
+
+
+@router.get("/customer/updates")
+def customer_updates(
+    response: Response,
+    ctx: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(tenant_db),
+    now: datetime = Depends(get_clock),
+) -> list[CustomerUpdate]:
+    """Latest customer-safe status per own case, newest update first."""
+    if ctx.role != "customer":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "customers only")
+    response.headers["Cache-Control"] = "private, no-store"
+    # Keep the proposal, approval and latest provider verification in one database snapshot.
+    latest = (
+        select(ActionProposal.id)
+        .where(ActionProposal.case_id == Case.id, not_superseded())
+        .order_by(ActionProposal.created_at.desc(), ActionProposal.id)
+        .correlate(Case)
+        .limit(1)
+        .scalar_subquery()
+    )
+    check = (
+        select(Verification.id)
+        .where(Verification.execution_id == Execution.id)
+        .order_by(Verification.created_at.desc(), Verification.id)
+        .correlate(Execution)
+        .limit(1)
+        .scalar_subquery()
+    )
+    query = (
+        select(
+            Case,
+            Customer.preferred_language,
+            Transaction.external_ref,
+            ActionProposal,
+            ProposalOffer,
+            Approval,
+            Execution,
+            Verification,
+            RefundOperation.status,
+        )
+        .select_from(Case)
+        .join(Customer, Customer.id == Case.customer_id)
+        .outerjoin(
+            Transaction,
+            and_(Transaction.id == Case.transaction_id, Transaction.customer_id == Customer.id),
+        )
+        .where(
+            Customer.user_id == ctx.user_id,
+            or_(Case.transaction_id.is_(None), Transaction.id.is_not(None)),
+        )
+        .outerjoin(ActionProposal, ActionProposal.id == latest)
+        .outerjoin(
+            ProposalOffer,
+            and_(ProposalOffer.proposal_id == ActionProposal.id, ProposalOffer.case_id == Case.id),
+        )
+        .outerjoin(Approval, Approval.proposal_id == ActionProposal.id)
+        .outerjoin(Execution, Execution.proposal_id == ActionProposal.id)
+        .outerjoin(Verification, Verification.id == check)
+        .outerjoin(RefundOperation, RefundOperation.proposal_id == ActionProposal.id)
+    )
+    updates = []
+    wall_clock = datetime.now(UTC)
+    for (
+        case,
+        preferred,
+        ref,
+        proposal,
+        offer,
+        approval,
+        execution,
+        verification,
+        ledger,
+    ) in db.execute(query):
+        lang = normalize(case.language or preferred)
+        waiting = approval is None and offer is not None and is_open(offer, wall_clock)
+        if proposal is None:
+            state = no_proposal_status(db, case, lang)
+        else:
+            state = proposal_status(
+                case,
+                proposal,
+                approval,
+                execution,
+                verification.status if verification else None,
+                ledger,
+                waiting,
+                now,
+                lang,
+            )
+        timestamps = [case.opened_at, case.updated_at]
+        if proposal:
+            timestamps.append(proposal.created_at)
+        if offer:
+            timestamps.append(offer.asked_at)
+            if not offer.closed_reason and offer.expires_at <= wall_clock and not approval:
+                timestamps.append(offer.expires_at)
+        if approval:
+            timestamps.append(approval.decided_at)
+        if execution:
+            timestamps.append(execution.updated_at)
+        if verification:
+            timestamps.append(verification.created_at)
+        # A read receipt survives polling and language changes. Internal assignments do not
+        # generate a new alert. A new proposal with the same amount still has its own identity.
+        identity = (
+            state.stage,
+            state.proposal_id,
+            offer.id if offer else None,
+            waiting,
+            case.close_reason,
+            case.updated_at if proposal is None else None,
+        )
+        updates.append(
+            CustomerUpdate(
+                update_id=uuid.uuid5(case.id, str(identity)),
+                case_id=case.id,
+                transaction_id=case.transaction_id,
+                order_ref=ref,
+                updated_at=max(timestamps),
+                stage=state.stage,
+                message=state.message,
+                action=state.action,
+                amount_paise=state.amount_paise,
+                awaiting_choice=waiting,
+            )
+        )
+    return sorted(updates, key=lambda u: (u.updated_at, u.case_id), reverse=True)
 
 
 @router.get("/cases")
@@ -685,7 +832,17 @@ def get_case(
     person = db.get(Customer, case.customer_id) if ctx.role != "customer" else None
     if person is not None:
         _audit_contact_view(db, ctx, case)
+    review = None
+    if ctx.is_staff and proposal and out.stage == "awaiting_approval":
+        reasons = queue_reasons(db, [proposal.id], datetime.now(UTC))
+        owner = db.get(User, case.owner_user_id) if case.owner_user_id else None
+        review = StaffReview(
+            customer_chose=reasons.get(proposal.id) == "customer_chose",
+            proposed_by_me=proposal.proposed_by == ctx.user_id,
+            owner_name=owner.display_name if owner and owner.erased_at is None else None,
+        )
     return CaseDetailOut(
+        staff_review=review,
         **out.model_dump(),
         policy_evidence=_case_policy_evidence(db, ctx, case, proposal),
         basis=why.basis if why else [],
@@ -835,7 +992,13 @@ def get_case_timeline(
     case = visible_case(db, ctx, case_id)
     return [
         TimelineStepOut(at=s.at, stage=s.stage, title=s.title, text=s.text)
-        for s in case_timeline(db, case, now)
+        for s in case_timeline(
+            db,
+            case,
+            now,
+            language="en" if ctx.role != "customer" else None,
+            staff=ctx.role != "customer",
+        )
     ]
 
 

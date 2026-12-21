@@ -2,6 +2,28 @@
 
 Follow a report from its order to the final provider check. The database records what the business authorized and what actually happened. Use the graph to understand how the system reached a proposal.
 
+## Following a customer choice
+
+When a customer answers a staff offer, the original proposal is superseded. The staff case and pending approval both expose `staff_review` for a pending decision. It identifies a customer pick, whether the viewer authored the proposal and the assigned staff name when available. The assignee is not proof of authority. The server still enforces live scope, limits and independent approval.
+
+Trace the same order through the queue, proposal and case in both staff sessions. Verify the previous proposal cannot be approved, the replacement points back to the correct case and a customer receives no staff review details. The approval page refreshes on focus and checks every 15 seconds while waiting for a choice.
+
+## Reading case history by role
+
+Both staff screens read `GET /cases/{id}/timeline`. The approval shows the history inline. **View conversation** opens the messages on the case. Follow the order reference when switching views because the proposal ID changes after a selection.
+
+In `app/engine/case_timeline.py`, read the options and amounts as recorded on `ProposalOffer` at `asked_at`. Match `chosen_code` to that snapshot and use `chosen_at` for the selection. A matching amount alone cannot establish a choice. Staff can compare the previous proposal with the replacement. Customers see the options the business actually offered and their own selection. Keep superseded internal proposals and reviewer information out of their history.
+
+Check approval and provider confirmation separately. A pending choice cannot establish either. Verify the selected amount, decision and payment status against the same order after each handoff.
+
+## Customer notifications and refund links
+
+`GET /customer/updates` returns one current update per case for the signed-in customer, newest first. Staff receive 403. The tenant-scoped query checks ownership of the case and any linked order. It reads the current proposal, offer, approval, execution, verification and refund ledger together. The same status rules drive the case and the feed. Order completion alone cannot establish a refund. An open offer shows **Choose an option** without a suggested refund amount.
+
+`CustomerUpdatesProvider` shares this response between the bell, order list and order detail. Match orders by transaction ID and navigate by case ID. Several cases can share one order. The visible page checks every 30 seconds and refreshes on focus, navigation and opening the bell. The response uses `private, no-store`. A fetch failure hides outdated entries and offers **Retry** in the bell.
+
+Selecting a bell entry or **Mark all as read** stores opaque update IDs in browser local storage under a key scoped to the tenant and user. Opening the bell alone leaves entries unread. A replacement proposal can generate a new unread update even at the same amount. With storage blocked, read state lasts only in memory. There is no cross-device read sync, database migration or external delivery. Use the case history for earlier steps.
+
 ## From an order to a case
 
 In `web/src/pages/ReportProblemPage.tsx` a customer selects an issue on `/orders/:orderId/report`. A category triggers `GET /orders/{order_id}/remedy-options`. The server calculates eligible options, amounts and timing. The form sends the selected remedy, category and message to `POST /cases`. Free text sends a null category.

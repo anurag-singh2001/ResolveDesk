@@ -9,6 +9,20 @@ Format:
 - Why:
 - Alternative rejected:
 
+## 2026-12-21 · Keep refund updates separate from order completion
+
+Use one customer-scoped feed for the bell and order links. Show the latest status per case and keep the full sequence in case history. Changing an order's fulfilment label would hide the delivery outcome and could conflate several cases on one order. Reuse existing case and provider records so no migration is needed.
+
+Store read update IDs locally per business and account. This avoids a second server record of customer activity at the cost of cross-device read sync. This change adds no external notifications or delivery guarantees.
+
+## 2026-12-21 · Show the recorded choice in context
+
+Reuse the scoped case timeline on the approval screen. Show earlier proposals to staff and use the saved offer for the customer's record of the options and selection. A link to the case alone left reviewers to infer the sequence from a second screen. Reconstructing it from the latest amount would confuse a matching proposal with a customer choice and could misstate the payment status.
+
+## 2026-12-21 · Surface the customer choice and independent review
+
+A full refund may have exactly the same amount as the original suggestion. Identify the replacement through the offer record and compare the proposer with the signed-in user on the server. Comparing names or amounts would give the wrong result. Link the two distinct views with explicit labels and keep the final approval check on the server.
+
 ## 2026-12-21 · Keep case answers separate from decisions
 
 - Use a closed set of questions in English, Hindi and Hinglish. Read the linked order and existing authorization, proposal and reviewed PDF bindings for each request. Resolve ambiguous evidence through HQ. General document search or model generation could imply eligibility or a payment result outside those records.

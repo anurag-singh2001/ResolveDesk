@@ -164,8 +164,10 @@ export function QueuePage() {
                       {c.reason_kind === "escalated" ? "Escalated" : "Waiting for a decision"}
                     </Badge>
                     {c.risk && <span className="ml-2"><RiskBadge risk={c.risk} /></span>}
-                    <div className="mt-1 max-w-xs truncate text-xs text-muted-foreground" title={c.reason}>
-                      {c.reason}
+                    <div className="mt-1 max-w-xs text-xs text-muted-foreground" title={c.reason}>
+                      {c.reason_code === "customer_chose" && c.action
+                        ? `Customer chose ${humanize(c.action).toLowerCase()} · ${formatPaise(c.amount_paise)}`
+                        : c.reason}
                     </div>
                   </td>
                   <td className={`${tdClass} text-muted-foreground`}>{waited(c.waiting_seconds)}</td>
@@ -179,7 +181,7 @@ export function QueuePage() {
                       to={c.proposal_id && c.reason_kind === "awaiting_approval" ? `/approvals/${c.proposal_id}` : `/cases/${c.case_id}`}
                       className="font-medium text-foreground underline underline-offset-2 transition-colors duration-200 hover:text-brand"
                     >
-                      Open<span className="sr-only"> {categoryLabel(c.category)} on {c.order_ref}</span>
+                      {c.reason_code === "customer_chose" ? "Review choice" : "Open"}<span className="sr-only"> {categoryLabel(c.category)} on {c.order_ref}</span>
                     </Link>
                   </td>
                 </tr>

@@ -175,7 +175,7 @@ describe("case page", () => {
     expect(await screen.findByText(base.message)).toBeInTheDocument();
     expect(screen.getByRole("navigation", { name: "Case progress" })).toBeInTheDocument();
     await screen.findByText("Case details");
-    expect(screen.queryByRole("heading", { name: "Timeline" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Case history" })).not.toBeInTheDocument();
   });
 
   it("shows a reply box only while awaiting info, posts the reply and refreshes", async () => {
@@ -297,4 +297,28 @@ describe("case page", () => {
     await screen.findByText(base.message);
     expect(screen.queryByRole("button", { name: "Run the AI again" })).not.toBeInTheDocument();
   });
+});
+
+it("connects the customer choice to the current proposal for staff", async () => {
+  setup("franchisee_owner", { ...base, staff_review: { customer_chose: true, proposed_by_me: true, owner_name: "Shift lead" } });
+  renderApp("/cases/c-1");
+  expect(await screen.findByText(/Customer chose.*Refund.*120/)).toBeVisible();
+  expect(screen.getByText("Assigned to Shift lead")).toBeVisible();
+  expect(screen.getByRole("link", { name: /View pending proposal/ })).toHaveAttribute("href", "/approvals/p-1");
+});
+
+it("does not show staff review controls to customers", async () => {
+  setup("customer", { ...base, staff_review: { customer_chose: true, proposed_by_me: false, owner_name: "Shift lead" } });
+  renderApp("/cases/c-1");
+  await screen.findByText(base.message);
+  expect(screen.queryByText("Assigned to Shift lead")).toBeNull();
+  expect(screen.queryByRole("link", { name: /Review decision/ })).toBeNull();
+});
+
+it("opens the staff conversation separately and links to the pending decision", async () => {
+  setup("location_manager", { ...base, stage: "awaiting_approval", proposal_id: "p-1" });
+  renderApp("/cases/c-1?view=conversation");
+  expect(await screen.findByRole("heading", { name: "Conversation" })).toBeVisible();
+  expect(screen.getByRole("link", { name: /Return to proposal/ })).toHaveAttribute("href", "/approvals/p-1");
+  expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
 });

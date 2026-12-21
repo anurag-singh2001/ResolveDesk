@@ -68,39 +68,14 @@ def case_status(
     proposal = session.scalars(
         select(ActionProposal)
         .where(ActionProposal.case_id == case.id, not_superseded())
-        .order_by(ActionProposal.created_at.desc())
+        .order_by(ActionProposal.created_at.desc(), ActionProposal.id)
     ).first()
     if proposal is None:
-        if case.close_reason:  # a person closed it with a reason (S7.6)
-            return CaseStatus(
-                "closed", close_text(case.close_reason, effective_settings(session), lang)
-            )
-        if case.status == "escalated" and case.category == PRIVACY_CATEGORY:
-            return CaseStatus(
-                "escalated", customer_message(case.opened_at, effective_settings(session), lang)
-            )
-        if case.status == "escalated":
-            return CaseStatus("escalated", t("status.escalated_team", lang))
-        if case.status == "awaiting_info":
-            return CaseStatus(
-                "awaiting_info",
-                t("status.need_info", lang) + " " + latest_question(session, case.id, lang),
-            )
-        if case.status == "resolved":
-            return CaseStatus("closed", t("status.apology_closed", lang))
-        return CaseStatus("investigating", t("status.investigating", lang))
-
-    if open_offer(session, proposal.id, datetime.now(UTC)) is not None:
-        # A team member asked the customer to choose (S8.10): the held amount is not a promise,
-        # so it is not shown. The offer itself carries the two options.
-        return CaseStatus("awaiting_approval", t("offer.status.waiting", lang))
-    amount = proposal.amount_paise
-    common = {"action": proposal.action, "amount_paise": amount, "proposal_id": str(proposal.id)}
+        return no_proposal_status(session, case, lang)
     approval = session.scalar(select(Approval).where(Approval.proposal_id == proposal.id))
-    if approval is None:
-        return CaseStatus("awaiting_approval", t("status.awaiting_approval", lang), **common)
-    if approval.decision == "rejected":
-        return CaseStatus("declined", t("status.declined", lang), **common)
+    waiting = approval is None and open_offer(session, proposal.id, datetime.now(UTC)) is not None
+    if approval is None or approval.decision == "rejected":
+        return proposal_status(case, proposal, approval, None, None, None, waiting, now, lang)
     execution = session.scalar(select(Execution).where(Execution.proposal_id == proposal.id))
     verification = (
         session.scalars(
@@ -111,6 +86,61 @@ def case_status(
         if execution is not None
         else None
     )
+    ledger = None
+    if proposal.action == "refund" and not is_payout_confirmed(
+        proposal.action, execution, verification
+    ):
+        ledger = session.scalar(
+            select(RefundOperation.status).where(RefundOperation.proposal_id == proposal.id)
+        )
+    return proposal_status(
+        case, proposal, approval, execution, verification, ledger, False, now, lang
+    )
+
+
+def no_proposal_status(session: Session, case: Case, lang: str) -> CaseStatus:
+    if case.close_reason:  # a person closed it with a reason (S7.6)
+        return CaseStatus(
+            "closed", close_text(case.close_reason, effective_settings(session), lang)
+        )
+    if case.status == "escalated" and case.category == PRIVACY_CATEGORY:
+        return CaseStatus(
+            "escalated", customer_message(case.opened_at, effective_settings(session), lang)
+        )
+    if case.status == "escalated":
+        return CaseStatus("escalated", t("status.escalated_team", lang))
+    if case.status == "awaiting_info":
+        return CaseStatus(
+            "awaiting_info",
+            t("status.need_info", lang) + " " + latest_question(session, case.id, lang),
+        )
+    if case.status == "resolved":
+        return CaseStatus("closed", t("status.apology_closed", lang))
+    return CaseStatus("investigating", t("status.investigating", lang))
+
+
+def proposal_status(
+    case: Case,
+    proposal: ActionProposal,
+    approval: Approval | None,
+    execution: Execution | None,
+    verification: str | None,
+    ledger: str | None,
+    waiting: bool,
+    now: datetime,
+    lang: str,
+) -> CaseStatus:
+    """Single projection shared by individual cases and the batched customer inbox."""
+    if waiting and approval is None:
+        # A team member asked the customer to choose (S8.10): the held amount is not a promise,
+        # so it is not shown. The offer itself carries the two options.
+        return CaseStatus("awaiting_approval", t("offer.status.waiting", lang))
+    amount = proposal.amount_paise
+    common = {"action": proposal.action, "amount_paise": amount, "proposal_id": str(proposal.id)}
+    if approval is None:
+        return CaseStatus("awaiting_approval", t("status.awaiting_approval", lang), **common)
+    if approval.decision == "rejected":
+        return CaseStatus("declined", t("status.declined", lang), **common)
     # The provider confirmed this payout (a refund also re-read and matched by the verifier).
     payout_confirmed = is_payout_confirmed(proposal.action, execution, verification)
     if (
@@ -136,9 +166,6 @@ def case_status(
             t("status.refund_confirmed", lang, amount=format_inr(amount)),
             **common,
         )
-    ledger = session.scalar(
-        select(RefundOperation.status).where(RefundOperation.proposal_id == proposal.id)
-    )
     stuck = (execution is None and now >= approval.expires_at) or (
         ledger == "pending_reconciliation"
     )

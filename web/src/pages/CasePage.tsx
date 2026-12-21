@@ -1,6 +1,8 @@
+import { PendingReview } from "../components/PendingReview";
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { Link, useParams } from "react-router-dom";
+import { CaseHistory } from "../components/CaseHistory";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { ApiError, CHANGED_EVENT, errorMessage } from "../api/client";
 import { api } from "../api/endpoints";
 import type { AuditEvent, Case, TimelineEntry } from "../api/types";
@@ -16,7 +18,7 @@ import { CustomerOffer } from "../components/CustomerOffer";
 import { CaseRemedyChoice } from "../components/RemedyChoice";
 import { RemedyBasis, SourceLinks } from "../components/DecisionSources";
 import { StaffReplyPanel } from "../components/StaffReplyPanel";
-import { Alert, Button, Card, Dl, ErrorState, Loading, PageHeader, Spinner, cx, inputClass } from "../components/ui";
+import { Alert, Button, Card, Dl, ErrorState, Loading, PageHeader, Spinner, inputClass } from "../components/ui";
 import { categoryLabel, formatDateTime, humanize, shortId } from "../lib/format";
 import { formatPaise } from "../lib/money";
 import { isStaff } from "../lib/roles";
@@ -65,41 +67,6 @@ function Remedy({ c, staff }: { c: Case; staff: boolean }) {
         <p className="mt-2 text-xs text-muted-foreground">A person reviews this before anything is paid. Nothing is final until it's confirmed.</p>
       )}
     </Card>
-  );
-}
-
-function Timeline({ entries }: { entries: TimelineEntry[] }) {
-  if (entries.length === 0) return <p className="text-sm text-muted-foreground">No updates yet.</p>;
-  return (
-    <ol className="relative space-y-5 border-l border-border pl-5">
-      {entries.map((e, i) => {
-        const tone = stageMeta(e.stage).tone;
-        return (
-          <li key={`${e.at}-${i}`} className="relative">
-            <span
-              aria-hidden="true"
-              className={cx(
-                "absolute -left-[1.6rem] top-1 h-2.5 w-2.5 rounded-full border bg-background ring-4 ring-background",
-                tone === "success"
-                  ? "border-green-600 dark:border-green-400"
-                  : tone === "danger"
-                    ? "border-red-600 dark:border-red-400"
-                    : tone === "warning" || tone === "info"
-                      ? "border-yellow-600 dark:border-yellow-400"
-                      : "border-muted-foreground",
-              )}
-            />
-            <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-              <h3 className="text-sm font-medium text-foreground">{e.title}</h3>
-              <time dateTime={e.at} className="text-xs text-muted-foreground">
-                {formatDateTime(e.at)}
-              </time>
-            </div>
-            {e.text && <p className="mt-0.5 text-sm text-muted-foreground">{e.text}</p>}
-          </li>
-        );
-      })}
-    </ol>
   );
 }
 
@@ -253,6 +220,8 @@ function CaseDetail({ caseId }: { caseId: string }) {
   const timeline = useApi(() => loadTimeline(caseId), [caseId]);
   const prefs = useApi(() => (staff ? Promise.resolve(null) : api.preferences()), [staff]);
 
+  const [params] = useSearchParams();
+  const conversation = staff && params.get("view") === "conversation";
   const stage = kase.data?.stage ?? "";
   const timedOut = usePolling(isActiveStage(stage), () => {
     void kase.reload();
@@ -263,13 +232,14 @@ function CaseDetail({ caseId }: { caseId: string }) {
   // its last response during reload, so hide that passage until a fresh read wins.
   const [rechecking, setRechecking] = useState(false);
   const reloadCase = kase.reload;
+  const reloadTimeline = timeline.reload;
   const [hasAnswer, setHasAnswer] = useState(false);
   const monitor = (!!kase.data?.policy_evidence || hasAnswer) && (timedOut || !isActiveStage(stage));
   useEffect(() => { setRechecking(false); }, [kase.data]);
   useEffect(() => {
     function refresh() {
       setRechecking(true);
-      if (!document.hidden) void reloadCase();
+      if (!document.hidden) { void reloadCase(); void reloadTimeline(); }
     }
     window.addEventListener("focus", refresh);
     window.addEventListener(CHANGED_EVENT, refresh);
@@ -281,11 +251,25 @@ function CaseDetail({ caseId }: { caseId: string }) {
       document.removeEventListener("visibilitychange", refresh);
       window.clearInterval(interval);
     };
-  }, [reloadCase, monitor]);
+  }, [reloadCase, reloadTimeline, monitor]);
 
   if (kase.loading) return <Loading label="Loading case…" />;
   if (kase.error || !kase.data) return <ErrorState error={kase.error} onRetry={kase.reload} />;
   const c = kase.data;
+
+  if (conversation) {
+    return (
+      <div className="space-y-5">
+        <Link className="text-sm underline" to={`/cases/${caseId}`}>← Case history</Link>
+        <PageHeader title="Conversation" subtitle={`Order ${c.order_ref ?? shortId(c.transaction_id)} · ${categoryLabel(c.category)}`} />
+        {c.stage === "awaiting_approval" && c.proposal_id && (
+          <Link className="inline-block text-sm font-semibold underline" to={`/approvals/${c.proposal_id}`}>Return to proposal →</Link>
+        )}
+        <CustomerMessages messages={c.customer_messages ?? []} own={false} />
+        <StaffReplyPanel kase={c} onChanged={() => { void kase.reload(); void timeline.reload(); }} />
+      </div>
+    );
+  }
 
   return (
     <>
@@ -324,8 +308,21 @@ function CaseDetail({ caseId }: { caseId: string }) {
           </div>
         </Card>
 
+        {staff && !rechecking && c.id === caseId && c.stage === "awaiting_approval" && c.proposal_id && c.staff_review && (
+          <Card className="space-y-3 p-4 sm:p-6">
+            <PendingReview review={c.staff_review} action={c.action} amount={c.amount_paise} />
+            <Link to={`/approvals/${c.proposal_id}`} className="inline-block text-sm font-semibold text-foreground underline underline-offset-2">
+              {c.staff_review.proposed_by_me ? "View pending proposal" : "Review decision"} →
+            </Link>
+          </Card>
+        )}
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           <div className="min-w-0 space-y-6 lg:col-span-2">
+            {!staff && c.stage === "awaiting_approval" && (
+              <CustomerOffer key={JSON.stringify([c.proposal_id, c.message])} caseId={c.id}
+                onChanged={() => { void kase.reload(); void timeline.reload(); }} />
+            )}
+            <CaseHistory timeline={timeline} />
             {me?.role === "hq_owner" && c.id === caseId && <QuestionReview caseId={caseId} />}
             {c.id === caseId && c.transaction_id && !prefs.loading && (
               <CaseQuestions
@@ -357,18 +354,6 @@ function CaseDetail({ caseId }: { caseId: string }) {
                 }}
               />
             )}
-            {timeline.data !== null && (
-              <Card className="p-4 sm:p-6">
-                <h2 className="mb-4 font-montserrat text-sm font-semibold text-foreground">Timeline</h2>
-                {timeline.loading ? (
-                  <Loading label="Loading timeline…" />
-                ) : timeline.error ? (
-                  <ErrorState error={timeline.error} onRetry={timeline.reload} />
-                ) : (
-                  <Timeline entries={timeline.data ?? []} />
-                )}
-              </Card>
-            )}
             {staff && <AuditTrail caseId={c.id} />}
           </div>
           <div className="min-w-0 space-y-6">
@@ -387,7 +372,6 @@ function CaseDetail({ caseId }: { caseId: string }) {
             )}
             <Remedy c={c} staff={staff} />
             {!staff && PRE_DECISION.includes(c.stage) && <CaseRemedyChoice caseId={c.id} />}
-            {!staff && <CustomerOffer caseId={c.id} onChanged={() => { void kase.reload(); void timeline.reload(); }} />}
             {staff && (<DecideCase caseId={c.id} stage={c.stage} onChanged={() => { void kase.reload(); void timeline.reload(); }} />)}
             {staff && c.can_rerun_ai && (
               <RerunAi

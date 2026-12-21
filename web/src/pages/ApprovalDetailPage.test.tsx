@@ -28,6 +28,10 @@ function setup(decision: { status?: number; body?: unknown }, p: PendingApproval
   const mock = mockFetch({
     "GET /me": { body: makeMe("location_manager") },
     "GET /approvals": { body: [p] },
+    "GET /cases/c-1/timeline": { body: [
+      { at: p.created_at, stage: "awaiting_approval", title: "Options offered", text: "Two options" },
+      { at: p.created_at, stage: "awaiting_approval", title: "Customer selected", text: "a refund of ₹180.50" },
+    ] },
     "POST /approvals/p-1/decision": decision,
   });
   renderApp("/approvals/p-1");
@@ -49,6 +53,8 @@ describe("approval detail", () => {
     expect(await screen.findByText("My fries never came.")).toBeInTheDocument();
     expect(screen.getByRole("list", { name: "Checks" })).toHaveTextContent("Within cap");
     expect(screen.getByRole("list", { name: "Policy citations" })).toHaveTextContent("missing_items_v2#1.2 · v2");
+    expect(await screen.findByText("Customer selected")).toBeVisible();
+    expect(screen.getByText("Options offered")).toBeVisible();
     expect(screen.getByText("₹640.00")).toBeInTheDocument();
   });
 
@@ -203,4 +209,37 @@ describe("approval detail", () => {
     expect(warning).toHaveTextContent("₹149.00");
     expect(screen.getByRole("button", { name: "Approve" })).toBeDisabled();
   });
+});
+
+it("explains when HQ must decide", async () => {
+  setup({}, { ...proposal, checks: { needs_hq: true } });
+  expect(await screen.findByText("This amount requires HQ approval.")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Approve" })).toBeDisabled();
+});
+
+it.each([true, false])("shows the chosen amount and respects proposer status %s", async own => {
+  setup({}, { ...proposal, queue_reason: "customer_chose",
+    staff_review: { customer_chose: true, proposed_by_me: own, owner_name: "Shift lead" } });
+  expect(await screen.findByText(/Customer chose.*Refund.*180/)).toBeVisible();
+  const approveButton = screen.getByRole("button", { name: "Approve" });
+  expect(screen.getByRole("button", { name: "Reject" })).toBeEnabled();
+  if (own) expect(approveButton).toBeDisabled();
+  else expect(approveButton).toBeEnabled();
+  expect(screen.queryByRole("button", { name: "Ask the customer" })).toBeNull();
+  expect(screen.getByRole("link", { name: /View conversation/ })).toHaveAttribute("href", "/cases/c-1?view=conversation");
+});
+
+it("takes an old approval tab to the customer's replacement after focus", async () => {
+  seedSession();
+  let latest = proposal;
+  mockFetch({
+    "GET /me": { body: makeMe("location_manager") },
+    "GET /approvals": () => ({ body: [latest] }),
+  });
+  renderApp("/approvals/p-1");
+  await screen.findByText("My fries never came.");
+  latest = { ...proposal, proposal_id: "p-2", queue_reason: "customer_chose" };
+  window.dispatchEvent(new Event("focus"));
+  expect(await screen.findByRole("link", { name: /Review current proposal/ })).toHaveAttribute("href", "/approvals/p-2");
+  expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
 });

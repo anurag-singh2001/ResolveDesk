@@ -481,6 +481,15 @@ def test_a_pick_supersedes_the_old_proposal_and_needs_a_person(ask):
     ask["set_total"](RS_149)  # keeps the refund inside a location manager's approval limit
     cid, pid = ask["new_pending"]()
     assert _ask(ask, pid).status_code == 201
+
+    def updates(who):
+        return {
+            u["case_id"]: u for u in ask["api"].get("/customer/updates", headers=ask[who]).json()
+        }
+
+    waiting = updates("me")[str(cid)]
+    assert waiting["awaiting_choice"] and waiting["amount_paise"] is None
+    assert str(cid) not in updates("other")
     row = _offer_row(ask, pid)
     chosen = next(o for o in row.options if o["action"] == "refund")
     with tenant_session(ask["tid"], ask["engine"]) as s:
@@ -492,6 +501,9 @@ def test_a_pick_supersedes_the_old_proposal_and_needs_a_person(ask):
     row = _offer_row(ask, pid)
     assert row.chosen_code == chosen["code"] and row.new_proposal_id is not None
     new_id = row.new_proposal_id
+    picked = updates("me")[str(cid)]
+    assert not picked["awaiting_choice"] and picked["amount_paise"] == chosen["amount_paise"]
+    assert picked["update_id"] != waiting["update_id"]
     with tenant_session(ask["tid"], ask["engine"]) as s:
         new, old = s.get(ActionProposal, new_id), s.get(ActionProposal, pid)
         # Built by the same code path: its own hash, the amount from the stored offer, and the
@@ -538,6 +550,11 @@ def test_a_pick_supersedes_the_old_proposal_and_needs_a_person(ask):
     mine = [p for p in pending if p["case_id"] == str(cid)]
     assert [p["proposal_id"] for p in mine] == [str(new_id)]
     assert mine[0]["queue_reason"] == "customer_chose"
+    review = mine[0]["staff_review"]
+    assert review["customer_chose"] and review["proposed_by_me"]
+    detail = f"/cases/{cid}"
+    assert ask["api"].get(detail, headers=ask["hq"]).json()["staff_review"] == review
+    assert ask["api"].get(detail, headers=ask["me"]).json().get("staff_review") is None
     # A different person reviews it and approves (decide only records; nothing is executed here).
     if ask["scoped_ctx"] is not None:
         with tenant_session(ask["tid"], ask["engine"]) as s:

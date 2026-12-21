@@ -19,6 +19,8 @@ from app.core.models import (
     AuditEvent,
     Case,
     Execution,
+    ProposalOffer,
+    ProposalSupersession,
     RefundOperation,
     Ticket,
     TicketMessage,
@@ -26,8 +28,8 @@ from app.core.models import (
 )
 from app.core.money import format_inr
 from app.core.settings_resolver import effective_settings
-from app.engine.approvals import not_superseded
 from app.engine.needs import need_from_payload, question_for
+from app.engine.offer_state import is_expired
 from app.engine.privacy import close_text
 
 
@@ -61,8 +63,47 @@ def _remedy(proposal: ActionProposal, lang: str) -> str:
     return t("remedy.other", lang, label=label)
 
 
+def _offer_steps(
+    offer: ProposalOffer, now: datetime, lang: str, *, staff: bool = False
+) -> list[TimelineStep]:
+    # Only render known remedy types and stored amounts. Never render option codes or notes.
+    labels = {
+        o["code"]: t(f"remedy.{o['action']}", lang, amount=format_inr(o["amount_paise"]))
+        for o in offer.options
+        if o["action"] in {"refund", "free_item_voucher"}
+    }
+    steps = [
+        TimelineStep(
+            offer.asked_at,
+            "awaiting_approval",
+            t("tl.offer.title", lang),
+            " · ".join(labels.values()),
+        )
+    ]
+    if offer.chosen_at and offer.chosen_code in labels and not offer.closed_reason:
+        title = "Customer selected" if staff else t("tl.choice.title", lang)
+        steps.append(
+            TimelineStep(
+                max(offer.asked_at, offer.chosen_at),
+                "awaiting_approval",
+                title,
+                labels[offer.chosen_code],
+            )
+        )
+    elif is_expired(offer, now):
+        steps.append(
+            TimelineStep(offer.expires_at, "awaiting_approval", t("tl.expired.title", lang), "")
+        )
+    return steps
+
+
 def case_timeline(
-    session: Session, case: Case, now: datetime | None = None, language: str | None = None
+    session: Session,
+    case: Case,
+    now: datetime | None = None,
+    language: str | None = None,
+    *,
+    staff: bool = False,
 ) -> list[TimelineStep]:
     """Oldest first, in `language` (default: the customer's own choice). The caller has
     already checked the case is visible to them."""
@@ -115,21 +156,46 @@ def case_timeline(
         title_key = "tl.staff_note.title" if msg.kind == "note" else "tl.staff.title"
         steps.append(TimelineStep(msg.sent_at, "investigating", t(title_key, lang), msg.body))
 
-    proposals = session.scalars(
-        select(ActionProposal)
-        # A remedy an approver switched away from never happened as far as the customer is told.
-        .where(ActionProposal.case_id == case.id, not_superseded())
+    offers = list(session.scalars(select(ProposalOffer).where(ProposalOffer.case_id == case.id)))
+    selected = {o.new_proposal_id: o.chosen_at for o in offers if o.new_proposal_id}
+    by_proposal = {o.proposal_id: o for o in offers}
+
+    proposals = session.execute(
+        select(ActionProposal, ProposalSupersession.new_proposal_id)
+        .outerjoin(ProposalSupersession, ProposalSupersession.old_proposal_id == ActionProposal.id)
+        .where(ActionProposal.case_id == case.id)
         .order_by(ActionProposal.created_at, ActionProposal.id)
     )
-    for proposal in proposals:
+    for proposal, replacement in proposals:
+        offer = by_proposal.get(proposal.id)
+        if replacement:
+            if staff and proposal.id not in selected:
+                steps.append(
+                    TimelineStep(
+                        proposal.created_at,
+                        "awaiting_approval",
+                        "Earlier proposal · replaced",
+                        _remedy(proposal, lang),
+                    )
+                )
+            if offer:
+                steps.extend(_offer_steps(offer, now, lang, staff=staff))
+            continue
         # A proposal's steps are causal (proposed → approved → executed), but their stamps
         # come from two clocks: created_at from the database, decided_at/expires_at from the
         # app server. A server clock a second behind would sort "Approved" before "Proposed";
         # never let a step in the chain go back in time.
         chain = _proposal_steps(session, proposal, now, lang)
+        if offer:
+            # A reviewer can reject while the question is open. The clock stops there.
+            end = next((step.at for step in chain if step.stage == "declined"), now)
+            steps.extend(_offer_steps(offer, min(now, end), lang, staff=staff))
+        # The selection already describes this proposal. Do not repeat it as a new offer.
+        if proposal.id in selected:
+            chain[0] = replace(chain[0], at=selected[proposal.id])
         for i in range(1, len(chain)):
             chain[i] = replace(chain[i], at=max(chain[i].at, chain[i - 1].at))
-        steps += chain
+        steps += chain[1:] if proposal.id in selected else chain
     # Server-default stamps (transaction start) can be a hair before opened_at (set in Python
     # in the same transaction): nothing is shown before "received". The sort is stable, so
     # steps with the same time keep the order they were built in.

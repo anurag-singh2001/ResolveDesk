@@ -7,6 +7,7 @@ import type { NavItem } from "../lib/roles";
 import { api } from "../api/endpoints";
 import { useApi } from "../lib/useApi";
 import { ThemeSwitcher } from "./theme";
+import { CustomerUpdatesProvider, NotificationBell } from "./CustomerUpdates";
 import { Badge, Button, Loading, cx } from "./ui";
 
 const ICON: Record<NavItem["icon"], string> = {
@@ -52,6 +53,14 @@ function useScrolled(): boolean {
 }
 
 export function AppShell() {
+  const { me } = useAuth();
+  if (!me) return null;
+  if (me.role !== "customer") return <Shell />;
+  const scope = JSON.stringify([me.tenant?.slug, me.user_id]);
+  return <CustomerUpdatesProvider key={scope} scope={scope}><Shell /></CustomerUpdatesProvider>;
+}
+
+function Shell() {
   const { me, businessName, signOut } = useAuth();
   const scrolled = useScrolled();
   if (!me) return null;
@@ -108,24 +117,25 @@ export function AppShell() {
           scrolled ? "border-border bg-background/70 backdrop-blur-md" : "border-transparent bg-transparent",
         )}
       >
-        <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-6 sm:px-12">
+        <div className="mx-auto flex h-14 max-w-6xl items-center gap-1 px-2 sm:gap-3 sm:px-12">
           <Link to={homePath(me.role)} className="shrink-0" aria-label="ResolveDesk home">
             <Logo />
           </Link>
           <span className="hidden h-5 w-px bg-border sm:block" aria-hidden="true" />
-          <span className="min-w-0 truncate text-sm text-muted-foreground" data-testid="business-name">
+          <span className="hidden min-w-0 truncate text-sm text-muted-foreground min-[405px]:block" data-testid="business-name">
             {businessName}
           </span>
-          <div className="ml-auto flex items-center gap-2 sm:gap-3">
+          <div className="ml-auto flex min-w-0 items-center gap-1 sm:gap-3">
             <div className="hidden min-w-0 text-right sm:block">
               <div className="truncate text-sm font-medium text-foreground">{me.name}</div>
             </div>
-            <Badge tone="neutral" className="hidden sm:inline-flex">{roleLabel(me.role)}</Badge>
+            <Badge tone="neutral" className="hidden md:inline-flex">{roleLabel(me.role)}</Badge>
             <NavLink to="/help" className="hidden rounded-md px-2.5 py-1.5 text-sm text-muted-foreground transition-colors duration-200 hover:text-foreground sm:inline-flex">
               Help
             </NavLink>
+            {me.role === "customer" && <NotificationBell />}
             <ThemeSwitcher />
-            <Button variant="outline" onClick={signOut} className="h-8 shrink-0 whitespace-nowrap px-3">
+            <Button variant="outline" onClick={signOut} className="h-8 shrink-0 whitespace-nowrap px-3 max-[359px]:!px-1.5">
               Sign out
             </Button>
           </div>

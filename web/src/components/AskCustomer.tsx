@@ -41,7 +41,7 @@ export function AskCustomer({ proposal, onAsked }: { proposal: PendingApproval; 
       <section aria-label="Waiting for the customer" className="space-y-2 rounded-lg border border-border p-3">
         <h3 className="font-montserrat text-sm font-semibold text-foreground">{WAITING_FOR_CUSTOMER}</h3>
         <p className="text-sm text-foreground">
-          You asked the customer to choose between {proposal.offer.options.map((o) => `${humanize(o.kind).toLowerCase()} of ${formatPaise(o.amount_paise)}`).join(" and ")}.
+          The customer was asked to choose between {proposal.offer.options.map((o) => `${humanize(o.kind).toLowerCase()} of ${formatPaise(o.amount_paise)}`).join(" and ")}.
           This proposal can't be approved until they answer or the time runs out ({formatDateTime(proposal.offer.expires_at)}).
         </p>
         <p className="text-xs text-muted-foreground">Nothing has been paid. You can still reject the proposal.</p>
@@ -60,7 +60,7 @@ export function AskCustomer({ proposal, onAsked }: { proposal: PendingApproval; 
     return (
       <Alert tone="success">
         <p className="font-medium">{WAITING_FOR_CUSTOMER}.</p>
-        <p className="mt-1">The customer can see the two options. Nothing is paid. You will review their pick before anything is approved.</p>
+        <p className="mt-1">The customer can see the two options. Nothing is paid. Another authorized team member must approve their choice.</p>
       </Alert>
     );
   }
@@ -131,7 +131,7 @@ export function AskCustomer({ proposal, onAsked }: { proposal: PendingApproval; 
     <section aria-label="Ask the customer" className="space-y-3 rounded-lg border border-border p-3">
       <h3 className="font-montserrat text-sm font-semibold text-foreground">Ask the customer</h3>
       <p className="text-xs text-muted-foreground">
-        Check the policy above first. The customer chooses between two options the rules allow, then you review their pick.
+        Check the policy above first. The customer can choose either option. You can review their choice, but another authorized team member must approve it.
         Asking pays nothing and the customer is not promised anything.
       </p>
       {error && <Alert tone={locked ? "warning" : "danger"}>{error}</Alert>}

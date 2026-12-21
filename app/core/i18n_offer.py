@@ -7,6 +7,21 @@ a native reviewer before launch (docs/DECISIONS.md).
 """
 
 OFFER_TEMPLATES: dict[str, dict[str, str]] = {
+    "tl.offer.title": {
+        "en": "Options offered",
+        "hi": "दिए गए विकल्प",
+        "hi-Latn": "Diye gaye vikalp",
+    },
+    "tl.choice.title": {
+        "en": "You selected",
+        "hi": "आपने चुना",
+        "hi-Latn": "Aapne chuna",
+    },
+    "tl.expired.title": {
+        "en": "Offer expired",
+        "hi": "समय समाप्त",
+        "hi-Latn": "Samay samaapt",
+    },
     "basis.customer_chose": {
         "en": "The customer chose this option when a team member asked.",
         "hi-Latn": "Team ke sadasya ke poochhne par customer ne yeh vikalp chuna.",

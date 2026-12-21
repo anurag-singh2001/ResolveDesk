@@ -198,6 +198,19 @@ export interface PrivacyContact {
   email: string;
 }
 
+export interface CustomerUpdate {
+  case_id: string;
+  transaction_id: string | null;
+  order_ref: string | null;
+  stage: string;
+  action: string | null;
+  amount_paise: number | null;
+  message: string;
+  updated_at: string;
+  update_id: string;
+  awaiting_choice: boolean;
+}
+
 export interface Order {
   id: string;
   external_ref: string;
@@ -286,6 +299,7 @@ export interface Case {
   close_reason?: string | null;
   basis?: string[]; // which rule set the amount (S8.3)
   sources?: DecisionSource[]; // cited policy sections as links (S8.3)
+  staff_review?: StaffReview | null;
   policy_evidence?: CasePolicyEvidence | null; // GET /cases/{id} only
 }
 
@@ -371,7 +385,14 @@ export interface QueueItem {
   risk?: string | null;
 }
 
+export interface StaffReview {
+  customer_chose: boolean;
+  proposed_by_me: boolean;
+  owner_name: string | null;
+}
+
 export interface PendingApproval {
+  staff_review?: StaffReview;
   proposal_id: string;
   case_id: string;
   category: string | null;

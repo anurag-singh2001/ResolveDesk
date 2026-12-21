@@ -134,3 +134,15 @@ describe("Cases to handle", () => {
     expect(await screen.findByText("Page not found")).toBeInTheDocument();
   });
 });
+
+it("shows the chosen remedy and links to its replacement proposal", async () => {
+  seedSession();
+  mockFetch({
+    "GET /me": { body: makeMe("franchisee_owner") },
+    "GET /cases/queue": { body: [{ ...item, reason_kind: "awaiting_approval", reason_code: "customer_chose", action: "refund", amount_paise: 21000, proposal_id: "new" }] },
+    "GET /meta/categories": { body: { categories: [], free_text: false } },
+  });
+  renderApp("/queue");
+  expect(await screen.findByText(/Customer chose refund.*210/)).toBeVisible();
+  expect(screen.getByRole("link", { name: /Review choice/ })).toHaveAttribute("href", "/approvals/new");
+});

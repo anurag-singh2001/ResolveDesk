@@ -40,6 +40,10 @@ The Git panel reads the last 25 commits reachable from the local checkout. Refre
 
 The tracker recognizes numbered stories with integer SP estimates, including letter suffixes. Open boxes earn zero, `[~]` indicates work in progress, and `[x]` counts the full estimate only after the done-when checks pass. History includes sprints without estimates. Older checklists with size labels do not contribute to the selector. Keep carried work visible in its original sprint and assign a new ID for a new commitment.
 
+## Audit role handoffs
+
+For changes to a multi-role workflow, trace a single order through each account involved. Check the visible choice, amount, assignment, permitted actions and next destination. Reopen an old tab after the handoff. Test one denied viewer and one eligible viewer. Follow links in both directions and flag self-links, stale buttons and empty states that hide the next action. Record the results and leave owner-controlled decisions untouched.
+
 ## Verify before promotion
 
 1. Run `make docs` after API or ORM changes. This regenerates `api.md` and `schema.md` from application definitions in test mode. Review the diff. Document database-only features and authorization separately.

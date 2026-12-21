@@ -34,6 +34,14 @@ Click a card to open the order. The order page shows:
   received number in red means fewer arrived than you ordered;
 - the time the order was **promised by** and the time it was **delivered**.
 
+## Notifications and refunds
+
+An order can show **Completed** while a refund is still being reviewed. In **My orders**, look below the order for a case update. You can also open the order and choose **View case** to see the full history. **Refund processing** means the refund was approved. **Refund confirmed** means the payment provider reported success.
+
+Select the **Notifications** bell to see the latest update for each case, newest first. If you see **Choose an option**, open that case to compare the choices. Select an update to open the case and mark the update as read, or choose **Mark all as read**. Reading a notification never selects an option or changes your case.
+
+The unread count belongs to this account in this browser. Another device or clearing browser data can make updates appear unread again. These notifications appear inside ResolveDesk only. The bell does not send emails, texts or phone alerts.
+
 ## Reporting a problem
 
 1. Open the order from **My orders**.
@@ -68,7 +76,9 @@ The case page shows:
 - a **progress bar** (the stages below), with the current stage highlighted;
 - a **message** telling you where things stand right now;
 - the **proposed remedy**, if there is one: a refund or a voucher, with the amount;
-- a **timeline** of what has happened so far, with times.
+- a history of what has happened so far, with times.
+
+If the team offered you a choice, you can check the options and the amount you selected here. While **Awaiting approval** is showing, the team still needs to decide. You do not need to choose again. If you requested a refund, **Processing** means it was approved and **Confirmed** means the payment provider reported success.
 
 You may also see **Policy guidance** on your own case. It shows an approved passage, its title and page number when the policy applies to your order. Check the status above it for the actual decision and payment progress. A passage can disappear if the business withdraws the policy. If guidance is unavailable, you can ask support to review the policy.
 

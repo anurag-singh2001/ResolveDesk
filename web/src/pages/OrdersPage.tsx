@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { api } from "../api/endpoints";
 import type { Order } from "../api/types";
 import { OrderStatusBadge } from "../components/badges";
+import { OrderCaseUpdates, OrderUpdatesNotice } from "../components/OrderCaseUpdates";
 import { Card, EmptyState, ErrorState, Loading, PageHeader } from "../components/ui";
 import { formatDateTime } from "../lib/format";
 import { formatPaise } from "../lib/money";
@@ -18,6 +19,7 @@ export function OrdersPage() {
     <>
       <PageHeader title="My orders" subtitle="Pick an order to see what was delivered, or"
         highlight="report a problem in one step" />
+      <OrderUpdatesNotice />
       {loading ? (
         <Loading label="Loading your orders…" />
       ) : error ? (
@@ -27,12 +29,9 @@ export function OrdersPage() {
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {data.map((o) => (
-            <li key={o.id}>
-              <Link
-                to={`/orders/${o.id}`}
-                className="block rounded-xl"
-              >
-                <Card className="h-full p-4">
+            <li key={o.id} className="min-w-0">
+              <Card className="flex h-full flex-col">
+                <Link to={`/orders/${o.id}`} className="block flex-1 rounded-xl p-4">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="font-mono text-sm font-medium text-foreground">{o.external_ref}</div>
@@ -40,12 +39,13 @@ export function OrdersPage() {
                     </div>
                     <OrderStatusBadge status={o.status} />
                   </div>
-                  <div className="mt-4 flex items-end justify-between">
+                  <div className="mt-4 flex flex-wrap items-end justify-between gap-2">
                     <span className="font-mono text-xs tabular-nums text-muted-foreground">{formatDateTime(o.placed_at)}</span>
                     <span className="font-mono text-base tabular-nums text-foreground">{formatPaise(o.total_paise)}</span>
                   </div>
-                </Card>
-              </Link>
+                </Link>
+                <OrderCaseUpdates orderId={o.id} />
+              </Card>
             </li>
           ))}
         </ul>

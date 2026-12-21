@@ -1,4 +1,7 @@
-import { useState } from "react";
+import { CaseHistory } from "../components/CaseHistory";
+import { PendingReview } from "../components/PendingReview";
+import { useEffect, useState } from "react";
+import { useAuth } from "../auth/session";
 import { Link, useParams } from "react-router-dom";
 import { ApiError, errorMessage } from "../api/client";
 import { api } from "../api/endpoints";
@@ -32,6 +35,10 @@ export function DecisionPanel({ proposal, onDone, onLocked }: { proposal: Pendin
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<DecisionResponse | null>(null);
   const [locked, setLocked] = useState(false);
+
+  const { me } = useAuth();
+  const hqOnly = proposal.checks?.needs_hq === true && me?.role !== "hq_owner";
+  const blocked = !proposal.eligible || proposal.staff_review?.proposed_by_me || hqOnly || isWaitingForCustomer(proposal);
 
   async function submit() {
     if (!confirming) return;
@@ -80,6 +87,7 @@ export function DecisionPanel({ proposal, onDone, onLocked }: { proposal: Pendin
       {isWaitingForCustomer(proposal) && (
         <Alert tone="info">{WAITING_FOR_CUSTOMER}. This can't be approved until the customer answers or the time runs out.</Alert>
       )}
+      {hqOnly && !locked && <Alert tone="warning">This amount requires HQ approval.</Alert>}
       {!proposal.eligible && !locked && (
         <Alert tone="warning">The checks did not pass, so this can't be approved. You can still reject it.</Alert>
       )}
@@ -100,14 +108,14 @@ export function DecisionPanel({ proposal, onDone, onLocked }: { proposal: Pendin
                 <Button variant="quiet" autoFocus onClick={() => setConfirming(null)} disabled={busy}>
                   Cancel
                 </Button>
-                <Button variant={confirming === "approved" ? "solid" : "danger"} onClick={submit} loading={busy}>
+                <Button variant={confirming === "approved" ? "solid" : "danger"} onClick={submit} disabled={confirming === "approved" && blocked} loading={busy}>
                   {confirming === "approved" ? "Yes, approve" : "Yes, reject"}
                 </Button>
               </div>
             </div>
           ) : (
             <div className="flex flex-wrap gap-2">
-              <Button variant="solid" onClick={() => setConfirming("approved")} disabled={!proposal.eligible || isWaitingForCustomer(proposal)}>
+              <Button variant="solid" onClick={() => setConfirming("approved")} disabled={blocked}>
                 Approve
               </Button>
               <Button variant="outline" onClick={() => setConfirming("rejected")}>
@@ -121,6 +129,11 @@ export function DecisionPanel({ proposal, onDone, onLocked }: { proposal: Pendin
   );
 }
 
+function ReviewHistory({ caseId }: { caseId: string }) {
+  const history = useApi(() => api.timeline(caseId), [caseId]);
+  return <CaseHistory timeline={history} />;
+}
+
 export function ApprovalDetailPage() {
   const { proposalId = "" } = useParams();
   // There is no single-proposal endpoint in the contract, so read the queue and pick ours.
@@ -128,10 +141,31 @@ export function ApprovalDetailPage() {
   // Once decided (or found already decided) there is nothing left to approve, reject or switch.
   const [settled, setSettled] = useState(false);
 
+  const p = data?.find((x) => x.proposal_id === proposalId);
+  const [previous, setPrevious] = useState<PendingApproval>();
+  useEffect(() => { if (p) setPrevious(p); }, [p]);
+  useEffect(() => {
+    if (settled) return;
+    const refresh = () => { void reload(); };
+    window.addEventListener("focus", refresh);
+    const timer = p && isWaitingForCustomer(p) ? window.setInterval(refresh, 15000) : undefined;
+    return () => {
+      window.removeEventListener("focus", refresh);
+      window.clearInterval(timer);
+    };
+  }, [reload, settled, p]);
   if (loading) return <Loading label="Loading proposal…" />;
   if (error) return <ErrorState error={error} onRetry={reload} />;
-  const p = data?.find((x) => x.proposal_id === proposalId);
   if (!p) {
+    const replacement = previous?.proposal_id === proposalId
+      ? data?.find(x => x.case_id === previous.case_id) : undefined;
+    if (replacement) return (
+      <EmptyState title="This proposal was replaced" action={
+        <Link className="underline" to={`/approvals/${replacement.proposal_id}`}>Review current proposal →</Link>
+      }>
+        {replacement.queue_reason === "customer_chose" ? "Customer chose" : "New proposal"} · {humanize(replacement.action)} {formatPaise(replacement.amount_paise)}
+      </EmptyState>
+    );
     return (
       <EmptyState title="This proposal is no longer waiting" action={<Link to="/queue" className="text-sm font-medium text-foreground underline underline-offset-2 hover:text-brand">Back to approvals</Link>}>
         It may already have been decided, or it's outside your outlets.
@@ -171,6 +205,11 @@ export function ApprovalDetailPage() {
         }
         actions={<RiskBadge risk={p.risk} />}
       />
+      {p.staff_review && !settled && !isWaitingForCustomer(p) && (
+        <Card className="mb-4 p-4">
+          <PendingReview review={p.staff_review} action={p.action} amount={p.amount_paise} />
+        </Card>
+      )}
       {voucherAboveOrder(p) && !settled && (
         <div className="mb-4">
           <Alert tone="warning">
@@ -190,7 +229,12 @@ export function ApprovalDetailPage() {
             ) : (
               <p className="mt-2 text-sm text-muted-foreground">Not available.</p>
             )}
+            <Link to={`/cases/${p.case_id}?view=conversation`} className="mt-4 inline-block text-sm font-medium text-foreground underline underline-offset-2 transition-colors duration-200 hover:text-brand">
+              View conversation →
+            </Link>
           </Card>
+
+          <ReviewHistory key={JSON.stringify([p.proposal_id, p.queue_reason, settled])} caseId={p.case_id} />
 
           <Card className="p-4 sm:p-5">
             <h2 className="font-montserrat text-sm font-semibold text-foreground">Why this was proposed</h2>
@@ -279,7 +323,7 @@ export function ApprovalDetailPage() {
 
         <div className="space-y-6">
           <Card className="p-4 sm:p-5">
-            <h2 className="mb-4 font-montserrat text-sm font-semibold text-foreground">Proposal</h2>
+            <h2 className="mb-4 font-montserrat text-sm font-semibold text-foreground">{p.queue_reason === "customer_chose" ? "Customer’s selection" : "Proposal"}</h2>
             <Dl
               items={[
                 ["Action", humanize(p.action)],
@@ -288,14 +332,12 @@ export function ApprovalDetailPage() {
                 ["Proposed", formatDateTime(p.created_at)],
               ]}
             />
-            <Link to={`/cases/${p.case_id}`} className="mt-4 inline-block text-sm font-medium text-foreground underline underline-offset-2 transition-colors duration-200 hover:text-brand">
-              Open the case →
-            </Link>
+
           </Card>
           <Card className="p-4 sm:p-5">
             <h2 className="mb-4 font-montserrat text-sm font-semibold text-foreground">Your decision</h2>
-            <DecisionPanel proposal={p} onDone={() => setSettled(true)} onLocked={() => setSettled(true)} />
-            {!settled && (
+            <DecisionPanel key={p.proposal_id} proposal={p} onDone={() => setSettled(true)} onLocked={() => setSettled(true)} />
+            {!settled && p.queue_reason !== "customer_chose" && (
               <div className="mt-4 border-t border-border pt-4">
                 <AskCustomer proposal={p} onAsked={reload} />
               </div>

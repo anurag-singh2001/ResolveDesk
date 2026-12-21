@@ -126,6 +126,15 @@ def test_refund_resolves_over_http_with_no_llm(api, flow):
     assert opened["stage"] == "awaiting_approval" and opened["action"] == "refund"
     assert opened["amount_paise"] == f["missing_paise"]
 
+    def update():
+        res = api.get("/customer/updates", headers=f["customer"])
+        assert res.status_code == 200 and "no-store" in res.headers["cache-control"]
+        return next(u for u in res.json() if u["case_id"] == opened["id"])
+
+    pending = update()
+    assert pending["stage"] == "awaiting_approval"
+    assert update()["update_id"] == pending["update_id"]
+    assert api.get("/customer/updates", headers=f["hq"]).status_code == 403
     queue = api.get("/approvals", headers=f["hq"]).json()
     item = next(p for p in queue if p["case_id"] == opened["id"])
     assert item["eligible"] and item["amount_paise"] == f["missing_paise"]
@@ -137,6 +146,10 @@ def test_refund_resolves_over_http_with_no_llm(api, flow):
 
     final = api.get(f"/cases/{opened['id']}", headers=f["customer"]).json()
     assert final["stage"] == "confirmed", final
+    done = update()
+    assert done["update_id"] != pending["update_id"]
+    for key in ("stage", "action", "amount_paise", "message", "transaction_id"):
+        assert done[key] == final[key]
     assert len(get_mock("payment").operations(merchant_id_for(f["tid"]))) == 1
 
 
