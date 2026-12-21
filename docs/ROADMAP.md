@@ -39,6 +39,10 @@ v1 is complete (Sprints 0-6 closed, merged to main at cf6a861, CI green). The ow
 | 10 | TBD | Scenario lab + metrics API + dashboards | E17 S10.1, E18 S10.2-S10.3 | 24 |
 | 11 | TBD | HQ marketing module | E18 S11.x | 24 (S11.2-S11.4 sized 8/8/5 here; confirm after S11.1) |
 | 12 | TBD | UI revamp completion, polish, full walkthrough, merge to main | E19 | ~30 (unsized, set at planning) |
+| 17 | 2026-12-20 → 2026-12-21 | [Trusted case answers](sprints/sprint-17.md) | E20 | 26 |
+| 18 | Active from 2026-12-21 | [Reproducible document-QA checks](sprints/sprint-18.md) | E20 | 26 |
+
+See the [Sprint 15 onward roadmap](sprints/sprint-15-plus-roadmap.md) for the evaluation, tracing and dashboard sequence.
 
 ## Velocity
 
@@ -54,6 +58,7 @@ v1 is complete (Sprints 0-6 closed, merged to main at cf6a861, CI green). The ow
 | 11 | 24 | 8 | S11.1 ticked; S11.2, S11.3a, S11.4 built and seen on BrewCo only; S11.3b ROI not built; 21 SP open |
 | 12 | ~30 | | |
 | 13 | 28 | 13 | S13.1 and S13.2 verified. See the [Sprint 13 acceptance review](sprints/sprint-13.md#acceptance-review-9-december-2026) for the remaining 15 SP. |
+| 17 | 26 | 26 | Six stories verified. Customer handoff, history and refund alerts followed in c184268 without additional points. |
 
 Capacity assumption: about 40 SP per 2-day sprint with 2-3 parallel builders. Revise from actual velocity after Sprint 7.
 

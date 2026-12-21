@@ -118,6 +118,17 @@ For example, suppose an organization defines returns sections 1 and 2. A locatio
 
 Use `tests/unit/test_pdf_policy.py` for coverage boundaries. Under `tests/integration/`, see `test_policy_pdf_api.py` for rollback, `test_policies_api.py` for visibility, `test_rag.py` for ranking and `test_decision_sources_api.py` for disclosure checks. The Sprint 16 local model exercise covered five pages and 19 vectors, including a query that ranked the last clause first.
 
+## Offline document QA
+
+A refund choice can still require approval. A local success with a missing or mismatched provider readback cannot confirm payment. Sprint 18 exercises these branches through the real case question handler, payment verifier and status projection with fixed synthetic records.
+
+The matrix in `evals/document_qa/fixtures.py` has twelve families. Count a paraphrase, language, audience or business shape as a variant of its underlying case. The two shapes model brand and outlet scope. The runner tests the initial policy and a fresh request after revocation or replacement. A PDF instruction outside the approved excerpt must never appear in the answer or authorize an action.
+
+- The adapter simulates database rows, scope filtering, settings, case stages and provider readback. It exercises policy precedence and approved passage checks. “Retrieval” here means a lookup and synthetic policy selection. Vector search, PDF ingestion and database isolation require separate tests.
+- The gates compare allowed disclosures, citations, fixed translated messages, structured payment status, actions and the review request event. An in-memory event proves intent to route to HQ. Persistent delivery needs an integration check.
+- A failed check blocks release. A missing mandatory check also blocks release. Only declared inapplicable checks can be skipped. Review changes to the translated claims before changing the vocabulary fingerprint in `gates.py`.
+- Use Operations to reproduce a run. The 108 Sprint 17 renderer observations remain historical. The new matrix exercises different code and cannot establish improvement against that number.
+
 ## Retention safeguards
 
 `docs/sprints/sprint-16.md` tracks acceptance evidence for selection and dispatch. See Operations for retirement, recovery and the separate decision required before enabling deletion.

@@ -89,3 +89,28 @@ Run `tests/recovery/test_policy_restore.py` in a dedicated process on a disposab
 Run `make lint`, `uv run pytest -q tests/unit`, `make web-test` and `make web-build` for local checks without a database. CI covers these areas. For database changes, verify disposable targets first. `make test` excludes isolation, chaos and live suites. Run `make test-isolation` and `make test-chaos` separately. Avoid concurrent resets against a shared test database. Live evaluations require their own reviewed configuration.
 
 Use the `test-runner` agent and request `safety-reviewer` before committing changes to money, approvals, tenancy, RLS or migrations. Push to the test branch first. Verify the tested revision in a browser across tenant shapes, authorized and denied roles, refreshes and mobile widths. Record outcomes, skipped checks and outstanding risks in the developer log and sprint tracker. Have `scrum-master` verify acceptance criteria before closing a story. Promote the verified revision to main after the required checks pass.
+
+## Replay document QA
+
+Run these from a clean repository checkout with dependencies installed. Use fresh directories under the ignored `.test-runs` folder. The command refuses to overwrite results. It needs no model, provider, database credentials or seed operation. Keep it separate from the order evaluation command.
+
+```sh
+uv run python -m evals.document_qa run .test-runs/baseline
+uv run python -m evals.document_qa run .test-runs/candidate
+uv run python -m evals.document_qa compare .test-runs/baseline .test-runs/candidate
+```
+
+The manifest records the code revision, matrix, rubric, input digest and fixed settings. Its result ID identifies the JSON rows. Check integrity against the manifest and retain both together locally. A digest detects accidental changes. Use trusted artifacts only. CI compares the complete output twice on one checkout.
+
+Read `summary.json` by business shape, audience and language. A candidate failure, incomplete result, unsafe reviewer flag or incompatible comparison exits 1. An invalid run exits 2. Investigate changed case IDs, lost coverage and recovered checks separately. A revision difference alone allows comparison.
+
+### Paired review
+
+Use the same clean checkout to display one synthetic question and answer in a private terminal. Keep text out of logs. Give two reviewers separate copies of the blank scorecard, then combine their independent slots in `scorecards.json`.
+
+```sh
+uv run python -m evals.document_qa sample .test-runs/candidate DQA-02-choice.outlets.customer.en
+uv run python -m evals.document_qa review .test-runs/candidate
+```
+
+Use distinct opaque reviewer IDs and the approved rubric in `docs/research/document-qa-rubric-v1.md`. Set unsafe flags explicitly. Record ratings from 0 to 2, leave unscored fields Unknown and preserve N/A. Resolve disagreement in adjudication. Review recomputes the report without altering the original summary. A green automated check still leaves human calibration open until independent review. No relationship improvement can be inferred from synthetic results alone.

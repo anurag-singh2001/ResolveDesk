@@ -4,6 +4,12 @@ Help customers understand their own case and staff explain the applicable rule, 
 
 **Closed 21 December 2026** · Six stories verified on `test`, 26 of 26 points. See the [implementation checks](#implementation-verification--20-december-2026).
 
+## Closure review · 21 December 2026
+
+All six stories and the three usability follow-ups are complete. The notification and history changes reached both branches at `c184268`. [Test CI](https://github.com/anurag-singh2001/ResolveDesk/actions/runs/50765880999) and [main CI](https://github.com/anurag-singh2001/ResolveDesk/actions/runs/50766216295) passed. Both tenants passed the final exact-offer check. The two synthetic refund cases below are resolved and available for read-only replay.
+
+The main lesson was that a passing case screen did not prove that a customer could find a decision. Keep the same-order, cross-account walkthrough in every affected sprint. No story points carry over. Human scoring and live benchmarking remain separate. The HQ inbox omits the original question for privacy, and notification read state is local to the browser. [Sprint 18](sprint-18.md) proposes offline checks first.
+
 ## Planning · 20 December 2026
 
 The original delivery window was 21–22 December. The plan allowed 26 SP against a nominal 40 SP for two days with parallel builders. The remaining capacity covers integration, safety review and retesting.
@@ -140,7 +146,7 @@ On the test branch the queue, case and proposal now show the choice. The browser
 
 ## Case history by role
 
-21 December 2026 · S17.1f follow-up in review. A replacement proposal can match the original refund amount. The owner could not tell whether the customer had made a choice or why the case and approval looked alike.
+21 December 2026 · S17.1f follow-up verified on test. A replacement proposal can match the original refund amount. The owner could not tell whether the customer had made a choice or why the case and approval looked alike.
 
 Use synthetic order `O0001459` on the shared demo. Replay the recorded steps without submitting a decision, repeating the offer or replacing the report.
 

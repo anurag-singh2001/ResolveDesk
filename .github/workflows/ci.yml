@@ -33,6 +33,12 @@ jobs:
           DOCS_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: uv run python -m scripts.developer_docs --check --base "$DOCS_BASE"
       - run: uv run pytest -q tests/unit
+      - name: Replay synthetic document QA without credentials
+        run: |
+          uv run python -m evals.document_qa run .test-runs/first
+          uv run python -m evals.document_qa run .test-runs/second
+          uv run python -m evals.document_qa compare .test-runs/first .test-runs/second
+          diff -r .test-runs/first .test-runs/second
 
   web:
     runs-on: ubuntu-latest

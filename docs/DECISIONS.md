@@ -9,6 +9,16 @@ Format:
 - Why:
 - Alternative rejected:
 
+## 2026-12-21 · Reproduce answers locally and store verdicts
+
+The synthetic question runner calls the application route in a separate process with in-memory rows. The database and payment provider stay outside the run. This lets CI exercise payment verification, policy precedence and the answer shown to each audience without credentials. SQL scope and persistence still need isolated integration tests.
+
+Store a content-addressed result with check names, fixed variant IDs and synthetic evidence references. Recreate text from the same checkout for review. This keeps private text out of reports at the cost of needing the original code to inspect an answer. An unsafe reviewer flag blocks comparison even when all numeric ratings are high.
+
+## 2026-12-21 · Proposed offline evaluation sequence for Sprint 18
+
+Start with versioned synthetic cases, explicit safety checks and a reproducible comparison report. Keep human quality ratings advisory until independently calibrated. A combined score could hide a privacy failure or false payment claim. Building a dashboard first would leave the underlying results difficult to compare. This proposal authorizes no live runs, spending or data changes.
+
 ## 2026-12-21 · Keep refund updates separate from order completion
 
 Use the execution time for the confirmed refund in all three views. A verification or later staff edit can have a different timestamp and should not imply a second refund. Display the amount saved in a staff offer without calling a full refund partial.

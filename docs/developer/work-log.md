@@ -2,6 +2,20 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-21 · S18.1a–e Offline answer checks
+
+- **Change** — Added a synthetic case runner, payment and policy checks, two-reviewer scorecards, comparisons and a repeated CI run.
+- **Why** — A customer who chose a refund needs an accurate status. A single false confirmation or disclosure should stop release even when other answers pass.
+- **Verification** — The payment suite passed 13 checks, the web suite passed 329 and the production build succeeded. See the Sprint 18 record for combined verification.
+- **Next** — Verify the candidate on test. Human ratings remain open. Live retrieval, model comparisons and production outcomes remain outside this run.
+
+## 2026-12-21 · S18.1 planning and Sprint 17 closure review
+
+- **Change** — Reconciled Sprint 17 with the shipped refund journey. Added five proposed offline evaluation stories to the roadmap, sprint plan and tracker. No runtime change.
+- **Why** — Owners need a way to spot unsafe or less helpful answers before releasing a change. The approved rubric supports planning without model spend.
+- **Verification** — Reviewed Sprint 17 evidence, both CI results at c184268, the offline report and the rubric with the scrum-master, business analyst and eval-runner. `make docs-check`, nine developer handbook tests and an offline tracker check passed. Sprint 17 remains current at 26/26. Sprint 18 is proposed at 0/26. The servers remain stopped at the owner's request. No live browser walkthrough or evaluation run in this planning session.
+- **Next** — Start with S18.1a when implementation begins. Arrange independent human review separately. Any live evaluation requires an isolated target and a budget decision.
+
 ## 2026-12-21 · S17.1f follow-up · Customer notifications and refund links
 
 - **Change** — Share the latest update per case between the customer bell and order pages. Link each update to its case. Read state stays in this browser. No migration or external notifications.
