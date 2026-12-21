@@ -1,6 +1,6 @@
 # Sprint 18 · Measuring whether case answers can be trusted
 
-**Started 21 December 2026 · E20 · 26 points · Verification in progress**
+**Closed 21 December 2026 · E20 · 26/26 points verified on test**
 
 **Goal** — Before releasing a change, show whether it makes answers less accurate, less helpful or less safe for customers and staff, and identify exactly which scenario changed.
 
@@ -82,3 +82,43 @@ Every story follows the [working agreement](../EPICS.md) and [documentation rule
 | Owner | Approved the rubric on 18 December | Nominate two reviewers when calibration is scheduled | Live evaluation needs an isolated target and budget decision |
 
 Keep semantic scoring advisory. A claim of improved relationships requires independent review and operational evidence such as recontacts or reopened cases. No paid run is needed for this plan. The owner approved offline implementation on 21 December.
+
+## Verification on 21 December 2026
+
+Starting revision `c184268`. Candidate `63c0329` passed [test CI](https://github.com/anurag-singh2001/ResolveDesk/actions/runs/50786905039). Use the [replay commands](../developer/operations.md#replay-document-qa) from that checkout. The runner and the order simulator have separate entry points. No changes to the order fixtures, app schema, API, payment execution or role manuals were required.
+
+### Comparison report
+
+Both runs returned the same four files byte for byte. The result ID was `a84d51e5b30a6a3eec5724ebed941b015276e1f600a124651cc1322e558cde76`. Matrix and rubric v1.0, seed 0, synthetic selection. No changed cases, configuration differences, missing checks, new failures or recoveries.
+
+| Measure | Baseline | Repeat |
+| --- | ---: | ---: |
+| Distinct cases across 12 families | 33 | 33 |
+| Passing variants | 396 | 396 |
+| Failed or incomplete variants | 0 | 0 |
+| Passed checks | 3,372 | 3,372 |
+| Inapplicable selection checks | 192 | 192 |
+| Human-scored answers | 0 | 0 |
+
+Each audience and business shape has 198 variants. Each language has 132. These variants share facts. Reports separate access, selection, grounding and outcomes. Unscored ratings are Unknown. The synthetic adapter supplies database filtering and provider responses. It exercises precedence and approved passages without indexing a PDF or running a live model. A resumed question replays after a source change. This does not measure session transport or persistent delivery.
+
+### Regression evidence
+
+- `uv run pytest -q tests/unit` passed 1,005 with one expected skip for a tenant allowing full-order refunds. Controlled failures include false confirmation, cross-tenant disclosure, withdrawal, incorrect citations, extra actions, missing checks and unsafe reviewer flags. Restoring the observations recovers the affected checks.
+- The isolated Neon run passed 115 with one skip across `test_case_questions.py`, `test_cases_api.py`, `test_orders_scope.py` and `test_case_owner_scope.py`. One tenant lacked a scoped user at a multi-brand location. The run covered customer reporting, operator review and verified refund. Two framework deprecation warnings remain.
+- All 329 web tests, the production build, `make lint` and `make docs-check` passed. In the visible Codex browser, handbook search found the replay guide and work log. The progress page listed all five stories.
+- The visible browser replay used existing demo order **DEMO-BELL-01**. Ananya K. reported a missing cappuccino. Vikram Rao's voucher or ₹210 refund offer, the customer's refund selection, approval and confirmation appeared in order in both staff histories, including Neha Joshi's. My orders and the customer notification showed the same ₹210 confirmation at 2:26 PM. A different customer in the same business and one in the other business received the same generic denial. The completed case remains available for read-only replay. No second approval or refund was issued.
+
+## Closing stand-up and retrospective
+
+| Participant | Done and evidence | Next | Blocked |
+| --- | --- | --- | --- |
+| Coordinator and eval-runner | S18.1b/e at 63c0329, identical runs and visible handoffs | Plan Sprint 19 tracing | None |
+| Scenario and payment builders | S18.1a/c, 12 families and 13 payment tests | Retain negative controls | None |
+| Reporting and business analyst | S18.1d, 12 report tests and paired review templates | Collect independent ratings | Reviewers needed |
+| Safety reviewer | Approved after regression tests for incomplete imports, misrouted proposals and missing review context | Review trace fields before collection | None |
+| Test runner | Unit, web and isolated Neon results above | Preserve separate test target | One scope fixture unavailable |
+| Scrum master | Verified five stories at 63c0329, 26/26 | Carry calibration separately | None |
+| Owner | Approved implementation and test-first promotion | Nominate reviewers when ready | Live model budget and isolated target remain separate decisions |
+
+The review caught a payment stub that could ignore an incorrect proposal and an importer that could accept an incomplete check set. Keep both regression tests in CI. Before claiming a relationship benefit, pair independent ratings with operational evidence such as reopened cases or repeat contacts.

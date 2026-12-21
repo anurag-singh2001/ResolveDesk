@@ -6,8 +6,8 @@ Developers record decisions, verification and follow-up here. Expand recent Git 
 
 - **Change** — Added a synthetic case runner, payment and policy checks, two-reviewer scorecards, comparisons and a repeated CI run.
 - **Why** — A customer who chose a refund needs an accurate status. A single false confirmation or disclosure should stop release even when other answers pass.
-- **Verification** — The payment suite passed 13 checks, the web suite passed 329 and the production build succeeded. See the Sprint 18 record for combined verification.
-- **Next** — Verify the candidate on test. Human ratings remain open. Live retrieval, model comparisons and production outcomes remain outside this run.
+- **Verification** — At 63c0329 both runs matched across 33 cases and 396 variants. Unit tests passed 1,005, web tests 329 and isolated Neon checks 115. One unit and one scope test were skipped. Build, lint, docs, safety review, visible browser replay and test CI passed. See Sprint 18 for the limitations.
+- **Next** — Plan Sprint 19 tracing. Human ratings remain open. Live retrieval, model comparisons and production outcomes remain outside this run.
 
 ## 2026-12-21 · S18.1 planning and Sprint 17 closure review
 
