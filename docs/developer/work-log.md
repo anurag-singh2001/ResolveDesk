@@ -7,7 +7,7 @@ Developers record decisions, verification and follow-up here. Expand recent Git 
 - **Change** — Share the latest update per case between the customer bell and order pages. Link each update to its case. Read state stays in this browser. No migration or external notifications.
 - **Why** — A completed order gave the customer no direct way to find a confirmed refund.
 - **Verification** — The visible browser walkthrough passed for a new report, staff offer, customer choice, independent approval, processing and verified mock refund. Tested direct links, read state, account isolation, phone layout, handbook search and tracker. Initial checks passed with 947 Python unit tests, 329 web tests, six isolated Neon scenarios and one expected skip. Safety review passed.
-- **Next** — Aligned confirmation time with history and corrected the staff-offered refund wording after the walkthrough. Recheck these on the test branch. Cross-device read state and external alerts remain outside this change.
+- **Next** — Aligned confirmation time with history and corrected the staff-offered refund wording after the walkthrough. The repeat browser check matched the confirmation time across all four views. Use isolated integration tests for the already answered offer. Cross-device read state and external alerts remain outside this change.
 
 ## 2026-12-21 · S17.1f follow-up · Case history by role
 
