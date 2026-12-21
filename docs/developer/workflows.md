@@ -18,7 +18,7 @@ Check approval and provider confirmation separately. A pending choice cannot est
 
 ## Customer notifications and refund links
 
-`GET /customer/updates` returns one current update per case for the signed-in customer, newest first. Staff receive 403. The tenant-scoped query checks ownership of the case and any linked order. It reads the current proposal, offer, approval, execution, verification and refund ledger together. The same status rules drive the case and the feed. Order completion alone cannot establish a refund. An open offer shows **Choose an option** without a suggested refund amount.
+`GET /customer/updates` returns one current update per case for the signed-in customer, newest first. Staff receive 403. The tenant-scoped query checks ownership of the case and any linked order. It reads the current proposal, offer, approval, execution, verification and refund ledger together. The same status rules drive the case and the feed. Order completion alone cannot establish a refund. An open offer shows **Choose an option** without a suggested refund amount. On the case, the offer states the exact proposed refund subject to approval. For a confirmed refund, the visible time follows the provider execution in case history. A later verification gates the confirmed status without moving that timestamp.
 
 `CustomerUpdatesProvider` shares this response between the bell, order list and order detail. Match orders by transaction ID and navigate by case ID. Several cases can share one order. The visible page checks every 30 seconds and refreshes on focus, navigation and opening the bell. The response uses `private, no-store`. A fetch failure hides outdated entries and offers **Retry** in the bell.
 

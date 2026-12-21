@@ -148,6 +148,8 @@ def test_refund_resolves_over_http_with_no_llm(api, flow):
     assert final["stage"] == "confirmed", final
     done = update()
     assert done["update_id"] != pending["update_id"]
+    history = api.get(f"/cases/{opened['id']}/timeline", headers=f["customer"]).json()
+    assert history[-1]["at"] == done["updated_at"]
     for key in ("stage", "action", "amount_paise", "message", "transaction_id"):
         assert done[key] == final[key]
     assert len(get_mock("payment").operations(merchant_id_for(f["tid"]))) == 1
@@ -163,6 +165,8 @@ def test_customer_sees_processing_not_success_after_a_timeout(api, flow):
         json={"decision": "approved"},
     )
     mid = api.get(f"/cases/{opened['id']}", headers=f["customer"]).json()
+    updates = api.get("/customer/updates", headers=f["customer"]).json()
+    assert next(u for u in updates if u["case_id"] == opened["id"])["stage"] == "processing"
     assert mid["stage"] == "processing"  # never "confirmed" without the provider saying so
     get_mock("payment").set_chaos(Chaos(), merchant_id_for(f["tid"]))
     assert (

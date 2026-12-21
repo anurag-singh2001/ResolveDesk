@@ -478,8 +478,10 @@ def test_a_pick_must_be_one_of_the_stored_options_and_works_once(ask):
 
 
 def test_a_pick_supersedes_the_old_proposal_and_needs_a_person(ask):
+    from app.core.money import format_inr
+
     ask["set_total"](RS_149)  # keeps the refund inside a location manager's approval limit
-    cid, pid = ask["new_pending"]()
+    cid, pid = ask["new_pending"](language="en")
     assert _ask(ask, pid).status_code == 201
 
     def updates(who):
@@ -487,11 +489,16 @@ def test_a_pick_supersedes_the_old_proposal_and_needs_a_person(ask):
             u["case_id"]: u for u in ask["api"].get("/customer/updates", headers=ask[who]).json()
         }
 
+    view = ask["api"].get(f"/cases/{cid}/offer", headers=ask["me"]).json()
+    refund = next(o for o in view["options"] if o["kind"] == "refund")
     waiting = updates("me")[str(cid)]
     assert waiting["awaiting_choice"] and waiting["amount_paise"] is None
     assert str(cid) not in updates("other")
     row = _offer_row(ask, pid)
     chosen = next(o for o in row.options if o["action"] == "refund")
+    assert refund["summary"] == (
+        f"A refund of {format_inr(chosen['amount_paise'])}, subject to team approval."
+    )
     with tenant_session(ask["tid"], ask["engine"]) as s:
         old_hash = s.get(ActionProposal, pid).payload_hash
     resp = ask["api"].put(

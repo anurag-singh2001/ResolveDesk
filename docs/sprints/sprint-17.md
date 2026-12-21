@@ -161,4 +161,8 @@ Use synthetic order `O0001459` on the shared demo. Replay the recorded steps wit
 - Verify that opening the bell alone preserves unread counts. Check reading one update, marking all as read, a new update and isolation between accounts. Check phone layout and keyboard access.
 - Cover pending approval, processing, confirmation and open offers with controlled tests. The resolved demo cannot reproduce these earlier live states.
 
-Notification verification pending. Record tests, browser replay, documentation checks, safety review and any remaining gaps here.
+Visible Codex browser on test commit `4b96304`, 21 December 2026. Replayed Ananya K.’s `O0001459` from the bell, order list and detail. The badge cleared on opening the notification and stayed clear after reload. Mobile at 390 px had no horizontal overflow. Vikram Rao saw the prior proposal and decision without customer alerts. Dev P. saw an empty inbox and could not open the case. Handbook search, workflow page and sprint tracker passed.
+
+Fresh synthetic `DEMO-BELL-01` on shared Neon used one new demo order after checking for suitable unreported orders and confirming mock payment. Ananya K. reported a missing cappuccino, Vikram Rao offered two options, Ananya selected a ₹210 refund and Neha Joshi approved it. Marking all read cleared the badge. The next offer became unread. The bell showed processing before confirmation. My orders and the final notification led to the six-step customer history. Both cases remain available for read-only replay. No real payment or external alert.
+
+Initial checks passed with 947 unit tests, one configuration skip, 329 web tests, six isolated Neon checks across both tenants, build, lint, docs, safety review and GitHub test CI. The walkthrough exposed inaccurate partial-refund wording and a timestamp mismatch between the feed and history. Recheck the corrected projection before promotion.

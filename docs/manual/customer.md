@@ -38,7 +38,7 @@ Click a card to open the order. The order page shows:
 
 An order can show **Completed** while a refund is still being reviewed. In **My orders**, look below the order for a case update. You can also open the order and choose **View case** to see the full history. **Refund processing** means the refund was approved. **Refund confirmed** means the payment provider reported success.
 
-Select the **Notifications** bell to see the latest update for each case, newest first. If you see **Choose an option**, open that case to compare the choices. Select an update to open the case and mark the update as read, or choose **Mark all as read**. Reading a notification never selects an option or changes your case.
+Select the **Notifications** bell to see the latest update for each case, newest first. If you see **Choose an option**, open that case to compare the choices. Select an update to open the case and mark the update as read, or choose **Mark all as read**. Reading a notification never selects an option or changes your case. If a team member offers you a refund, the amount shown is the amount you can request. Approval and payment confirmation come separately.
 
 The unread count belongs to this account in this browser. Another device or clearing browser data can make updates appear unread again. These notifications appear inside ResolveDesk only. The bell does not send emails, texts or phone alerts.
 

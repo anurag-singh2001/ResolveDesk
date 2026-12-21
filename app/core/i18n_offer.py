@@ -7,6 +7,11 @@ a native reviewer before launch (docs/DECISIONS.md).
 """
 
 OFFER_TEMPLATES: dict[str, dict[str, str]] = {
+    "offer.refund.summary": {
+        "en": "A refund of {amount}, subject to team approval.",
+        "hi": "टीम की मंज़ूरी मिलने पर {amount} का रिफ़ंड।",
+        "hi-Latn": "Team ki manzoori milne par {amount} ka refund.",
+    },
     "tl.offer.title": {
         "en": "Options offered",
         "hi": "दिए गए विकल्प",

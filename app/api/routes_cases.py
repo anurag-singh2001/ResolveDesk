@@ -466,6 +466,13 @@ def customer_updates(
         .limit(1)
         .scalar_subquery()
     )
+    selected_at = (
+        select(ProposalOffer.chosen_at)
+        .where(ProposalOffer.new_proposal_id == ActionProposal.id, ProposalOffer.case_id == Case.id)
+        .correlate(Case, ActionProposal)
+        .limit(1)
+        .scalar_subquery()
+    )
     query = (
         select(
             Case,
@@ -477,6 +484,7 @@ def customer_updates(
             Execution,
             Verification,
             RefundOperation.status,
+            selected_at,
         )
         .select_from(Case)
         .join(Customer, Customer.id == Case.customer_id)
@@ -510,6 +518,7 @@ def customer_updates(
         execution,
         verification,
         ledger,
+        chosen_at,
     ) in db.execute(query):
         lang = normalize(case.language or preferred)
         waiting = approval is None and offer is not None and is_open(offer, wall_clock)
@@ -540,6 +549,15 @@ def customer_updates(
             timestamps.append(execution.updated_at)
         if verification:
             timestamps.append(verification.created_at)
+        # Match the confirmed event shown in case history. Verification gates visibility,
+        # but a later recheck must not change the time of the provider event.
+        if state.stage == "confirmed" and execution and approval and proposal:
+            timestamps = [
+                case.opened_at,
+                chosen_at or proposal.created_at,
+                approval.decided_at,
+                execution.updated_at,
+            ]
         # A read receipt survives polling and language changes. Internal assignments do not
         # generate a new alert. A new proposal with the same amount still has its own identity.
         identity = (

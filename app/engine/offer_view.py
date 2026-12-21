@@ -49,7 +49,9 @@ def customer_offer(session: Session, case: Case, now: datetime) -> dict:
                     "kind": kind,
                     "title": t(f"option.{kind}.title", lang),
                     "summary": t(
-                        f"option.{kind}.summary", lang, amount=format_inr(o["amount_paise"])
+                        "offer.refund.summary" if kind == "refund" else "option.voucher.summary",
+                        lang,
+                        amount=format_inr(o["amount_paise"]),
                     ),
                     "amount_paise": o["amount_paise"],
                     "approval": "team",  # a person always reviews what the customer picked

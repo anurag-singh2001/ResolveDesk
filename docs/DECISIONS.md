@@ -11,6 +11,8 @@ Format:
 
 ## 2026-12-21 · Keep refund updates separate from order completion
 
+Use the execution time for the confirmed refund in all three views. A verification or later staff edit can have a different timestamp and should not imply a second refund. Display the amount saved in a staff offer without calling a full refund partial.
+
 Use one customer-scoped feed for the bell and order links. Show the latest status per case and keep the full sequence in case history. Changing an order's fulfilment label would hide the delivery outcome and could conflate several cases on one order. Reuse existing case and provider records so no migration is needed.
 
 Store read update IDs locally per business and account. This avoids a second server record of customer activity at the cost of cross-device read sync. This change adds no external notifications or delivery guarantees.

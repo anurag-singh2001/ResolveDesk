@@ -124,3 +124,45 @@ def test_offer_rejected_before_deadline_does_not_expire_later(monkeypatch, staff
         "Options offered",
         "Not approved",
     ]
+
+
+def test_selected_refund_update_follows_the_provider_time_despite_database_clock_skew():
+    import uuid
+
+    from fastapi import Response
+
+    from app.api.routes_cases import customer_updates
+
+    case = SimpleNamespace(
+        id=uuid.uuid4(),
+        transaction_id=uuid.uuid4(),
+        language="en",
+        status="resolved",
+        close_reason=None,
+        opened_at=ASKED,
+        updated_at=DEADLINE,
+    )
+    proposal = SimpleNamespace(
+        id=uuid.uuid4(), action="refund", amount_paise=21000, created_at=DEADLINE
+    )
+    approval = SimpleNamespace(decision="approved", decided_at=PICKED)
+    paid = PICKED + timedelta(seconds=10)
+    execution = SimpleNamespace(status="succeeded", updated_at=paid)
+    verification = SimpleNamespace(status="verified", created_at=DEADLINE)
+    row = (
+        case,
+        "en",
+        "DEMO",
+        proposal,
+        None,
+        approval,
+        execution,
+        verification,
+        "succeeded",
+        PICKED,
+    )
+    ctx = SimpleNamespace(role="customer", user_id=uuid.uuid4())
+    db = SimpleNamespace(execute=lambda query: [row])
+    (update,) = customer_updates(Response(), ctx, db, DEADLINE)
+    assert update.stage == "confirmed"
+    assert update.updated_at == paid
