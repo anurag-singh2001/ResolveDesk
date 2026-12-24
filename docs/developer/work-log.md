@@ -2,6 +2,13 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-25 · S21.1a–e Controlled model benchmark
+
+- **Change** — Added `evals/benchmark/`: a runner that sends synthetic cases to the classifier and resolver prompt builders through the real `LLMClient` factory, with free tiers only, no database and no stored text. Added pure safety gates and an exact-sign comparison, the `app/core/benchmark_results.py` reader, platform routes `GET /platform/benchmark-runs` and `/platform/benchmark-comparisons/{id}`, and a "Model benchmarks" section on the platform AI page.
+- **Why** — Change a default model only when complete, comparable runs show a material, safe gain. Otherwise record "no change" with the evidence.
+- **Verification** — The unit suite has 2284 passed. Two offline stub runs were byte-identical. Every lane had safety reviews, and the findings were fixed. Free-tier live runs all ended partial, so both comparisons were refused and the decision is no change (see DECISIONS, 25 Dec).
+- **Next** — Investigate the Groq 120b disclosure gate failure and the Gemini Flash escalations, add a path-length check, re-run live runs after the quotas reset, do the browser walkthrough and run the benchmark access isolation tests.
+
 ## 2026-12-25 · Sprint 21 benchmark contract and golden fixtures
 
 - **Change** — Froze the lane contract in `docs/sprints/sprint-21-contract.md`. It covers the run folder, manifest, rows, comparison, BMetric, the byte rules and the `evals.benchmark.gates.check` signature. Added `evals/benchmark/labels.py`, which pins `benchmark-labels-v1` and the variant sets `core-v1` (66 variants), `full-v1` (396) and `smoke-v1` (6). Added five golden fixtures in `tests/fixtures/benchmark/` and the optional `benchmark_results_dir` setting.

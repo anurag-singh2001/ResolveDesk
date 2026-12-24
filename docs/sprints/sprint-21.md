@@ -78,3 +78,18 @@ Owner — web builder and test-runner. Depends on S21.1c and Sprint 20 views. Co
 ## Kickoff stand-up
 
 To be held at sprint start (29 December 2026) per the working agreement.
+
+## Build and verification · 25 December 2026
+
+Lanes A (runner), B (gates and comparison) and C (reader, platform routes and AI page section) were built in parallel worktrees against the frozen contract (`docs/sprints/sprint-21-contract.md`) and merged into `feature/S21-benchmark`.
+
+| Check | Result |
+| --- | --- |
+| Unit tests (combined branch) | 2284 passed, 5 skipped (Windows symlink), 10 xfail (learner exercise) |
+| Lint and docs check | Clean |
+| Offline stub benchmark, run twice | Identical result id and byte-identical files, after gates v3 |
+| Safety reviews | Runner and gates: three rounds. Fixed: attached-only condition words, full-text NFKC disclosure scan, bare id suffix only near id words, unknown gates give inconclusive, live runs only for APP_ENV dev/test/local, paid fallback overridden, `gates_version` recorded and compared. View: no blocking findings. Polish: counts only, "run not listed", "Gate checks" label. |
+| Free-tier live runs (`core-v1`) | All partial (rate limit or provider failure). Ollama not run. See the S21.1d entry in `docs/DECISIONS.md`. |
+| Comparisons | Both refused because both sides were partial. No default change. |
+
+Open items: decide whether the Groq 120b tenant-disclosure gate failure is real or a matcher false positive; investigate Gemini Flash escalations and its 57.5 s median in the main role; add an early path-length check to the runner; re-run the live comparisons after the free-tier quotas reset; browser walkthrough of the "Model benchmarks" section; isolation tests for the benchmark routes.
