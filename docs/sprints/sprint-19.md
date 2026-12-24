@@ -1,6 +1,6 @@
 # Sprint 19 · Find where a case stalled
 
-**In progress · 25–26 December 2026 (re-dated from 22–23 December) · E20 · 0/26 points verified**
+**Closed 24 December 2026 (planned 25–26) · E20 · 18/26 points verified**
 
 ## Owner overview
 
@@ -156,3 +156,37 @@ The run used a local API and web app on `localhost:5173` against the single Neon
 | B6 | — | Not run | Uploading a policy PDF that contains an instruction would add it to the shared Neon database and could affect the demo's answers. It needs a disposable synthetic tenant or owner approval first. |
 | B10 | — | Blocked | Chrome kept the window at desktop width (maximized), so the page could not be checked at 400px. Rerun with the window un-maximized or in device emulation. At desktop width the outlet manager's queue rendered without horizontal scroll. |
 | B8, B9 | — | N/A | These start with the Sprint 20 and 21 UI. |
+
+## Sprint review · 24 December 2026
+
+SP verified: 18 of 26 (S19.1a 5, S19.1b 5, S19.1c 8). Evidence is the verification and browser tables above, git log 55c1882..703fb24 and the test files under tests/unit (diagnostics contract, outage, redaction, report; trace models, requests, payment; background detached) and tests/integration/test_workflow_trace.py.
+
+| Story | SP | Decision | Reason |
+| --- | --- | --- | --- |
+| S19.1a | 5 | Ticked `[x]` | Contract and redaction tests pass (74 redaction), safety review clean. Merged bca3037. |
+| S19.1b | 5 | Ticked `[x]` | Request and model-path tests pass, integration 107 passed, safety review clean. Merged a504a53. Browser B5 and B7 pass. |
+| S19.1c | 8 | Ticked `[x]` | Resume, duplicate, mismatch and timeout paths covered, 107 integration, 306 isolation, money-path safety review clean. Browser B1-B4 pass, one refund, Confirmed only after verification. Merged acb269b. |
+| S19.1d | 5 | Carried `[~]` | The report is merged and replays byte-identical (396 of 396), but `label_stage` in evals/diagnostics/model.py is an intentional stub. `python -m evals.diagnostics` exits 2 and 10 tests are xfail, so first failure, last success and final outcome are not yet shown. Single remaining item: the owner writes `label_stage`. |
+| S19.1e | 3 | Carried `[~]` | Outage (72) and redaction proof done. Visible browser checks are B1-B5 and B7 only. B6 and B10 are open, S19.1d is a dependency, and independent review before promotion has not happened. Not over-claimed. |
+
+Not done: tick of S19.1d and S19.1e, promotion of the revision.
+
+## Retro
+
+Went well: four parallel worktree lanes with per-lane and combined safety reviews; serializing all database work on the single Neon test database avoided collisions; the owner's browser run found real behaviour and produced reusable synthetic orders.
+
+Hurt: CORS allows only localhost:5173, so 127.0.0.1 failed; low-memory kills interrupted the first final-head rerun; no fixture for pending refunds until `scripts/seed_missing_item_orders.py`; the owner found a bug in the artifact script; multi-brand scoped-user fixture gap persists.
+
+Actions for Sprint 20: (1) document the localhost-only origin in browser-scenarios.md or widen CORS in dev with a test; (2) run one heavy suite at a time on this machine; (3) add the multi-brand scoped user fixture; (4) add a regression test for the artifact script bug.
+
+Previous retro actions: nominate human reviewers, not done (still open); multi-brand fixture, not done (carried again).
+
+## Carryovers and follow-ups for Sprint 20 planning
+
+| Item | SP | Note |
+| --- | --- | --- |
+| S19.1d `label_stage` learner function | 5 (carried) | Owner writes it; then run `python -m evals.diagnostics`, confirm xfails pass and artifacts stay identical. |
+| S19.1e remainder | 3 (carried) | B6 on a disposable test business, B10 at phone width (un-maximized or emulated), independent review, then promotion. |
+| Customer post-login redirect to a staff URL shows "Page not found" | not sized | Found in browser run. Should land on the customer home. |
+| CORS localhost vs 127.0.0.1 | not sized | See action 1. |
+| Multi-brand scoped-user fixture, human reviewers | not sized | Carried from Sprint 18. |

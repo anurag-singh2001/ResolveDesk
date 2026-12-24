@@ -53,7 +53,7 @@ Definition of Done (all must hold before `[x]`):
 | 16 | 2026-12-19 → 2026-12-20 · 31 SP | All six stories verified on `test`. Shared PDF deletion remains disabled. |
 | 17 | 2026-12-20 → 2026-12-21 · 26 SP | All six case-answer stories verified on test. |
 | 18 | 2026-12-21 · 26 SP | All five offline document-QA stories verified on test. |
-| 19 | Active from 2026-12-25 · 26 SP | Find where a case stalled without recording its contents. Four lanes running on feature/S19-tracing. |
+| 19 | 2026-12-24 (closed early; planned 25-26) · 26 SP | Partially closed, 18/26 SP verified (S19.1a-c). S19.1d (5 SP, learner function) and S19.1e (3 SP, B6/B10, review) carried to Sprint 20. |
 | 20 | Planned 2026-12-27 → 2026-12-28 · 26 SP | Show evaluation history, retrieval quality, cost and latency to staff. |
 | 21 | Planned 2026-12-29 → 2026-12-30 · 26 SP | Compare models on identical synthetic cases with a safety gate. |
 
@@ -274,7 +274,7 @@ The owner confirmed PDF scope and own-case customer access on 2026-12-13. The in
 - [x] S18.1d Compare outcomes and answer quality (5 SP, reporting builder + business-analyst) — Separate measured results, reviewer scores and missing evidence.
 - [x] S18.1e Regression checks and handoff (3 SP, test-runner + eval-runner) — Prove detection of seeded failures and document the baseline.
 
-[Sprint 19 plan (in progress, 25-26 December)](sprints/sprint-19.md) covers safe tracing and failure attribution. Offline and synthetic only. No collection enabled.
+[Sprint 19 plan (closed 24 December, 18/26 SP)](sprints/sprint-19.md) covers safe tracing and failure attribution. Offline and synthetic only. No collection enabled.
 
 [Sprint 20](sprints/sprint-20.md) (27-28 December, proposed, 26 SP) adds evaluation visibility to the platform AI page.
 
@@ -292,8 +292,8 @@ The owner confirmed PDF scope and own-case customer access on 2026-12-13. The in
 - [ ] S21.1d Optimize only where measurements justify (3 SP, coordinator + business-analyst) — Decision record or "no change".
 - [ ] S21.1e Staff view, isolation and walkthrough (8 SP, web builder + test-runner) — Benchmark results in AI page with role and browser checks.
 
-- [~] S19.1a Define safe trace fields (5 SP, backend builder) — Allow only bounded metadata and opaque links.
-- [~] S19.1b Follow requests, evidence and model calls (5 SP, request builder) — Distinguish actual work from skipped stages.
-- [~] S19.1c Connect approval, resume and payment verification (8 SP, workflow builder) — Preserve payment truth through retries.
-- [~] S19.1d Explain failures in a synthetic report (5 SP, evaluation builder) — Identify the first observed failure and gaps.
-- [ ] S19.1e Prove outage safety and release readiness (3 SP, test-runner) — Verify privacy, availability and role handoffs.
+- [x] S19.1a Define safe trace fields (5 SP, backend builder) — Allow only bounded metadata and opaque links. Verified 24 Dec at bca3037 (contract 02a1ea8, de4b3cd).
+- [x] S19.1b Follow requests, evidence and model calls (5 SP, request builder) — Distinguish actual work from skipped stages. Verified 24 Dec at a504a53 (4e2343c, c2c733c).
+- [x] S19.1c Connect approval, resume and payment verification (8 SP, workflow builder) — Preserve payment truth through retries. Verified 24 Dec at acb269b (23cdb3e); browser B2 and B4 pass.
+- [~] S19.1d Explain failures in a synthetic report (5 SP, evaluation builder) — Identify the first observed failure and gaps. Merged 3659777; carried: owner's `label_stage` learner function is a NotImplementedError stub (10 xfail), so the report exits 2 and cannot yet show first failure, last success and final outcome.
+- [~] S19.1e Prove outage safety and release readiness (3 SP, test-runner) — Verify privacy, availability and role handoffs. Outage and redaction proved (b4a9ef7, 98091a7); carried: B6, B10 not run, depends on S19.1d, independent review before promotion pending.
