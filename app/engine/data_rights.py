@@ -366,9 +366,9 @@ def run_erasure(
     )
     if req is None or req.status in ("completed", "withdrawn", "rejected"):
         return req  # a withdrawn request never runs, even if a person approves it later
-    # Lock the customer before checking the guards and keep it until commit: case writes take
-    # a share lock on the same row (engine/cases.lock_customer), so nothing new can start
-    # between the check and the redaction.
+    # Lock the customer before checking the guards and keep it until commit: case writes also
+    # take this row lock, FOR UPDATE (engine/cases.lock_customer), so nothing new can start
+    # between the check and the redaction. Cases are only read here, never locked.
     s.execute(
         select(Customer.id)
         .where(Customer.tenant_id == tenant_id, Customer.id == req.customer_id)
