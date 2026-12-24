@@ -136,7 +136,7 @@ All five stories are merged on `feature/S19-tracing`; the current head is `c472e
 | Integration and chaos rerun on final head | c472ef0 | Interrupted. Claude Code stopped the run because the machine was low on memory: 15 tests passed before the stop, none failed. Chaos was not started. Rerun pending. |
 | Safety reviews | per lane and whole sprint | No blocking findings for S19.1b, the S19.1c money path, the combined app diff, or the first commit's hook files. Non-blocking label fixes were applied in `b4a9ef7` and `c472ef0`. |
 | Outage and redaction proof | b4a9ef7 | 72 outage tests and 74 redaction tests pass for disabled, full, throwing, blocked, unavailable and broken collectors. Markers never appear in events, the report or logs. |
-| Browser scenarios | c472ef0 (local API and web) | B1, B2, B5 and B7 pass on the multi-brand kitchen (see the browser run below). B3, B4, B6 and B10 are still to run. B8 and B9 are N/A until Sprints 20–21. |
+| Browser scenarios | c472ef0 (local API and web) | B1, B2, B5 and B7 pass on the multi-brand kitchen, and the auto-voucher path passes on both shapes (see the browser run below). B3 and B4 are blocked by the lack of a refund fixture awaiting approval, B6 needs a safe target and B10 needs a resizable window. B8 and B9 are N/A until Sprints 20–21. |
 
 Owner rule recorded on 24 December: every database-backed check uses the one existing Neon test database, and runs are serialized.
 
@@ -150,5 +150,8 @@ The run used a local API and web app on `localhost:5173` against the single Neon
 | B5 | Brands | Pass | The policy question returned the cited policy with "a policy alone cannot confirm a refund". The unrelated investment question was redirected to case topics. |
 | B2 | Brands | Pass | The location manager saw the evidence and checks (₹34.50 max by percent, fair use ok) and approved. The customer then saw all steps complete, "processed by our payment provider", and a bell notification for the same ₹34.50. |
 | B7 | Outlets customer on a brands case | Pass | Generic "couldn't find that" with no existence leak. |
-| B3, B4, B6, B10 | — | Not run | Pending in the next browser session. |
+| Auto-voucher path | Brands and outlets | Pass | A late delivery (24 min) gave a ₹100 voucher. Wrong items gave a ₹150 voucher (brands) and a ₹100 voucher (outlets). Each was issued by the configured voucher rule within its cap, with no person needed. Each case showed Confirmed only after the voucher was issued. Recording: `S19-B3-auto-vouchers-both-shapes.gif`. |
+| B3, B4 | — | Blocked | Both need a fresh refund awaiting approval. In the seeded orders, every new report resolved to an auto-approved voucher, which is correct behaviour, and the outlet queue was empty. Follow-up: add a synthetic order with a missing item for each business shape so reject, switch-remedy and timeout can be exercised in the browser. |
+| B6 | — | Not run | Uploading a policy PDF that contains an instruction would add it to the shared Neon database and could affect the demo's answers. It needs a disposable synthetic tenant or owner approval first. |
+| B10 | — | Blocked | Chrome kept the window at desktop width (maximized), so the page could not be checked at 400px. Rerun with the window un-maximized or in device emulation. At desktop width the outlet manager's queue rendered without horizontal scroll. |
 | B8, B9 | — | N/A | These start with the Sprint 20 and 21 UI. |
