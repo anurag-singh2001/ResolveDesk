@@ -21,10 +21,12 @@ from evals.benchmark import candidates, labels, manifest, runner
 from evals.benchmark.stub import STUB, STUB_MODELS
 
 LIVE_ENV = "RESOLVEDESK_BENCHMARK_LIVE"
+# Allowlist, not "anything but prod": an unexpected name (staging, production...) is refused.
+LIVE_APP_ENVS = frozenset({"dev", "test", "local"})
 
 
 def live_allowed(env: Mapping[str, str], settings: Settings) -> bool:
-    return env.get(LIVE_ENV) == "1" and settings.app_env != "prod" and "CI" not in env
+    return env.get(LIVE_ENV) == "1" and settings.app_env in LIVE_APP_ENVS and "CI" not in env
 
 
 def main(argv=None, env: Mapping[str, str] | None = None, settings: Settings | None = None) -> int:
