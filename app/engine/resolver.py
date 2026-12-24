@@ -100,7 +100,7 @@ def _priced_options(
     # approvals.evaluate_proposal applies the same rule, so what is offered is what passes.
     facts = bound_facts(
         session, facts, category=category, customer_id=order.customer_id,
-        now=now or datetime.now(UTC),
+        now=now or datetime.now(UTC), order_id=order.id,
     )  # fmt: skip
     return [
         ChoiceOption(option_code(o), _apply(session, order, facts, category, o))
@@ -179,9 +179,9 @@ def _apply_rule(session: Session, order: Transaction, facts, category: str, opti
 
 
 def _refund_bound(facts) -> tuple[int, int] | None:
-    """(refund cap, most the voucher may be) when the voucher replaces a refund, else None."""
+    """(refund replaced, most the voucher may be) when it replaces a refund, else None."""
     bound = replacement_cap_paise(facts)
-    return None if bound is None else (facts.voucher_refund_cap_paise, bound)
+    return None if bound is None else (facts.voucher_replaces_refund_paise, bound)
 
 
 def missing_items_paise(session: Session, order_id: uuid.UUID) -> int:

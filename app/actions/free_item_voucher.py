@@ -24,11 +24,13 @@ VOUCHER_UPLIFTED = "voucher_uplifted"
 def replacement_cap_paise(facts: Facts) -> int | None:
     """The most a voucher may be when it replaces a refund, or None for a standalone voucher.
 
-    floor(refund cap x (100 + voucher_uplift_max_pct) / 100) while the customer has had fewer
-    than voucher_uplift_max_per_90d such bonuses; after that, the refund cap itself. The order
+    floor(replaced refund x (100 + voucher_uplift_max_pct) / 100) while the customer has had
+    fewer than voucher_uplift_max_per_90d such bonuses; after that, the refund itself. The
+    replaced refund is the refund proposal switched from, or the refund offered alongside
+    (app/engine/voucher_bound.py), never more than the order's refund cap. The order
     total and voucher_max_paise still apply on top (in `validate`). A pack stored before these
     settings existed lacks them: .get(..., 0) means no bonus, the safe side."""
-    base = facts.voucher_refund_cap_paise
+    base = facts.voucher_replaces_refund_paise
     if base is None:
         return None
     s = facts.settings
@@ -40,7 +42,7 @@ def replacement_cap_paise(facts: Facts) -> int | None:
 
 def is_uplifted(value_paise: int, facts: Facts) -> bool:
     """Worth more than the refund it replaces: never approved without a person."""
-    base = facts.voucher_refund_cap_paise
+    base = facts.voucher_replaces_refund_paise
     return base is not None and value_paise > base
 
 
@@ -77,7 +79,7 @@ class FreeItemVoucher(NotYetExecutable, Action):
             errors.append("this order already has a voucher")
         bound = replacement_cap_paise(facts)
         if bound is not None:  # in place of a refund: shown to the approver with the amount
-            checks["refund_cap_paise"] = facts.voucher_refund_cap_paise
+            checks["replaces_refund_paise"] = facts.voucher_replaces_refund_paise
             checks["voucher_replacement_cap_paise"] = bound
             checks[VOUCHER_UPLIFTED] = is_uplifted(inp.value_paise, facts)
             checks["voucher_uplifts_90d"] = facts.voucher_uplifts_90d
@@ -105,7 +107,7 @@ class FreeItemVoucher(NotYetExecutable, Action):
             if top < MIN_VOUCHER_PAISE:
                 return None
             return AmountRange(
-                MIN_VOUCHER_PAISE, top, 1, replaces_refund_paise=facts.voucher_refund_cap_paise
+                MIN_VOUCHER_PAISE, top, 1, replaces_refund_paise=facts.voucher_replaces_refund_paise
             )
         top -= top % VOUCHER_STEP_PAISE
         if top < MIN_VOUCHER_PAISE:

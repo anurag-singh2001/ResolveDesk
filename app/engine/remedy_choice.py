@@ -70,7 +70,10 @@ def options_for_order(
     _, facts = order_facts(session, order.id)
     # The same refund bound the resolver prices with, so "instant" is never claimed for a
     # voucher above the refund it replaces (that always waits for a person).
-    facts = bound_facts(session, facts, category=category, customer_id=order.customer_id, now=now)
+    facts = bound_facts(
+        session, facts, category=category, customer_id=order.customer_id, now=now,
+        order_id=order.id,
+    )  # fmt: skip
     fair_ok = fair_use(session, order.customer_id, facts.settings, now).ok
     options = remedy_options(session, order, facts, category, now)
     return [_view(o, facts, lang, fair_ok) for o in options]

@@ -76,7 +76,7 @@ class Alternative:
     step_paise: int
     needs_hq_above_paise: int | None  # above this only an hq_owner may approve
     you_can_approve_up_to_paise: int  # for the caller's role
-    # A voucher in place of a refund: the refund cap it is measured against (None otherwise).
+    # A voucher in place of a refund: the refund it replaces (None otherwise).
     # Above it, the voucher is a bonus and always waits for a person.
     replaces_refund_paise: int | None = None
 
@@ -150,7 +150,7 @@ def _ranges(
     _, facts = order_facts(session, order_id, exclude_proposal=proposal.id)
     facts = bound_facts(
         session, facts, category=case.category, customer_id=case.customer_id,
-        now=now or datetime.now(UTC), after=proposal.id,
+        now=now or datetime.now(UTC), after=proposal.id, order_id=order_id,
     )  # fmt: skip
     out = {}
     for name, cls in enabled_actions(tenant_pack(session).actions).items():
@@ -217,7 +217,7 @@ def switch_remedy(
         errors = [f"amount must be between {rng.min_paise} and {rng.max_paise} paise for {action}"]
         if rng.replaces_refund_paise is not None and amount_paise > rng.max_paise:
             errors.append(
-                f"a voucher in place of a refund of up to {format_inr(rng.replaces_refund_paise)}"
+                f"a voucher in place of a refund of {format_inr(rng.replaces_refund_paise)}"
                 f" can be at most {format_inr(rng.max_paise)}"
             )
         raise NotEligible(errors)

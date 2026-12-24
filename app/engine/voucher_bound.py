@@ -12,8 +12,10 @@ A voucher "replaces a refund" when, from our own records and never from input:
 - it supersedes a refund proposal, directly or further up the switch chain (S7.10, S8.10).
 Anything else (a late-delivery voucher tier, a quality voucher) keeps today's sizing.
 
-The baseline is the refund CAP for the order (refund_max_percent of the total, less refunds
-already held or paid), not the amount of one refund proposal: the most the rules allow.
+The base is the refund actually replaced: the nearest refund proposal in the switch chain,
+else the refund the rule offers on this order, each capped by the order's refund cap
+(refund_max_percent of the total, less refunds already held or paid). The refund cap alone is
+used only when no concrete refund amount exists.
 
 The bonus count comes from the approval audit trail: `approvals.decide` records the checks it
 approved, including `voucher_uplifted`, in an append-only `approval.approved` event. Uplifted
@@ -59,21 +61,51 @@ def rule_offers_refund(session: Session, category: str | None, settings: dict) -
     )
 
 
-def chain_has_refund(session: Session, proposal_id: uuid.UUID) -> bool:
-    """This proposal, or one it superseded (at any depth), is a refund."""
+def chain_refund_paise(session: Session, proposal_id: uuid.UUID) -> int | None:
+    """The amount of the nearest refund in this proposal's switch chain (the proposal itself,
+    or one it superseded at any depth), or None when the chain has no refund."""
     current: uuid.UUID | None = proposal_id
     seen: set[uuid.UUID] = set()
     while current is not None and current not in seen and len(seen) < _CHAIN_LIMIT:
         seen.add(current)
-        action = session.scalar(select(ActionProposal.action).where(ActionProposal.id == current))
-        if action == REFUND_ACTION:
-            return True
+        row = session.execute(
+            select(ActionProposal.action, ActionProposal.amount_paise).where(
+                ActionProposal.id == current
+            )
+        ).one_or_none()
+        if row is not None and row.action == REFUND_ACTION:
+            return int(row.amount_paise or 0)
         current = session.scalar(
             select(ProposalSupersession.old_proposal_id).where(
                 ProposalSupersession.new_proposal_id == current
             )
         )
-    return False
+    return None
+
+
+def offered_refund_paise(
+    session: Session, category: str | None, facts: Facts, order_id: uuid.UUID | None
+) -> int | None:
+    """The largest refund the case's rule offers on this order (priced as the resolver prices
+    its refund options), or None when the rule offers none or none is worth anything."""
+    if not rule_offers_refund(session, category, facts.settings):
+        return None
+    if facts.order_total_paise is None:
+        return None
+    s, total = facts.settings, facts.order_total_paise
+    refundable = facts.refundable_paise or 0
+    amounts = []
+    for option in rule_options(tenant_pack(session).remedies[category]):
+        if isinstance(option, RefundPercentOption):
+            pct = min(option.refund_percent, s["refund_max_percent"])
+            amounts.append(min(percent_of(total, pct), refundable))
+        elif option == "refund_missing" and order_id is not None:
+            from app.engine.resolver import missing_items_paise  # resolver imports this module
+
+            missing = missing_items_paise(session, order_id)
+            amounts.append(min(missing, percent_of(total, s["refund_max_percent"]), refundable))
+    concrete = [a for a in amounts if a > 0]
+    return max(concrete) if concrete else None
 
 
 def uplifts_90d(
@@ -121,21 +153,31 @@ def bound_facts(
     now: datetime | None = None,
     after: uuid.UUID | None = None,
     exclude_proposal: uuid.UUID | None = None,
+    order_id: uuid.UUID | None = None,
 ) -> Facts:
     """`facts` with the refund bound filled in when a voucher here would replace a refund.
 
+    The base is the refund actually being replaced: the nearest refund proposal in the switch
+    chain, else the refund the case's rule offers on this order (a customer choice), each
+    capped by the order's refund cap. The refund cap itself is used only when the rule offers
+    a refund but no concrete amount exists.
+
     `after`: the proposal the voucher is (or would be) in the switch chain of; that proposal
     itself counts, so pass the OLD proposal when pricing a switch from it."""
-    if facts.voucher_refund_cap_paise is not None:
+    if facts.voucher_replaces_refund_paise is not None:
         return facts  # already bound for this order
-    replaces = rule_offers_refund(session, category, facts.settings) or (
-        after is not None and chain_has_refund(session, after)
-    )
-    cap = refund_cap_paise(facts) if replaces else None
+    cap = refund_cap_paise(facts)
     if cap is None:
         return facts
+    base = chain_refund_paise(session, after) if after is not None else None
+    if base is None:
+        if not rule_offers_refund(session, category, facts.settings):
+            return facts  # a standalone voucher: today's sizing
+        offered = offered_refund_paise(session, category, facts, order_id)
+        base = cap if offered is None else offered
+    base = min(base, cap)
     if customer_id is None:  # no customer to count for: no bonus (the safe side)
         used = facts.settings.get("voucher_uplift_max_per_90d", 0)
     else:
         used = uplifts_90d(session, customer_id, now or datetime.now(UTC), exclude_proposal)
-    return replace(facts, voucher_refund_cap_paise=cap, voucher_uplifts_90d=used)
+    return replace(facts, voucher_replaces_refund_paise=base, voucher_uplifts_90d=used)

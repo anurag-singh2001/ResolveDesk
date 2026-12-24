@@ -87,7 +87,7 @@ describe("switch remedy", () => {
     const user = userEvent.setup();
     await openAndFill(user, "Free item voucher", "38");
     expect(screen.getByText(/Between ₹10.00 and ₹37.95/)).toBeInTheDocument();
-    expect(screen.getByText(/In place of a refund of up to ₹34.50, so only a small bonus is allowed/)).toBeInTheDocument();
+    expect(screen.getByText(/In place of a refund of ₹34.50, so it can be worth up to ₹37.95/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Review switch" }));
     expect(screen.getByText("The amount must be between ₹10.00 and ₹37.95.")).toBeInTheDocument();
     expect(calls.some((c) => c.path.endsWith("/switch"))).toBe(false);

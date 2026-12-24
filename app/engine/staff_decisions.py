@@ -125,8 +125,9 @@ def remedy_options(session: Session, case: Case) -> RemedyOptions:
     order, facts = order_facts(session, case.transaction_id)
     s = facts.settings
     bounded = bound_facts(
-        session, facts, category=category, customer_id=case.customer_id, now=datetime.now(UTC)
-    )
+        session, facts, category=category, customer_id=case.customer_id, now=datetime.now(UTC),
+        order_id=order.id,
+    )  # fmt: skip
     enabled = enabled_actions(pack.actions)
     ranges: dict[str, int] = {}  # action -> highest ceiling any option of the rule gives
     for option in rule_options(rule):

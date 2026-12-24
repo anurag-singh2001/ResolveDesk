@@ -2,6 +2,13 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-25 · Voucher sizing: measure against the refund actually replaced
+
+- **Change** — The voucher bound's base is now the refund being replaced, not the order's refund cap. For a switch, ask-the-customer request or approval it is the nearest refund proposal in the switch chain. For a customer choice or staff remedy it is the largest refund the rule offers on this order, priced like the resolver prices it. In both cases the base never exceeds the refund cap. The cap is the base only when no concrete refund exists. `Facts.voucher_replaces_refund_paise`, the API's `replaces_refund_paise` and the validation check key `replaces_refund_paise` carry that base. The switch hint now reads "In place of a refund of ₹230.00, so it can be worth up to ₹264.50".
+- **Why** — The browser check found a coffee-chain case where a ₹230 refund under a ₹770 cap allowed a ₹300 voucher, about 30% above the refund replaced.
+- **Verification** — The unit suite passed with 1834 passed, 1 skipped and 10 xfailed. This includes the exact ₹230 / ₹770 / 15% case giving ₹264.50, a refund proposed at the cap, a choice measured against the offered refund, and the cap fallback, all for both tenant packs. `ruff`, `tsc` and the web tests (339 passed) are clean. The updated integration expectations were skipped because there is no test database.
+- **Next** — Run the integration suite on Neon and repeat the browser check on the coffee-chain refund case.
+
 ## 2026-12-25 · Voucher sizing: lock order and downgrade re-review
 
 - **Change** — `open_case` now finds the open case without a lock, locks that case, then locks the customer. It re-checks that the case is still open, so a case closed meanwhile is not reused. Every path now locks the case before the customer. The order row lock still prevents duplicate opens. A smaller voucher that is still above the refund cap no longer counts as a self-approved downgrade. No other path locks the customer before a case: erasure locks the customer but only reads cases. `now` stays optional in `decide_remedy` and `remedy_options` because several callers have no request time (baseline, graph, `check_choice`, evals). Those callers fall back to the current time.
