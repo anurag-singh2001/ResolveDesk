@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.actions.base import registered_actions
 from app.api.decision_sources import SourceOut, decision_sources
 from app.api.deps import get_clock, get_db_engine, not_found, require_staff, tenant_db
-from app.core.diagnostics import span
+from app.core.diagnostics import detached, span
 from app.core.models import (
     ActionProposal,
     Approval,
@@ -282,7 +282,13 @@ def post_decision(
     # Resume the case's paused workflow, or run the execution path: after this request
     # commits (always queued: a rejection must finish a paused thread too).
     background.add_task(
-        _after_decision, engine, ctx, proposal.case_id, proposal_id, proposal.action, approved
+        detached(_after_decision),
+        engine,
+        ctx,
+        proposal.case_id,
+        proposal_id,
+        proposal.action,
+        approved,
     )
     return DecisionOut(
         proposal_id=proposal_id,
@@ -398,7 +404,9 @@ def post_switch(
     # When approved, the paused workflow follows the switch and runs the new proposal, after
     # this request commits (hard rule 5).
     if result.approval is not None:
-        background.add_task(_after_decision, engine, ctx, new.case_id, new.id, new.action, True)
+        background.add_task(
+            detached(_after_decision), engine, ctx, new.case_id, new.id, new.action, True
+        )
     return SwitchOut(
         old_proposal_id=result.old_proposal_id,
         proposal_id=new.id,
@@ -436,7 +444,7 @@ def reconcile(
         raise not_found() from None
     if not executable(proposal.action):
         raise not_found()
-    background.add_task(_run_reconcile, engine, ctx, proposal_id, proposal.action)
+    background.add_task(detached(_run_reconcile), engine, ctx, proposal_id, proposal.action)
     return {"status": "queued"}
 
 
@@ -467,5 +475,5 @@ def release(
         if check.ready_at is not None:
             detail["ready_at"] = check.ready_at.isoformat()
         raise HTTPException(status.HTTP_409_CONFLICT, detail)
-    background.add_task(_run_release, engine, ctx, proposal_id)
+    background.add_task(detached(_run_release), engine, ctx, proposal_id)
     return {"status": "queued"}

@@ -1,6 +1,5 @@
 import logging
 import uuid
-from contextvars import Context, ContextVar, copy_context
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 
@@ -219,23 +218,8 @@ def _out(db: Session, case: Case, now: datetime, order: Transaction | None = Non
     )
 
 
-def detached(task):
-    """Run a background task without the request's diagnostic parent.
-
-    Starlette copies the request context into background tasks. Only segment() or workflow()
-    may start a trace there, so a task never links to a request step or to caller input.
-    """
-
-    def run(*args, **kwargs):
-        parent = getattr(diagnostics, "_parent", None)
-        if isinstance(parent, ContextVar):
-            context = copy_context()
-            context.run(parent.set, None)
-        else:  # unknown internals: fail closed and drop all diagnostic context
-            context = Context()
-        return context.run(task, *args, **kwargs)
-
-    return run
+# Background tasks start without the request's diagnostic parent (public contract helper).
+detached = diagnostics.detached
 
 
 def visible_case(db: Session, ctx: TenantContext, case_id: uuid.UUID) -> Case:
