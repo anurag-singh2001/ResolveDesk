@@ -136,6 +136,19 @@ All five stories are merged on `feature/S19-tracing`; the current head is `c472e
 | Integration and chaos rerun on final head | c472ef0 | Interrupted. Claude Code stopped the run because the machine was low on memory: 15 tests passed before the stop, none failed. Chaos was not started. Rerun pending. |
 | Safety reviews | per lane and whole sprint | No blocking findings for S19.1b, the S19.1c money path, the combined app diff, or the first commit's hook files. Non-blocking label fixes were applied in `b4a9ef7` and `c472ef0`. |
 | Outage and redaction proof | b4a9ef7 | 72 outage tests and 74 redaction tests pass for disabled, full, throwing, blocked, unavailable and broken collectors. Markers never appear in events, the report or logs. |
-| Browser scenarios B1–B8 | — | Not run. The Claude in Chrome extension was not connected. |
+| Browser scenarios | c472ef0 (local API and web) | B1, B2, B5 and B7 pass on the multi-brand kitchen (see the browser run below). B3, B4, B6 and B10 are still to run. B8 and B9 are N/A until Sprints 20–21. |
 
 Owner rule recorded on 24 December: every database-backed check uses the one existing Neon test database, and runs are serialized.
+
+### Browser run on 24 December 2026
+
+The run used a local API and web app on `localhost:5173` against the single Neon database, signing in with the seeded demo accounts. The page on `127.0.0.1:5173` could not reach the API because CORS allows only `localhost:5173`, so use the localhost address. Recording: `S19-B1-B2-B5-B7-refund-flow.gif` (in the browser's downloads folder).
+
+| Scenario | Shape | Result | Notes |
+| --- | --- | --- | --- |
+| B1 | Brands | Pass | The customer reported a missing ₹69 item on her own order. The case showed Awaiting approval with a proposed ₹34.50 refund, capped at 50% by the refund rule. No money was claimed: "Nothing is final until it's confirmed." |
+| B5 | Brands | Pass | The policy question returned the cited policy with "a policy alone cannot confirm a refund". The unrelated investment question was redirected to case topics. |
+| B2 | Brands | Pass | The location manager saw the evidence and checks (₹34.50 max by percent, fair use ok) and approved. The customer then saw all steps complete, "processed by our payment provider", and a bell notification for the same ₹34.50. |
+| B7 | Outlets customer on a brands case | Pass | Generic "couldn't find that" with no existence leak. |
+| B3, B4, B6, B10 | — | Not run | Pending in the next browser session. |
+| B8, B9 | — | N/A | These start with the Sprint 20 and 21 UI. |
