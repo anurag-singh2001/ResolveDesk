@@ -53,7 +53,9 @@ Definition of Done (all must hold before `[x]`):
 | 16 | 2026-12-19 → 2026-12-20 · 31 SP | All six stories verified on `test`. Shared PDF deletion remains disabled. |
 | 17 | 2026-12-20 → 2026-12-21 · 26 SP | All six case-answer stories verified on test. |
 | 18 | 2026-12-21 · 26 SP | All five offline document-QA stories verified on test. |
-| 19 | Proposed 2026-12-22 → 2026-12-23 · 26 SP | Find where a case stalled without recording its contents. |
+| 19 | Active from 2026-12-25 · 26 SP | Find where a case stalled without recording its contents. Four lanes running on feature/S19-tracing. |
+| 20 | Planned 2026-12-27 → 2026-12-28 · 26 SP | Show evaluation history, retrieval quality, cost and latency to staff. |
+| 21 | Planned 2026-12-29 → 2026-12-30 · 26 SP | Compare models on identical synthetic cases with a safety gate. |
 
 ---
 
@@ -288,10 +290,10 @@ The owner confirmed PDF scope and own-case customer access on 2026-12-13. The in
 - [ ] S21.1b Run candidates through the provider factory (5 SP, evaluation builder) — Gemini Flash, Groq, Ollama on synthetic scenarios, free tiers only.
 - [ ] S21.1c Safety gate and comparison report (5 SP, safety builder + safety-reviewer) — Zero safety regression, sample size, measured versus estimated cost.
 - [ ] S21.1d Optimize only where measurements justify (3 SP, coordinator + business-analyst) — Decision record or "no change".
-- [ ] S21.1e Staff view, isolation and walkthrough (6 SP, web builder + test-runner) — Benchmark results in AI page with role and browser checks.
+- [ ] S21.1e Staff view, isolation and walkthrough (8 SP, web builder + test-runner) — Benchmark results in AI page with role and browser checks.
 
-- [ ] S19.1a Define safe trace fields (5 SP, backend builder) — Allow only bounded metadata and opaque links.
-- [ ] S19.1b Follow requests, evidence and model calls (5 SP, request builder) — Distinguish actual work from skipped stages.
-- [ ] S19.1c Connect approval, resume and payment verification (8 SP, workflow builder) — Preserve payment truth through retries.
-- [ ] S19.1d Explain failures in a synthetic report (5 SP, evaluation builder) — Identify the first observed failure and gaps.
+- [~] S19.1a Define safe trace fields (5 SP, backend builder) — Allow only bounded metadata and opaque links.
+- [~] S19.1b Follow requests, evidence and model calls (5 SP, request builder) — Distinguish actual work from skipped stages.
+- [~] S19.1c Connect approval, resume and payment verification (8 SP, workflow builder) — Preserve payment truth through retries.
+- [~] S19.1d Explain failures in a synthetic report (5 SP, evaluation builder) — Identify the first observed failure and gaps.
 - [ ] S19.1e Prove outage safety and release readiness (3 SP, test-runner) — Verify privacy, availability and role handoffs.

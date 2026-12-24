@@ -43,7 +43,7 @@ v1 is complete (Sprints 0-6 closed, merged to main at cf6a861, CI green). The ow
 | 18 | 2026-12-21 | [Reproducible document-QA checks](sprints/sprint-18.md) | E20 | 26 |
 | 19 | In progress 2026-12-25 → 2026-12-26 | [Safe tracing and failure attribution](sprints/sprint-19.md) | E20 | 26 |
 | 20 | Proposed 2026-12-27 → 2026-12-28 | [Evaluation API and staff visibility](sprints/sprint-20.md) | E20 | 26 |
-| 21 | Proposed 2026-12-29 → 2026-12-30 | [Controlled benchmark and optimization](sprints/sprint-21.md) | E20 | 24 |
+| 21 | Proposed 2026-12-29 → 2026-12-30 | [Controlled benchmark and optimization](sprints/sprint-21.md) | E20 | 26 |
 | 22 | 2026-12-31 | Carryovers and v3 release merge test to main | E20 | Unsized |
 
 See the [Sprint 15 onward roadmap](sprints/sprint-15-plus-roadmap.md) for the evaluation, tracing and dashboard sequence.

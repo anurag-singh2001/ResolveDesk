@@ -2,6 +2,13 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-24 · S19.1 kickoff, finishing-week plan and browser scenarios
+
+- **Change** — Committed the Sprint 19 diagnostic contract and first span hooks (`app/core/diagnostics.py`, graph, provider client, case-question route, decision fallback) on `feature/S19-tracing`. Fixed an indentation error in the graph's policy span. Added Sprint 20 and 21 drafts, the AI-quality visibility research, and ten browser scenarios in `docs/testing/browser-scenarios.md`. Started four parallel lanes: contract hardening (S19.1a), requests and model calls (S19.1b), approval and payment (S19.1c), and the synthetic report (S19.1d).
+- **Why** — The owner approved a finishing week. Sprints 19–21 run from 25 to 30 December, and the v3 release follows on 31 December. All database-backed checks use the single Neon test database, serialized, to avoid confusion between targets.
+- **Verification** — The unit suite passed on the work in progress: 1006 passed, 1 expected refund-limit skip. Ruff found no issues in `app`. Diagnostics stay off unless a test installs a collector. No integration, browser or evaluation run has been made yet for Sprint 19.
+- **Next** — Merge the lanes one at a time. Run safety review on the approval and payment paths. Run unit, integration, isolation, chaos, evaluation, web and docs checks, plus browser scenarios B1–B8. Then tick stories through scrum verification. The owner writes `label_stage` in the report as a learning task.
+
 ## 2026-12-21 · S19.1 planning and Sprint 18 review
 
 - **Change** — Added five proposed tracing stories and documented the request, resume, payment and evaluation boundaries. No runtime change.

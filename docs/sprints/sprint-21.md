@@ -54,7 +54,7 @@ Owner — coordinator with business analyst. Depends on S21.1c. Proposed — bus
 - Given no material gap, when reviewed, then record "no change" with evidence.
 - Given a proposed change, when applied, then a before/after run on the same dataset shows zero safety regression.
 
-### S21.1e · Staff view, isolation and walkthrough · 6 SP
+### S21.1e · Staff view, isolation and walkthrough · 8 SP
 
 As platform staff I want benchmark results in the AI page so that I can see them without a terminal.
 
@@ -67,7 +67,7 @@ Owner — web builder and test-runner. Depends on S21.1c and Sprint 20 views. Co
 
 ## Capacity
 
-24 SP planned (range 21 to 26 if S21.1d is deferred or S21.1e grows). Lanes: A = S21.1a then S21.1b, B = S21.1c, coordinator = S21.1d and S21.1e. No story exceeds 8 SP. Run at most two heavy processes at once.
+26 SP planned (S21.1e resized from 6 to 8 SP on 2026-12-24 to keep Fibonacci sizing; 23 SP if S21.1d is deferred). Lanes: A = S21.1a then S21.1b, B = S21.1c, coordinator = S21.1d and S21.1e. No story exceeds 8 SP. Run at most two heavy processes at once.
 
 ## Owner decisions needed
 
