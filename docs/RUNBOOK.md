@@ -19,6 +19,9 @@ Recommended `.env` for a demo: `APP_ENV=dev`, `DEMO_AUTH=true` (login page lists
 
 Check it is up: `curl http://localhost:8000/health` → `{"status":"ok"}`.
 
+Open the web app at `http://localhost:5173`. CORS allows only `WEB_ORIGINS` (default
+`http://localhost:5173`), so `http://127.0.0.1:5173` cannot reach the API.
+
 ## Stop
 
 Ctrl+C in both terminals. If a port stays busy, see "Port 5173 already in use" below.
@@ -44,6 +47,14 @@ afterwards.
 | Reload all demo data (destructive) | `make seed TENANT=all` |
 | Simulated clock back to now | Demo controls → Reset clock (Reset demo there is disabled on purpose; use `make seed`) |
 | Retention job | `make retention` (dry run, counts only); `make retention APPLY=1` redacts |
+
+**The shared demo data is never reset during a sprint.** Do not run `make seed` on the demo
+database to fix a test. Browser scenarios that need a refund waiting for a person use synthetic
+orders instead. Add them with `APP_ENV=dev uv run python -m scripts.seed_missing_item_orders`
+(optional `--count 2`). The script runs in dev only. It adds completed orders with one item short,
+with external references starting `DMISS-`, for every tenant folder. It creates no cases,
+proposals or money movement, and running it again skips rows that already exist. Never approve
+the completed read-only demo order `DEMO-BELL-01`.
 
 ## Tests
 
@@ -120,6 +131,11 @@ Optional: `PLATFORM_JWT_TTL_MINUTES` (default 30, token life is the smaller of t
 
 1. Make the hash (bcrypt hashes contain `$`; put it in `.env` between single quotes if your shell expands it): `uv run python -c "import getpass; from app.core.passwords import hash_password; print(hash_password(getpass.getpass()))"`.
 2. Migration 0028 creates the role `resolvedesk_platform` as NOLOGIN with no table rights. Give it a login and a strong password as the DB owner (once per database, the password stays out of the repo): `ALTER ROLE resolvedesk_platform LOGIN PASSWORD '<strong password>';`. Build `PLATFORM_DATABASE_URL` from your existing app URL with that user and password (same host and database, pooled endpoint is fine).
+   Alternatively, use the Neon CLI to get the connection string without printing it. Load it straight
+   into the API process's environment, for example in PowerShell
+   `$env:PLATFORM_DATABASE_URL = (neon connection-string <branch> --project-id <project> --database-name <db> --role-name resolvedesk_platform --pooled)`.
+   Do not echo it, write it to a tracked file or paste it into logs or docs. The role must already
+   have a login, as set in step 2.
 3. Sign in: `POST /platform/auth/login` with `{"email", "password"}`; use the returned bearer token on `GET /platform/tenants`, `/platform/cases`, `/platform/approvals`, `/platform/activity`. A tenant token gets 403 there; a platform token gets 401 on every tenant route.
 4. Five login attempts without a success in 15 minutes give 429. The counter is global (not per IP) and lives in one API process: an attacker can lock the operator out for 15 minutes, and a restart or a second process resets it. So use a long, random, high-entropy password. Failed logins and lockouts are logged (no email or password).
 5. The DB role and its password are per database CLUSTER (roles are cluster-wide on Neon): the demo and test databases share one `resolvedesk_platform` and one password, so a password set for one applies to both.
@@ -132,6 +148,36 @@ The role can read only the `platform_*_v` aggregate views (counts by tenant slug
 Open `http://localhost:5173/platform` (the web app). It has its own sign in (the platform admin email and password from the section above), its own shell and no business navigation. The token is kept in `sessionStorage` under `resolvedesk.platform.session`, separate from the business token; a 401 or 403 clears it. If the platform admin is not set up, the sign in answers 404 and the page says "The platform portal is not enabled".
 
 Pages: Health (businesses, cases, approvals, last system activity), Scheduled jobs (`GET /platform/jobs`, `GET /platform/scheduler-runs`; run history only, it cannot start or stop a job), Logs and alerts (`GET /platform/logs`, `/platform/alerts`), AI performance (`GET /platform/ai-usage`) and Scenario lab (below). Migration 0034 adds the views `platform_llm_usage_v` and `platform_job_runs_v` (sums and counts by business slug, day, provider, model, purpose, outcome, job, status; no ids, no text, no error class), granted only to `resolvedesk_platform`. Cost shows as an estimate (micro-paise rounded down to whole paise).
+
+### Evaluation and benchmark results
+
+The AI performance page has three v3 additions. **Evaluation history** (Sprint 20) lists runs with
+pagination. **Quality** shows document and retrieval quality per business, with the sample size on
+every ratio and "too few" under 30. **Cost provenance** labels cost as estimated from the price table
+and latency as measured with its call count, and shows Unknown rather than zero. **Model benchmarks**
+(Sprint 21) shows run, model, sample size, safety gate, cost label and time. All of this is synthetic
+and advisory. It is never customer satisfaction.
+
+| Variable | Read by | Holds |
+| --- | --- | --- |
+| `EVAL_RESULTS_DIR` | `GET /platform/eval-runs`, `/platform/eval-runs/{id}/quality` | one folder per `evals.document_qa run` output |
+| `BENCHMARK_RESULTS_DIR` | `GET /platform/benchmark-runs`, `/platform/benchmark-comparisons/{id}` | `evals.benchmark` output (`runs/<id>/`) |
+
+When a variable is unset, its section shows "not configured". Keep the two folders separate.
+The API reads both and never writes to them. Restart the API after you set them.
+
+```bash
+uv run python -m evals.document_qa run .test-runs/eval/s22      # offline, no DB or model
+uv run python -m evals.benchmark run .test-runs/bench --stub    # offline, deterministic
+```
+
+**Live benchmark runs** call real providers, so the runner checks four conditions first. It needs
+the `--live` flag, `RESOLVEDESK_BENCHMARK_LIVE=1`, `APP_ENV` set to `dev`, `test` or `local`, and no
+`CI` variable. If any condition fails, it prints "live disabled" and sends nothing. Use free tiers or
+Ollama only. A paid run needs an owner decision recorded in `docs/DECISIONS.md` first. When a
+provider hits a free-tier limit, the runner stops it and labels the result partial. A comparison
+with partial or mismatched runs is refused. Example:
+`RESOLVEDESK_BENCHMARK_LIVE=1 APP_ENV=dev uv run python -m evals.benchmark run .test-runs/bench --live --role classifier --provider groq`.
 
 ### Scenario lab (S10.1)
 
@@ -192,6 +238,20 @@ The API can run the recurring jobs itself. It is OFF unless you set `SCHEDULER_E
 - Error log (`error_logs`): the API installs a logging handler on start (`ERROR_LOG_ENABLED`, default true). It records, per service, level, event code (the logger name), exception class and day, only a COUNT. It never reads the log message, so a name, phone or token cannot land there. Writes are rate limited: the first occurrence is written at once, repeats are counted in memory and written at most every `ERROR_LOG_FLUSH_SECONDS` (10); more than 200 distinct error types in a day collapse into one `overflow` row. The request thread only puts a small key on a bounded queue (full queue: the event is dropped and counted in a `dropped` row); one background thread writes, through its own one-connection engine. A database failure there is swallowed (a warning with the class name), never raised into a request. The app role cannot read `alerts` or `error_logs`: read them as the owner role, or through the platform routes. Nothing deletes old rows yet: trim by hand with the owner role (`DELETE FROM error_logs WHERE day < current_date - 90`).
 - Alerts (`alerts`): the scheduler job `alerts` (`SCHEDULER_ALERTS_INTERVAL_SECONDS`, 300, 0 = off; needs `SCHEDULER_ENABLED`) evaluates five rules: `job_failed` (the latest ok or failed run of a job is failed, within `ALERT_JOB_LOOKBACK_HOURS`), `provider_failure_rate` (failed calls over calls in the last `ALERT_WINDOW_HOURS` above `ALERT_PROVIDER_FAILURE_BPS`, with at least `ALERT_PROVIDER_MIN_CALLS` calls), `escalation_spike` (escalated cases opened in 24 h at least `ALERT_ESCALATION_MIN_COUNT` and above `ALERT_ESCALATION_RATIO_PCT` percent of the prior 7-day daily mean), `eval_regression` (latest `evals/reports/eval-*.md` against the previous: pass rate down by `ALERT_EVAL_DROP_POINTS`), `stuck_job` (a job `running` longer than `ALERT_STUCK_MINUTES`). One open alert per (rule, scope): it is refreshed while the condition holds and resolved when it clears. A rule that could not be read leaves its alerts as they are.
 - Reading: `GET /platform/alerts` and `GET /platform/logs` (platform admin token, audited). Nothing is emailed or posted; look at the portal.
+
+## Windows notes
+
+- **Path length.** Windows limits paths to 260 characters. A benchmark run writes
+  `OUT/runs/<64 hex>/<64 hex>.json`, so keep `OUT` short (`.test-runs/bench`). The runner refuses
+  an output folder that is too deep before it calls any provider. Inside agent worktrees, use a
+  short folder near the drive root.
+- **Run DB test suites serially.** Run `make test`, `make test-isolation` and `make test-chaos` one
+  after another against a database, never in parallel against the same one. For parallel batches,
+  give each worker its own database (`scripts/run_test_batches.py`).
+- **Low memory.** Run at most two heavy processes (pytest, API, Vite) at once. Close agent worktrees
+  you no longer need, along with their dev servers, before a long run. Low-memory kills look like
+  random interruptions mid-suite.
+- Use Git Bash for `make`. In PowerShell, set variables with `$env:NAME = "value"`.
 
 ## Safety reminders
 

@@ -18,7 +18,7 @@ docs-check:
 up: db-check
 
 down:
-	@echo Database is hosted on Neon; nothing to stop.
+	@echo Database is hosted on Neon, nothing to stop.
 
 migrate:
 	uv run alembic upgrade head

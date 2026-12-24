@@ -33,6 +33,7 @@ from app.core.tenancy import TenantContext, load_context
 from app.engine.eligibility import fair_use, order_facts
 from app.engine.offer_state import open_offer
 from app.engine.proposals import policy_current, proposal_hash_is_intact
+from app.engine.voucher_bound import bound_facts
 
 # A decision moves the case on only from these (an escalated or closed case stays put).
 DECIDABLE_CASE_STATUSES = ("awaiting_approval", "executing")
@@ -118,6 +119,14 @@ def lock_case(session: Session, case_id: uuid.UUID) -> Case | None:
         .with_for_update()
         .execution_options(populate_existing=True)
     ).scalar_one_or_none()
+
+
+def lock_customer_of_case(session: Session, case_id: uuid.UUID) -> None:
+    """SELECT ... FOR UPDATE on the case's customer row, held until the transaction ends.
+    Serialises per-customer counts (fair use, voucher bonus) across that customer's cases."""
+    customer_id = session.scalar(select(Case.customer_id).where(Case.id == case_id))
+    if customer_id is not None:
+        session.scalar(select(Customer.id).where(Customer.id == customer_id).with_for_update())
 
 
 def check_usable(approval: Approval | None, proposal: ActionProposal, now: datetime) -> Usability:
@@ -217,12 +226,19 @@ def evaluate_proposal(session, ctx, proposal, now: datetime):
         _, facts = order_facts(session, order_id, exclude_proposal=proposal.id)
     else:
         facts = Facts(settings=effective_settings(session))
+    case = session.get(Case, proposal.case_id)
+    if action.bounded_by_refund and order_id is not None and case is not None:
+        # In place of a refund the voucher is bounded by it (app/engine/voucher_bound.py),
+        # derived from the case and its switch chain, never from the params.
+        facts = bound_facts(
+            session, facts, category=case.category, customer_id=case.customer_id, now=now,
+            after=proposal.id, exclude_proposal=proposal.id, order_id=order_id,
+        )  # fmt: skip
     inp = action.Input.model_validate_json(json.dumps(proposal.params))
     result = action.validate(ctx, inp, facts)
     if not policy_current(session, proposal):
         result = replace(result, ok=False, errors=[*result.errors, "case_policy_changed"])
     if action.counts_as_grant:
-        case = session.get(Case, proposal.case_id)
         usage = fair_use(session, case.customer_id, facts.settings, now, proposal.id)
         result = replace(result, checks={**result.checks, **usage.checks()})
     return action, inp, facts, result
@@ -270,6 +286,11 @@ def decide(
     # Same lock as switching the remedy: if an approver switched this proposal first, it is
     # superseded and nobody may decide it any more (the new proposal has its own decision).
     lock_case(session, proposal.case_id)
+    if decision == "approved" and get_action(proposal.action).bounded_by_refund:
+        # The voucher bonus is limited per customer (voucher_uplift_max_per_90d), counted from
+        # earlier approvals. Two cases of the same customer hold different case locks, so lock
+        # the customer too, before the count: always case -> customer, as auto_decide does.
+        lock_customer_of_case(session, proposal.case_id)
     live, authority = _authority(session, proposal, ctx.user_id)
     if live.membership_id != ctx.membership_id or live.role != ctx.role:
         raise NotFound("proposal not found")
@@ -347,8 +368,7 @@ def auto_decide(
         return None
     # Serialise auto-approvals per customer, so two concurrent ones can't both read the same
     # fair-use count and both pass (the lock is held until this transaction commits).
-    customer_id = session.scalar(select(Case.customer_id).where(Case.id == proposal.case_id))
-    session.scalar(select(Customer.id).where(Customer.id == customer_id).with_for_update())
+    lock_customer_of_case(session, proposal.case_id)
     system = TenantContext(
         tenant_id, uuid.UUID(int=0), uuid.UUID(int=0), "hq_owner", frozenset(), frozenset()
     )

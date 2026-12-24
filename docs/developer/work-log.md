@@ -2,6 +2,63 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-25 · S22.1a Clean-clone check and README fixes
+
+- **Change** — Fixed `make down` under Git Bash (a `;` in the echo split the command). README setup now begins with `uv sync --frozen` and lists the checks that run without a database.
+- **Why** — A fresh clone, following only the README, must work for a new developer.
+- **Verification** — In a clean clone with no `.env`: lint, 2317 unit tests, the web install, build and 363 tests, the docs check, the offline replay and the benchmark stub all passed. The database targets wait for the owner's `.env`.
+- **Next** — The owner copies `.env` into the clone and runs db-check, migrate, seed, the API and one case.
+
+## 2026-12-25 · S22 v3 release documentation
+
+- **Change** — Updated the README with "What's new in v3": tracing, the platform AI page, the model benchmark, voucher sizing and the sign-in landing per role. It also gained a quickstart note that CORS allows localhost only, and offline replay and benchmark stub commands with their result folders. In `docs/RUNBOOK.md`, added how to get `PLATFORM_DATABASE_URL` from the Neon CLI without printing it, `EVAL_RESULTS_DIR` and `BENCHMARK_RESULTS_DIR`, the live benchmark gating, Windows notes (path length, serial DB suites, low memory), the "demo data is never reset" rule and the missing-item seed script. Added a Part 3 v3 walkthrough to `docs/DEMO-SCRIPT.md` that mirrors browser scenarios B1–B5, B7 and the platform AI page. Added the result folders and the seed script to `operations.md`.
+- **Why** — Sprints 19–21 shipped operator-facing settings and commands that only existed in sprint notes and module docstrings.
+- **Verification** — Ran `APP_ENV=test uv run python -m scripts.developer_docs --check` and `uv run pytest -q tests/unit -k doc`. The check exited 0 and 9 tests passed. Commands and flags were checked against `evals/benchmark/__main__.py`, `app/config.py`, `app/api/routes_platform_quality.py` and `scripts/seed_missing_item_orders.py`. The docs contain no secrets, connection strings or passwords. Accounts are named by role only, as the demo script already did.
+- **Next** — Walk Part 3 of the demo script in a browser on the release head. Confirm the Neon CLI example against the installed CLI version. Review the local web `/docs` pages.
+
+## 2026-12-25 · S21.1a–e Controlled model benchmark
+
+- **Change** — Added `evals/benchmark/`: a runner that sends synthetic cases to the classifier and resolver prompt builders through the real `LLMClient` factory, with free tiers only, no database and no stored text. Added pure safety gates and an exact-sign comparison, the `app/core/benchmark_results.py` reader, platform routes `GET /platform/benchmark-runs` and `/platform/benchmark-comparisons/{id}`, and a "Model benchmarks" section on the platform AI page.
+- **Why** — Change a default model only when complete, comparable runs show a material, safe gain. Otherwise record "no change" with the evidence.
+- **Verification** — The unit suite has 2284 passed. Two offline stub runs were byte-identical. Every lane had safety reviews, and the findings were fixed. Free-tier live runs all ended partial, so both comparisons were refused and the decision is no change (see DECISIONS, 25 Dec).
+- **Next** — Investigate the Groq 120b disclosure gate failure and the Gemini Flash escalations, add a path-length check, re-run live runs after the quotas reset, do the browser walkthrough and run the benchmark access isolation tests.
+
+## 2026-12-25 · Sprint 21 benchmark contract and golden fixtures
+
+- **Change** — Froze the lane contract in `docs/sprints/sprint-21-contract.md`. It covers the run folder, manifest, rows, comparison, BMetric, the byte rules and the `evals.benchmark.gates.check` signature. Added `evals/benchmark/labels.py`, which pins `benchmark-labels-v1` and the variant sets `core-v1` (66 variants), `full-v1` (396) and `smoke-v1` (6). Added five golden fixtures in `tests/fixtures/benchmark/` and the optional `benchmark_results_dir` setting.
+- **Why** — Lanes A, B and C build against one shape. Benchmark output stays out of the Sprint 20 reader's folder.
+- **Finding** — `core-v1` has 32 distinct cases, not 33. `DQA-04-scope` is staff-only, and upset and direct share a case. Comparisons on `core-v1` therefore report `n_cases = 32`.
+- **Verification** — `tests/unit/test_benchmark_contract.py` passed (14 tests). The unit suite passed with 2012 passed, 2 skipped and 10 xfailed. `ruff` and `docs-check` are clean.
+- **Next** — Lanes A and B implement against the fixtures. The coordinator adds parity and access-isolation tests after the lanes merge.
+
+## 2026-12-25 · Voucher sizing: measure against the refund actually replaced
+
+- **Change** — The voucher bound's base is now the refund being replaced, not the order's refund cap. For a switch, ask-the-customer request or approval it is the nearest refund proposal in the switch chain. For a customer choice or staff remedy it is the largest refund the rule offers on this order, priced like the resolver prices it. In both cases the base never exceeds the refund cap. The cap is the base only when no concrete refund exists. `Facts.voucher_replaces_refund_paise`, the API's `replaces_refund_paise` and the validation check key `replaces_refund_paise` carry that base. The switch hint now reads "In place of a refund of ₹230.00, so it can be worth up to ₹264.50".
+- **Why** — The browser check found a coffee-chain case where a ₹230 refund under a ₹770 cap allowed a ₹300 voucher, about 30% above the refund replaced.
+- **Verification** — The unit suite passed with 1834 passed, 1 skipped and 10 xfailed. This includes the exact ₹230 / ₹770 / 15% case giving ₹264.50, a refund proposed at the cap, a choice measured against the offered refund, and the cap fallback, all for both tenant packs. `ruff`, `tsc` and the web tests (339 passed) are clean. The updated integration expectations were skipped because there is no test database.
+- **Next** — Run the integration suite on Neon and repeat the browser check on the coffee-chain refund case.
+
+## 2026-12-25 · Voucher sizing: lock order and downgrade re-review
+
+- **Change** — `open_case` now finds the open case without a lock, locks that case, then locks the customer. It re-checks that the case is still open, so a case closed meanwhile is not reused. Every path now locks the case before the customer. The order row lock still prevents duplicate opens. A smaller voucher that is still above the refund cap no longer counts as a self-approved downgrade. No other path locks the customer before a case: erasure locks the customer but only reads cases. `now` stays optional in `decide_remedy` and `remedy_options` because several callers have no request time (baseline, graph, `check_choice`, evals). Those callers fall back to the current time.
+- **Why** — Re-review of `a41366d`. `open_case` locked customer then case, while `decide`, `auto_decide`, `add_reply` and the graph lock case then customer, so the two could deadlock.
+- **Verification** — The unit suite passed with 1820 passed, 1 skipped and 10 xfailed. New tests in `test_open_case_lock_order.py` (3) use a recording session. `ruff` is clean. Two new integration tests, the downgrade guard and the open-case vs approval race, were skipped because there is no test database.
+- **Next** — Run the integration suite on Neon.
+
+## 2026-12-25 · Voucher sizing: safety review follow-up
+
+- **Change** — Approving a voucher now locks the customer row after the case lock and before the checks (`lock_customer_of_case`, the same case → customer order `auto_decide` uses). This stops two cases of one customer from both taking the last bonus. An hq_owner override no longer self-approves a voucher worth more than the refund it replaces, which now waits for a second person. The checks key is now one shared constant (`VOUCHER_UPLIFTED`), and choice pricing uses the request time.
+- **Why** — Review of `066741d`. The bonus count could be passed twice under concurrency, and the bonus should never be one person's decision.
+- **Verification** — `uv run pytest -q tests/unit` passed with 1817 passed, 1 skipped and 10 xfailed. New unit tests cover lock order, the shared key and audit redaction. `ruff check app tests` is clean. New integration tests cover a two-case race, the refused override, zero supersession rows after a refused uplift, and counting an approved uplift once. They were skipped because this worktree has no test database.
+- **Next** — Run the integration tests on Neon. `audit_events.entity_id` has no index, so the bonus count filters by tenant and joins from the customer's approvals. Add an index in a later safety-reviewed migration if audit volume grows.
+
+## 2026-12-25 · Voucher sizing limits: a voucher in place of a refund
+
+- **Change** — New `kind: limit` settings: `voucher_uplift_max_pct` (cloud kitchen 10, coffee chain 15; 0 means no bonus) and `voucher_uplift_max_per_90d` (2). A voucher that replaces a refund, whether switched from a refund (S7.10 or S8.10) or offered by a rule that also offers a refund (S7.9 or `refund_missing`), is capped at floor(refund cap × (100 + pct) / 100). It also stays within `voucher_max_paise` and the order total. After the customer's 90-day bonus count is used up, the cap is the refund cap. A voucher above the refund cap is never auto-approved. The bound lives in `app/engine/voucher_bound.py` and `FreeItemVoucher` (`replacement_cap_paise`), and `evaluate_proposal` applies it from the case and the switch chain. The switch API returns `replaces_refund_paise`. The switch form shows "In place of a refund of up to ₹34.50…", for a range of ₹10.00 to ₹37.95. The "Why this amount" line has a new basis code, `voucher_refund_bound`, and the rules summary adds a note. Standalone vouchers keep their current sizing.
+- **Why** — Staff could switch a ₹34.50 refund (the 50% cap of a ₹69 order) to a ₹69 voucher. The owner wants a voucher worth at most a little more than the refund it replaces, and not every time. Code-enforced settings decide the amount. Policy text only explains it ([research](../research/voucher-policy.md)).
+- **Verification** — `uv run pytest -q tests/unit` passed with 1812 passed, 1 skipped and 10 xfailed. This includes the 53 new tests in `test_voucher_sizing.py` across both tenant packs and the basis rendering tests. `ruff check app tests` is clean. Web `tsc` is clean and `npm test` passed 339 tests, including 2 new `SwitchRemedy` range tests. New and updated integration tests (switch bound and 422, uplift count exhaustion, standalone range, choice labels, rules summary) were collected but skipped, because this worktree has no test database configured. They have not been run yet.
+- **Next** — Run the integration suite on the Neon test database, then do a safety review (money path). Reseed or refresh packs so the stored pack rows carry the new keys. Until then they resolve to no bonus. Run a browser check of the switch form on a refund proposal. The research doc's fair-use reproduction is still open.
+
 ## 2026-12-24 · Sign-in landing and per-person screen reset
 
 - **Change** — After sign-in, the web app returns to the earlier page only if the new person's role can open it (`canOpen` in `web/src/lib/roles.ts`, mirroring the route table). Otherwise it goes to that role's home. The signed-in route tree is keyed by business and person, so every page's in-memory data is rebuilt when someone else signs in on the same tab. Notification read markers were already stored per person.

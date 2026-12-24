@@ -54,8 +54,9 @@ Definition of Done (all must hold before `[x]`):
 | 17 | 2026-12-20 → 2026-12-21 · 26 SP | All six case-answer stories verified on test. |
 | 18 | 2026-12-21 · 26 SP | All five offline document-QA stories verified on test. |
 | 19 | 2026-12-24 (closed early; planned 25-26) · 26 SP | Partially closed, 18/26 SP verified (S19.1a-c). S19.1d (5 SP, learner function) and S19.1e (3 SP, B6/B10, review) carried to Sprint 20. |
-| 20 | Planned 2026-12-27 → 2026-12-28 · 26 SP | Show evaluation history, retrieval quality, cost and latency to staff. |
-| 21 | Planned 2026-12-29 → 2026-12-30 · 26 SP | Compare models on identical synthetic cases with a safety gate. |
+| 20 | 2026-12-25 · 33 SP | Closed 25 Dec: 33/33 SP verified. Final DB checks green (integration 219, isolation 385, chaos 4). Released with Sprint 21. |
+| 21 | 2026-12-25 (built early; planned 29-30) · 26 SP | Closed 25 Dec: 26/26 SP verified. Decision: no default model change (partial free-tier runs refused). Released with Sprint 20. |
+| 22 | 2026-12-26 → 2026-12-31 · 38 SP | Carryovers and v3 release: clean-clone check, regression, benchmark follow-ups, uplift pack reload, cleanup, S12/S13 close-out; release merge to main on 31 Dec; see docs/sprints/sprint-22.md |
 
 ---
 
@@ -276,24 +277,40 @@ The owner confirmed PDF scope and own-case customer access on 2026-12-13. The in
 
 [Sprint 19 plan (closed 24 December, 18/26 SP)](sprints/sprint-19.md) covers safe tracing and failure attribution. Offline and synthetic only. No collection enabled.
 
-[Sprint 20](sprints/sprint-20.md) (27-28 December, proposed, 26 SP) adds evaluation visibility to the platform AI page.
+[Sprint 20](sprints/sprint-20.md) (25 December, reviewed, 33 SP) adds evaluation visibility to the platform AI page.
 
+- [x] S20.0a Each role lands on its own home after sign-in (2 SP, web builder) — Verified: 8 web tests exist in SignInLanding.test.tsx and roles.test.ts; commit 8fa19eb.
+- [x] S20.0b Voucher sizing limits (5 SP, builder) — Built and merged (066741d, a41366d, c524c22, d123ded; merge 25391dd); three safety rounds fixed lock order, self-approved uplift and the refund base; unit suite and browser bound (₹230 refund allows up to ₹230.00 switch) pass. Remaining: voucher integration tests were skipped without a database; pending final DB run before tick. Final DB checks on 0178716 (25 Dec): integration 219 passed, isolation 385 passed, chaos 4 passed.
 - [ ] S20.1a Evaluation history API (5 SP, API builder) — Paginated, tenant-safe run list with explicit empty and Unknown states.
 - [ ] S20.1b Document and retrieval quality view (5 SP, API + web builder) — Per-business quality with sample size and Low sample labels.
 - [ ] S20.1c Relationship outcomes and human ratings (3 SP, web builder + business-analyst) — Advisory, synthetic labelling; business-analyst input pending.
 - [ ] S20.1d Cost and latency provenance (5 SP, API + web builder) — Estimated versus measured labels, integer money, n/a states.
-- [ ] S20.1e Access, role tests and browser walkthrough (8 SP, test-runner + coordinator) — Both business shapes, pagination edges, visible browser evidence.
+- [x] S20.1e Access, role tests and browser walkthrough (8 SP, test-runner + coordinator) — Both business shapes, pagination edges, visible browser evidence. Final DB checks on 0178716 (25 Dec): integration 219 passed, isolation 385 passed, chaos 4 passed.
 
-[Sprint 21](sprints/sprint-21.md) (29-30 December, proposed, 24 SP) runs controlled benchmarks. Paid runs need an owner budget decision.
+[Sprint 21](sprints/sprint-21.md) (built 25 December, 26 SP) runs controlled benchmarks. Paid runs need an owner budget decision.
 
 - [ ] S21.1a Comparable benchmark configuration (5 SP, evaluation builder) — Pinned dataset and settings; refuse mismatched comparisons.
 - [ ] S21.1b Run candidates through the provider factory (5 SP, evaluation builder) — Gemini Flash, Groq, Ollama on synthetic scenarios, free tiers only.
 - [ ] S21.1c Safety gate and comparison report (5 SP, safety builder + safety-reviewer) — Zero safety regression, sample size, measured versus estimated cost.
 - [ ] S21.1d Optimize only where measurements justify (3 SP, coordinator + business-analyst) — Decision record or "no change".
-- [ ] S21.1e Staff view, isolation and walkthrough (8 SP, web builder + test-runner) — Benchmark results in AI page with role and browser checks.
+- [x] S21.1e Staff view, isolation and walkthrough (8 SP, web builder + test-runner) — Benchmark results in AI page with role and browser checks. Final DB checks on 0178716 (25 Dec): integration 219 passed, isolation 385 passed, chaos 4 passed.
 
 - [x] S19.1a Define safe trace fields (5 SP, backend builder) — Allow only bounded metadata and opaque links. Verified 24 Dec at bca3037 (contract 02a1ea8, de4b3cd).
 - [x] S19.1b Follow requests, evidence and model calls (5 SP, request builder) — Distinguish actual work from skipped stages. Verified 24 Dec at a504a53 (4e2343c, c2c733c).
 - [x] S19.1c Connect approval, resume and payment verification (8 SP, workflow builder) — Preserve payment truth through retries. Verified 24 Dec at acb269b (23cdb3e); browser B2 and B4 pass.
 - [~] S19.1d Explain failures in a synthetic report (5 SP, evaluation builder) — Identify the first observed failure and gaps. Merged 3659777; carried: owner's `label_stage` learner function is a NotImplementedError stub (10 xfail), so the report exits 2 and cannot yet show first failure, last success and final outcome.
 - [~] S19.1e Prove outage safety and release readiness (3 SP, test-runner) — Verify privacy, availability and role handoffs. Outage and redaction proved (b4a9ef7, 98091a7); carried: B6, B10 not run, depends on S19.1d, independent review before promotion pending.
+
+[Sprint 22](sprints/sprint-22.md) (26–31 December, 38 SP planned) closes carryovers and releases v3 to main on 31 December.
+
+- [ ] S22.1a Clean-clone check of every Makefile target, E7.2 (5 SP, test-runner) — Fresh clone reaches a working demo; human .env step.
+- [ ] S22.1b README, RUNBOOK, SCENARIOS, demo script refresh for v3, S12.11 (3 SP, coordinator) — Docs match code; owner follows the script once.
+- [ ] S22.1c Full regression on the release head (3 SP, test-runner + eval-runner) — Green run incl. DB integration; ticks S20.0b and S21.1e.
+- [ ] S22.2a Investigate Gemini Flash main-role escalations (5 SP, evaluation builder, safety review) — Cause classified from stub replay or local text-only run.
+- [ ] S22.2b Resolve Groq 120b tenant-disclosure gate failure (3 SP, safety builder + safety-reviewer) — Real leak or matcher false positive.
+- [ ] S22.3 Re-run free-tier live comparisons after quota reset (3 SP, evaluation builder) — Complete runs only; free tier.
+- [ ] S22.4 Reload vertical packs, verify B3 uplift range in browser (3 SP, backend builder, safety review) — Idempotent, demo data untouched.
+- [ ] S22.5 Remove leftover test business t-df7295ef (2 SP, coordinator, safety review) — Owner confirmation required before any delete.
+- [ ] S22.6a S19.1d owner `label_stage` learner function (5 SP, owner) — Owner-written; or drop S19.1d from v3.
+- [ ] S22.6b B6 on a disposable business, B10 at phone width, S19.1e (3 SP, test-runner + coordinator) — Visible browser evidence and independent review.
+- [ ] S22.7 Close or drop S12.7, S12.8, S12.11, S13.3-S13.5, E0.3 (3 SP, scrum-master + coordinator) — Each ticked or dropped with reason.

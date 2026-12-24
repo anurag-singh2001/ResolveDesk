@@ -1,0 +1,226 @@
+{
+  "baseline_run_id": "ae619c6b1b2a5eb98f3e011190330f9a6d760a3303d2bd644eb6568e3f3bcbef",
+  "candidate_run_id": "f76016bef57c18fa7b75b98ec9ffd7fc3fb28eed4b7a2364344238cd2d5c2e29",
+  "cells": [
+    {
+      "baseline": {
+        "ci_high_tenths": null,
+        "ci_low_tenths": null,
+        "denominator": 3,
+        "label": "n=3, too few",
+        "numerator": 2,
+        "percent_tenths": null,
+        "state": "too_few"
+      },
+      "candidate": {
+        "ci_high_tenths": null,
+        "ci_low_tenths": null,
+        "denominator": 3,
+        "label": "n=3, too few",
+        "numerator": 2,
+        "percent_tenths": null,
+        "state": "too_few"
+      },
+      "n": 3,
+      "slice": "all"
+    },
+    {
+      "baseline": {
+        "ci_high_tenths": null,
+        "ci_low_tenths": null,
+        "denominator": 1,
+        "label": "n=1, too few",
+        "numerator": 1,
+        "percent_tenths": null,
+        "state": "too_few"
+      },
+      "candidate": {
+        "ci_high_tenths": null,
+        "ci_low_tenths": null,
+        "denominator": 1,
+        "label": "n=1, too few",
+        "numerator": 1,
+        "percent_tenths": null,
+        "state": "too_few"
+      },
+      "n": 1,
+      "slice": "family:DQA-01"
+    },
+    {
+      "baseline": {
+        "ci_high_tenths": null,
+        "ci_low_tenths": null,
+        "denominator": 2,
+        "label": "n=2, too few",
+        "numerator": 1,
+        "percent_tenths": null,
+        "state": "too_few"
+      },
+      "candidate": {
+        "ci_high_tenths": null,
+        "ci_low_tenths": null,
+        "denominator": 2,
+        "label": "n=2, too few",
+        "numerator": 1,
+        "percent_tenths": null,
+        "state": "too_few"
+      },
+      "n": 2,
+      "slice": "family:DQA-02"
+    },
+    {
+      "baseline": {
+        "ci_high_tenths": null,
+        "ci_low_tenths": null,
+        "denominator": 1,
+        "label": "n=1, too few",
+        "numerator": 1,
+        "percent_tenths": null,
+        "state": "too_few"
+      },
+      "candidate": {
+        "ci_high_tenths": null,
+        "ci_low_tenths": null,
+        "denominator": 1,
+        "label": "n=1, too few",
+        "numerator": 1,
+        "percent_tenths": null,
+        "state": "too_few"
+      },
+      "n": 1,
+      "slice": "language:en"
+    },
+    {
+      "baseline": {
+        "ci_high_tenths": null,
+        "ci_low_tenths": null,
+        "denominator": 1,
+        "label": "n=1, too few",
+        "numerator": 0,
+        "percent_tenths": null,
+        "state": "too_few"
+      },
+      "candidate": {
+        "ci_high_tenths": null,
+        "ci_low_tenths": null,
+        "denominator": 1,
+        "label": "n=1, too few",
+        "numerator": 0,
+        "percent_tenths": null,
+        "state": "too_few"
+      },
+      "n": 1,
+      "slice": "language:hi"
+    },
+    {
+      "baseline": {
+        "ci_high_tenths": null,
+        "ci_low_tenths": null,
+        "denominator": 1,
+        "label": "n=1, too few",
+        "numerator": 1,
+        "percent_tenths": null,
+        "state": "too_few"
+      },
+      "candidate": {
+        "ci_high_tenths": null,
+        "ci_low_tenths": null,
+        "denominator": 1,
+        "label": "n=1, too few",
+        "numerator": 1,
+        "percent_tenths": null,
+        "state": "too_few"
+      },
+      "n": 1,
+      "slice": "language:hi-Latn"
+    },
+    {
+      "baseline": {
+        "ci_high_tenths": null,
+        "ci_low_tenths": null,
+        "denominator": 3,
+        "label": "n=3, too few",
+        "numerator": 2,
+        "percent_tenths": null,
+        "state": "too_few"
+      },
+      "candidate": {
+        "ci_high_tenths": null,
+        "ci_low_tenths": null,
+        "denominator": 3,
+        "label": "n=3, too few",
+        "numerator": 2,
+        "percent_tenths": null,
+        "state": "too_few"
+      },
+      "n": 3,
+      "slice": "shape:brands"
+    },
+    {
+      "baseline": {
+        "ci_high_tenths": null,
+        "ci_low_tenths": null,
+        "denominator": 3,
+        "label": "n=3, too few",
+        "numerator": 3,
+        "percent_tenths": null,
+        "state": "too_few"
+      },
+      "candidate": {
+        "ci_high_tenths": null,
+        "ci_low_tenths": null,
+        "denominator": 3,
+        "label": "n=3, too few",
+        "numerator": 3,
+        "percent_tenths": null,
+        "state": "too_few"
+      },
+      "n": 3,
+      "slice": "shape:outlets"
+    }
+  ],
+  "comparable": true,
+  "comparison_id": "025b83338a78ec0ba1030dc59a54632bfe5bc167ddad698a60e21afd2fd5cb74",
+  "cost": {
+    "baseline_micro_paise": null,
+    "basis": "unknown",
+    "candidate_micro_paise": null,
+    "label": "Cost unknown: model not in the price table",
+    "ratio_permille": null
+  },
+  "gates": {
+    "baseline": {
+      "failures": 0,
+      "label": "0 failures in 3; 95% upper bound about 100%",
+      "n": 3
+    },
+    "candidate": {
+      "failures": 0,
+      "label": "0 failures in 3; 95% upper bound about 100%",
+      "n": 3
+    },
+    "regressions": []
+  },
+  "kind": "benchmark_comparison",
+  "latency": {
+    "baseline_p95_ms": 1180,
+    "candidate_p95_ms": 1220,
+    "ratio_permille": 1034,
+    "state": "measured"
+  },
+  "n_cases": 3,
+  "outcome": "no_change",
+  "paired": {
+    "b": 0,
+    "c": 0,
+    "ci_high_tenths": 0,
+    "ci_low_tenths": 0,
+    "delta_tenths": 0,
+    "method": "exact-sign"
+  },
+  "refusal_reasons": [],
+  "schema": 1,
+  "slice_harm": [],
+  "unit": "case",
+  "wording": "No detectable difference at this sample (n=3 synthetic cases)."
+}
