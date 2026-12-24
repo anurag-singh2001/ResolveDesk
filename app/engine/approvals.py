@@ -232,7 +232,7 @@ def evaluate_proposal(session, ctx, proposal, now: datetime):
         # derived from the case and its switch chain, never from the params.
         facts = bound_facts(
             session, facts, category=case.category, customer_id=case.customer_id, now=now,
-            after=proposal.id, exclude_proposal=proposal.id,
+            after=proposal.id, exclude_proposal=proposal.id, order_id=order_id,
         )  # fmt: skip
     inp = action.Input.model_validate_json(json.dumps(proposal.params))
     result = action.validate(ctx, inp, facts)

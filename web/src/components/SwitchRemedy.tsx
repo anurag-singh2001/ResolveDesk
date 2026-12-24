@@ -162,8 +162,8 @@ export function SwitchRemedy({ proposal }: { proposal: PendingApproval }) {
                     {a.replaces_refund_paise != null && (
                       <span className="block text-xs text-muted-foreground">
                         {a.max_paise > a.replaces_refund_paise
-                          ? `In place of a refund of up to ${formatPaise(a.replaces_refund_paise)}, so only a small bonus is allowed. Above ${formatPaise(a.replaces_refund_paise)}, a different approver decides.`
-                          : `In place of a refund of up to ${formatPaise(a.replaces_refund_paise)}, so it cannot be worth more than that refund.`}
+                          ? `In place of a refund of ${formatPaise(a.replaces_refund_paise)}, so it can be worth up to ${formatPaise(a.max_paise)}. Above ${formatPaise(a.replaces_refund_paise)}, a different approver decides.`
+                          : `In place of a refund of ${formatPaise(a.replaces_refund_paise)}, so it cannot be worth more than that refund.`}
                       </span>
                     )}
                   </span>

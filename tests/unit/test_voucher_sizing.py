@@ -30,7 +30,7 @@ def _facts(s, refund_cap, used=0, total=ORDER):
     return Facts(
         settings=s,
         order_total_paise=total,
-        voucher_refund_cap_paise=refund_cap,
+        voucher_replaces_refund_paise=refund_cap,
         voucher_uplifts_90d=used,
     )
 
@@ -144,7 +144,7 @@ def test_validation_rejects_a_voucher_above_the_bound_with_a_plain_reason(tenant
     _, _, result = _check(facts, 3796)
     assert not result.ok
     assert any("refund it replaces" in e and "₹37.95" in e for e in result.errors)
-    assert result.checks["refund_cap_paise"] == 3450
+    assert result.checks["replaces_refund_paise"] == 3450
     assert result.checks["voucher_replacement_cap_paise"] == 3795
 
 
@@ -249,8 +249,10 @@ def test_resolver_bound_that_does_not_bind_changes_nothing(tenant):
 def test_facts_bound_is_immutable_and_explicit(tenant):
     _, s = _settings(tenant)
     plain = Facts(settings=s, order_total_paise=ORDER)
-    bound = replace(plain, voucher_refund_cap_paise=3450)
-    assert plain.voucher_refund_cap_paise is None and bound.voucher_refund_cap_paise == 3450
+    bound = replace(plain, voucher_replaces_refund_paise=3450)
+    assert (
+        plain.voucher_replaces_refund_paise is None and bound.voucher_replaces_refund_paise == 3450
+    )
 
 
 # --- review follow-ups: one checks key, redaction, lock order ---------------------------------
@@ -299,3 +301,104 @@ def test_approving_a_bounded_voucher_locks_case_then_customer(monkeypatch, actio
         ctx = type("Ctx", (), {"user_id": uuid.uuid4()})()
         approvals.decide(None, ctx, proposal.id, decision, None)
     assert order == want
+
+
+# --- the base is the refund actually replaced, not the refund cap ------------------------------
+
+
+def _total_for_cap(s, cap_paise):
+    """An order total whose refund cap (refund_max_percent of it) is exactly `cap_paise`."""
+    pct = s["refund_max_percent"]
+    assert (cap_paise * 100) % pct == 0
+    return cap_paise * 100 // pct
+
+
+def _bound_with(monkeypatch, s, total, *, chain=None, offers=False, offered=None, used=0):
+    from app.engine import voucher_bound
+
+    monkeypatch.setattr(voucher_bound, "chain_refund_paise", lambda *a: chain)
+    monkeypatch.setattr(voucher_bound, "rule_offers_refund", lambda *a: offers)
+    monkeypatch.setattr(voucher_bound, "offered_refund_paise", lambda *a: offered)
+    monkeypatch.setattr(voucher_bound, "uplifts_90d", lambda *a: used)
+    facts = Facts(settings=s, order_total_paise=total, refundable_paise=total)
+    return voucher_bound.bound_facts(
+        None, facts, category="c", customer_id=uuid.uuid4(), after=uuid.uuid4(), order_id=None
+    )
+
+
+def test_a_rs_230_refund_under_a_rs_770_cap_allows_at_most_rs_264_50_at_15_percent(
+    tenant, monkeypatch
+):
+    """The browser case: the voucher is measured against the Rs 230 refund being switched,
+    not the Rs 770 the refund cap would allow, nor the Rs 300 voucher limit."""
+    _, s = _settings(tenant, voucher_uplift_max_pct=15, voucher_max_paise=30000)
+    facts = _bound_with(monkeypatch, s, _total_for_cap(s, 77000), chain=23000)
+    assert facts.voucher_replaces_refund_paise == 23000
+    assert replacement_cap_paise(facts) == 26450
+    rng = get_action("free_item_voucher")().amount_range(facts)
+    assert (rng.max_paise, rng.replaces_refund_paise) == (26450, 23000)
+    assert not _check(facts, 26451)[2].ok and _check(facts, 26450)[2].ok
+
+
+def test_a_refund_proposed_at_the_cap_keeps_the_cap_as_base(tenant, monkeypatch):
+    _, s = _settings(tenant, voucher_uplift_max_pct=10)
+    total = _total_for_cap(s, 3450)
+    facts = _bound_with(monkeypatch, s, total, chain=3450)
+    assert facts.voucher_replaces_refund_paise == 3450
+    assert replacement_cap_paise(facts) == 3795
+    rng = get_action("free_item_voucher")().amount_range(facts)
+    assert rng.max_paise == min(3795, total)  # the order total still applies on top
+
+
+def test_a_replaced_refund_above_the_cap_is_measured_at_the_cap(tenant, monkeypatch):
+    _, s = _settings(tenant, voucher_uplift_max_pct=10)
+    facts = _bound_with(monkeypatch, s, _total_for_cap(s, 3000), chain=5000)
+    assert facts.voucher_replaces_refund_paise == 3000
+
+
+def test_a_customer_choice_is_measured_against_the_refund_offered(tenant, monkeypatch):
+    _, s = _settings(tenant, voucher_uplift_max_pct=10)
+    total = _total_for_cap(s, 77000)
+    facts = _bound_with(monkeypatch, s, total, offers=True, offered=23000)
+    assert facts.voucher_replaces_refund_paise == 23000
+    assert replacement_cap_paise(facts) == 25300
+
+
+def test_the_refund_cap_is_used_only_when_no_concrete_refund_exists(tenant, monkeypatch):
+    _, s = _settings(tenant, voucher_uplift_max_pct=10)
+    total = _total_for_cap(s, 3450)
+    facts = _bound_with(monkeypatch, s, total, offers=True, offered=None)
+    assert facts.voucher_replaces_refund_paise == 3450
+
+
+def test_no_refund_anywhere_leaves_a_standalone_voucher(tenant, monkeypatch):
+    _, s = _settings(tenant)
+    facts = _bound_with(monkeypatch, s, ORDER, chain=None, offers=False)
+    assert facts.voucher_replaces_refund_paise is None
+
+
+def test_the_offered_refund_is_priced_like_the_resolvers_refund_option(tenant, monkeypatch):
+    from app.core.verticals import RefundPercentOption, rule_options
+    from app.engine import voucher_bound
+
+    pack, s = _settings(tenant)
+    choice = next(
+        (
+            (cat, o)
+            for cat, rule in pack.remedies.items()
+            for o in rule_options(rule)
+            if isinstance(o, RefundPercentOption)
+        ),
+        None,
+    )
+    if choice is None:
+        pytest.skip("this pack offers no percent refund")
+    category, option = choice
+    monkeypatch.setattr(voucher_bound, "tenant_pack", lambda session: pack)
+    s = {**s, "refund_channel": "tenant_gateway"}
+    facts = Facts(settings=s, order_total_paise=154000, refundable_paise=154000)
+    pct = min(option.refund_percent, s["refund_max_percent"])
+    want = percent_of(154000, pct)
+    assert voucher_bound.offered_refund_paise(None, category, facts, None) == want
+    tight = replace(facts, refundable_paise=1000)  # the refundable balance caps it, as a refund
+    assert voucher_bound.offered_refund_paise(None, category, tight, None) == 1000

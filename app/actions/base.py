@@ -37,9 +37,10 @@ class Facts:
     refunded_paise: int = 0  # held or paid by other proposals on this order
     vouchers_on_order: int = 0  # issued or in flight, from other proposals on this order
     # Set only when a voucher would replace a refund (a switch from a refund, or a rule that
-    # offers the customer a refund): the most that refund may be. None: a standalone voucher.
+    # offers the customer a refund): the refund it replaces (that proposal's amount, or the
+    # refund offered, within the refund cap). None: a standalone voucher.
     # Filled by app/engine/voucher_bound.py from the case, never from input.
-    voucher_refund_cap_paise: int | None = None
+    voucher_replaces_refund_paise: int | None = None
     # Vouchers above the refund they replaced, approved for this customer in the last 90 days.
     voucher_uplifts_90d: int = 0
 
@@ -90,7 +91,7 @@ class Action(ABC):
     # customer for the fair-use check (app/engine/eligibility.py, fair_use).
     counts_as_grant: ClassVar[bool] = False
     # Whether, in place of a refund, the amount is bounded by that refund (the engine then
-    # fills Facts.voucher_refund_cap_paise; see app/engine/voucher_bound.py).
+    # fills Facts.voucher_replaces_refund_paise; see app/engine/voucher_bound.py).
     bounded_by_refund: ClassVar[bool] = False
 
     @abstractmethod

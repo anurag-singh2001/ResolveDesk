@@ -119,10 +119,11 @@ def test_options_are_computed_by_code_with_timing_from_settings(api, ctx, app_en
     assert by_kind["refund"]["approval"] == "team"  # refunds are never auto-approved
     assert by_kind["voucher"]["amount_paise"] <= ctx["total"]  # S7.8: never above what was paid
     cap = facts.settings["voucher_auto_approve_max_paise"]
-    # The rule offers a refund, so the voucher is bounded by the refund cap plus a small bonus,
+    # The rule offers a refund, so the voucher is bounded by THAT refund plus a small bonus,
     # and a voucher above the refund cap always waits for a person (owner decision 2026-12-24).
     refund_cap = percent_of(ctx["total"], facts.settings["refund_max_percent"])
     refund_cap = max(0, refund_cap - facts.refunded_paise)
+    refund_cap = min(refund_cap, by_kind["refund"]["amount_paise"])  # the refund offered
     bonus = plus_percent(refund_cap, facts.settings.get("voucher_uplift_max_pct", 0))
     assert by_kind["voucher"]["amount_paise"] <= bonus
     assert (by_kind["voucher"]["approval"] == "instant") == (

@@ -135,7 +135,17 @@ def test_every_category_summary_equals_what_the_rule_allows(app_engine, sample):
                 if cat.voucher_uplift_pct is not None:  # the rule offers a refund too
                     refund_cap = percent_of(order.total_paise, facts.settings["refund_max_percent"])
                     refund_cap = max(0, refund_cap - facts.refunded_paise)
-                    bound = plus_percent(refund_cap, cat.voucher_uplift_pct)
+                    offered = [  # the refunds this rule offers on this order
+                        min(percent_of(order.total_paise, ln.percent), facts.refundable_paise)
+                        if ln.kind == "refund"
+                        else min(percent_of(order.total_paise, ln.percent), missing,
+                                 facts.refundable_paise)
+                        for ln in cat.options
+                        if ln.kind in ("refund", "refund_missing")
+                    ]  # fmt: skip
+                    offered = [a for a in offered if a > 0]
+                    base = min(refund_cap, max(offered)) if offered else refund_cap
+                    bound = plus_percent(base, cat.voucher_uplift_pct)
                 _check_line(line, remedy, order.total_paise, facts.refundable_paise, missing, bound)
                 checked += 1
         assert checked, "the pack must map at least one category to a rule"
