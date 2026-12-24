@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 
 from app.core import audit, events
 from app.core.db import tenant_session
+from app.core.diagnostics import span
 from app.core.models import ActionProposal, Approval, Case, DomainEvent, Execution
 from app.engine.approvals import auto_decide
 from app.engine.dispatch import EXECUTORS, system_context
@@ -33,6 +34,71 @@ log = logging.getLogger(__name__)
 # Case statuses the engine may move to "escalated": never one a person already closed,
 # resolved, or that is already escalated.
 ESCALATABLE = ("open", "investigating", "awaiting_info", "awaiting_approval", "executing")
+
+# Diagnostics only (S19.1c): how a returned code is observed. Never read back by any decision.
+EXECUTION_OBSERVED = {
+    "executed": ("ok", "none"),
+    "declined": ("rejected", "human"),
+    "pending": ("wait", "approval"),
+    "escalated": ("rejected", "blocked"),
+    "approved": ("skipped", "unsupported"),  # no executor for this action
+}
+OUTCOME_OBSERVED = {
+    "resolved": ("ok", "none"),
+    "executed": ("ok", "none"),
+    "approved": ("ok", "none"),
+    "processing": ("pending", "processing"),
+    "escalated": ("rejected", "escalated"),
+    "declined": ("rejected", "declined"),
+    "pending": ("wait", "approval"),
+    "skipped": ("skipped", "none"),
+}
+
+
+def observed_outcome(outcome) -> tuple[str, str]:
+    """(result, reason) for a lifecycle outcome code; anything else is an observation gap."""
+    return OUTCOME_OBSERVED.get(outcome, ("unknown", "gap"))
+
+
+def _observed(verdict: VerifyResult) -> tuple[str, str]:
+    """Pure: how a verification verdict is observed. Only a verified success of the payment
+    the provider holds is verified_success; a timeout, a missing readback, a wrong reference or
+    a one-paise difference never is (hard rule 7)."""
+    if verdict.status == "verified":
+        if verdict.execution_status == "succeeded":
+            return "ok", "verified_success"
+        if verdict.execution_status == "failed":
+            return "ok", "verified_failure"
+        return "unknown", "gap"
+    if verdict.status == "mismatch":
+        return "rejected", "mismatch"
+    if verdict.status == "unknown":
+        return "unknown", "unavailable" if "unavailable" in verdict.detail else "timeout"
+    if verdict.execution_status is None:  # pending: nothing executed to verify
+        return "unknown", "missing"
+    if verdict.execution_status == "unknown":  # the send timed out: no answer yet
+        return "unknown", "timeout"
+    return "pending", "processing"
+
+
+def _voucher_observed(status) -> tuple[str, str]:
+    """Pure: how the voucher verify step is observed. It reads the stored execution status
+    only (no amount/reference readback), so it never claims verified_success."""
+    if status == "succeeded":
+        return "ok", "none"
+    if status == "failed":
+        return "rejected", "escalated"
+    if status is None:  # nothing executed to check
+        return "unknown", "missing"
+    if status == "unknown":  # the send timed out: no answer yet
+        return "unknown", "timeout"
+    return "pending", "processing"
+
+
+# Diagnostics only: a reconcile that could not run. A missing proposal or executor leaves
+# the case processing (nothing was refused); an executor refusal is blocked.
+RECONCILE_MISSING = ("wait", "processing")
+RECONCILE_REFUSED = ("rejected", "blocked")
 
 
 def proposal_made(
@@ -74,6 +140,13 @@ def execute_approved(
     executed | declined | escalated | pending (no approval committed yet) | approved (no
     executor for this action). Safe to repeat: every executor reuses its stable key and asks
     the provider by key before ever sending again. Never called inside a transaction."""
+    with span("execution") as step:
+        result = _execute_approved(engine, tenant_id, proposal_id, now)
+        step.finish(*EXECUTION_OBSERVED.get(result, ("unknown", "gap")))
+    return result
+
+
+def _execute_approved(engine, tenant_id, proposal_id, now) -> str:
     with tenant_session(tenant_id, engine) as s:
         proposal = s.get(ActionProposal, proposal_id)
         if proposal is None:
@@ -107,19 +180,35 @@ def verify_executed(engine: Engine, tenant_id: uuid.UUID, proposal_id: uuid.UUID
     provider by key first). So the verdict is the provider-confirmed execution status; the
     voucher executor moved the case, and this step emits case.verified for the customer
     update. A timeout stays 'processing', never 'issued' (hard rule 7)."""
+    with span("verification") as step:
+        outcome, verdict = _verify_executed(engine, tenant_id, proposal_id)
+        if isinstance(verdict, VerifyResult):
+            step.finish(*_observed(verdict))
+        else:  # a voucher's (result, reason), or None when the proposal is missing
+            step.finish(*(verdict or ("rejected", "absent")))
+    return outcome
+
+
+def _verify_executed(
+    engine, tenant_id, proposal_id
+) -> tuple[str, VerifyResult | tuple[str, str] | None]:
+    """The verify step and what it rests on, for diagnostics only: a refund's verdict, or a
+    voucher's (result, reason) pair, which never claims a provider verification."""
     with tenant_session(tenant_id, engine) as s:
         proposal = s.get(ActionProposal, proposal_id)
         if proposal is None:
-            return "escalated"
+            return "escalated", None
         action, case_id = proposal.action, proposal.case_id
         status = s.scalar(select(Execution.status).where(Execution.proposal_id == proposal_id))
     if action == "refund":
         verdict: VerifyResult = verify_refund(engine, system_context(tenant_id), proposal_id)
         if verdict.status == "verified" and verdict.execution_status == "succeeded":
-            return "resolved"
+            return "resolved", verdict
         if verdict.status in ("verified", "mismatch"):  # failed, or the records disagree
-            return "escalated"
-        return "processing"
+            return "escalated", verdict
+        return "processing", verdict
+    # The voucher executor's answer is the provider's record fetched by key (see above).
+    seen_as = _voucher_observed(status)
     if status == "succeeded":
         with tenant_session(tenant_id, engine) as s:
             case = s.scalar(select(Case).where(Case.id == case_id).with_for_update())
@@ -133,10 +222,10 @@ def verify_executed(engine: Engine, tenant_id: uuid.UUID, proposal_id: uuid.UUID
             if case.status == "resolved" and seen is None:  # only on the transition
                 events.emit(s, tenant_id, "case.verified", case_id,
                             {"proposal_id": str(proposal_id), "status": "confirmed"})  # fmt: skip
-        return "resolved"
+        return "resolved", seen_as
     if status == "failed":
-        return "escalated"
-    return "processing"
+        return "escalated", seen_as
+    return "processing", seen_as
 
 
 def execute_and_verify(
@@ -152,19 +241,27 @@ def reconcile_and_verify(engine: Engine, tenant_id: uuid.UUID, proposal_id: uuid
     """For an execution left unknown/processing: ask the provider by key (never a new key,
     never a first send for a refund), then verify. A quarantined refund stays quarantined
     (no escalation here)."""
+    with span("reconcile") as step:
+        outcome, seen = _reconcile_and_verify(engine, tenant_id, proposal_id)
+        step.finish(*(seen or observed_outcome(outcome)))
+    return outcome
+
+
+def _reconcile_and_verify(engine, tenant_id, proposal_id) -> tuple[str, tuple[str, str] | None]:
+    """The outcome, and an explicit observation when reconcile could not run (else None)."""
     with tenant_session(tenant_id, engine) as s:
         proposal = s.get(ActionProposal, proposal_id)
         if proposal is None or proposal.action not in EXECUTORS:
-            return "processing"
+            return "processing", RECONCILE_MISSING
         action, case_id = proposal.action, proposal.case_id
     _, reconcile = EXECUTORS[action]
     try:
         result = reconcile(engine, system_context(tenant_id), proposal_id)
     except ExecutionRefused as exc:
         log.info("%s %s not reconciled: %s", action, proposal_id, exc.reason)
-        return "processing"
+        return "processing", RECONCILE_REFUSED
     _executed(engine, tenant_id, case_id, proposal_id, result)
-    return verify_executed(engine, tenant_id, proposal_id)
+    return verify_executed(engine, tenant_id, proposal_id), None
 
 
 def _executed(engine, tenant_id, case_id, proposal_id, result) -> None:

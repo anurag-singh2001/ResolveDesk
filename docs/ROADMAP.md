@@ -41,6 +41,10 @@ v1 is complete (Sprints 0-6 closed, merged to main at cf6a861, CI green). The ow
 | 12 | TBD | UI revamp completion, polish, full walkthrough, merge to main | E19 | ~30 (unsized, set at planning) |
 | 17 | 2026-12-20 → 2026-12-21 | [Trusted case answers](sprints/sprint-17.md) | E20 | 26 |
 | 18 | 2026-12-21 | [Reproducible document-QA checks](sprints/sprint-18.md) | E20 | 26 |
+| 19 | Closed 2026-12-24 (18/26 SP) | [Safe tracing and failure attribution](sprints/sprint-19.md) | E20 | 26 |
+| 20 | Proposed 2026-12-27 → 2026-12-28 | [Evaluation API and staff visibility](sprints/sprint-20.md) | E20 | 26 |
+| 21 | Proposed 2026-12-29 → 2026-12-30 | [Controlled benchmark and optimization](sprints/sprint-21.md) | E20 | 26 |
+| 22 | 2026-12-31 | Carryovers and v3 release merge test to main | E20 | Unsized |
 
 See the [Sprint 15 onward roadmap](sprints/sprint-15-plus-roadmap.md) for the evaluation, tracing and dashboard sequence.
 
@@ -60,6 +64,7 @@ See the [Sprint 15 onward roadmap](sprints/sprint-15-plus-roadmap.md) for the ev
 | 13 | 28 | 13 | S13.1 and S13.2 verified. See the [Sprint 13 acceptance review](sprints/sprint-13.md#acceptance-review-9-december-2026) for the remaining 15 SP. |
 | 17 | 26 | 26 | Six stories verified. Customer handoff, history and refund alerts followed in c184268 without additional points. |
 | 18 | 26 | 26 | Five stories verified at 63c0329. Two identical offline runs. Independent ratings remain open. |
+| 19 | 26 | 18 | S19.1a-c ticked at acb269b. S19.1d (5 SP, `label_stage` learner stub) and S19.1e (3 SP, B6/B10 and independent review) carried. |
 
 Capacity assumption: about 40 SP per 2-day sprint with 2-3 parallel builders. Revise from actual velocity after Sprint 7.
 

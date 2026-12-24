@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.actions.base import registered_actions
 from app.api.decision_sources import SourceOut, decision_sources
 from app.api.deps import get_clock, get_db_engine, not_found, require_staff, tenant_db
+from app.core.diagnostics import detached, span
 from app.core.models import (
     ActionProposal,
     Approval,
@@ -33,6 +34,7 @@ from app.engine.approvals import (
 from app.engine.case_messages import first_customer_message
 from app.engine.dispatch import executable, run_approved
 from app.engine.dispatch import reconcile as reconcile_execution
+from app.engine.lifecycle import observed_outcome
 from app.engine.offer_state import queue_reasons
 from app.engine.offer_view import staff_offer
 from app.engine.release import check_release, release_refund
@@ -218,15 +220,19 @@ class DecisionOut(BaseModel):
     execution: str  # what happens next: queued | none
 
 
-def run_execution(engine: Engine, ctx: TenantContext, proposal_id: uuid.UUID, action: str) -> None:
+def run_execution(
+    engine: Engine, ctx: TenantContext, proposal_id: uuid.UUID, action: str
+) -> str | None:
     """Execute, then verify, through the single execution path (dispatch.run_approved ->
     lifecycle). Runs after the response, once the request's transaction has committed: the
     provider is never called while a DB transaction is open (hard rule 5). Refusals and
-    escalations are recorded in the DB/audit; nothing is raised to anyone."""
+    escalations are recorded in the DB/audit; nothing is raised to anyone. Returns the
+    lifecycle outcome, or None when it failed (diagnostics only)."""
     try:
-        run_approved(engine, ctx.tenant_id, proposal_id, action)
+        return run_approved(engine, ctx.tenant_id, proposal_id, action)
     except Exception:
         log.exception("%s %s: execute/verify failed", action, proposal_id)
+        return None
 
 
 def _after_decision(
@@ -242,7 +248,10 @@ def _after_decision(
         log.exception("case %s: resuming the workflow after the decision failed", case_id)
         out = {"outcome": "skipped"}
     if approved and out.get("outcome") == "skipped" and executable(action):
-        run_execution(engine, ctx, proposal_id, action)
+        # Observed apart from the skipped resume; finishes with the actual outcome.
+        with span("fallback") as step:
+            outcome = run_execution(engine, ctx, proposal_id, action)
+            step.finish(*observed_outcome(outcome))
 
 
 @router.post("/approvals/{proposal_id}/decision")
@@ -273,7 +282,13 @@ def post_decision(
     # Resume the case's paused workflow, or run the execution path: after this request
     # commits (always queued: a rejection must finish a paused thread too).
     background.add_task(
-        _after_decision, engine, ctx, proposal.case_id, proposal_id, proposal.action, approved
+        detached(_after_decision),
+        engine,
+        ctx,
+        proposal.case_id,
+        proposal_id,
+        proposal.action,
+        approved,
     )
     return DecisionOut(
         proposal_id=proposal_id,
@@ -389,7 +404,9 @@ def post_switch(
     # When approved, the paused workflow follows the switch and runs the new proposal, after
     # this request commits (hard rule 5).
     if result.approval is not None:
-        background.add_task(_after_decision, engine, ctx, new.case_id, new.id, new.action, True)
+        background.add_task(
+            detached(_after_decision), engine, ctx, new.case_id, new.id, new.action, True
+        )
     return SwitchOut(
         old_proposal_id=result.old_proposal_id,
         proposal_id=new.id,
@@ -427,7 +444,7 @@ def reconcile(
         raise not_found() from None
     if not executable(proposal.action):
         raise not_found()
-    background.add_task(_run_reconcile, engine, ctx, proposal_id, proposal.action)
+    background.add_task(detached(_run_reconcile), engine, ctx, proposal_id, proposal.action)
     return {"status": "queued"}
 
 
@@ -458,5 +475,5 @@ def release(
         if check.ready_at is not None:
             detail["ready_at"] = check.ready_at.isoformat()
         raise HTTPException(status.HTTP_409_CONFLICT, detail)
-    background.add_task(_run_release, engine, ctx, proposal_id)
+    background.add_task(detached(_run_release), engine, ctx, proposal_id)
     return {"status": "queued"}

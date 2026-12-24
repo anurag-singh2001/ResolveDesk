@@ -1,6 +1,7 @@
 """Case-bound answers. Only a confirmed inbox request can change state here."""
 
 from datetime import datetime
+from time import monotonic_ns
 from typing import Literal
 from uuid import UUID
 
@@ -16,6 +17,7 @@ from app.api.routes_cases import (
     _case_policy_evidence,
     visible_case,
 )
+from app.core import diagnostics
 from app.core.models import (
     ActionProposal,
     AuditEvent,
@@ -205,6 +207,41 @@ def ask_question(
     now: datetime = Depends(get_clock),
 ) -> AnswerOut:
     response.headers["Cache-Control"] = "private, no-store"
+    if not diagnostics.enabled():
+        return _answer(case_id, body, ctx, db, now, observe=False)
+    # Never adopt a caller's parent link. Only publish evidence after the final
+    # scope check, so a revoked role cannot leave a revealing partial trace.
+    with diagnostics.segment() as request:
+        try:
+            answer = _answer(case_id, body, ctx, db, now, observe=True)
+        except HTTPException as exc:
+            if exc.status_code in (403, 404):
+                request.finish("denied", "denied")
+            raise
+        if answer.disposition == "refused_out_of_scope":
+            request.finish("skipped", "unrelated")
+        elif answer.review_requested:
+            request.finish("pending", "review")
+        return answer
+
+
+def _recheck(db: Session, ctx: TenantContext, case: Case) -> None:
+    # Final scope check. A role or assignment withdrawn mid-request is a plain denial, and no
+    # access or policy observation may be published before this returns.
+    if load_context(db, ctx.tenant_id, ctx.user_id) != ctx:
+        raise not_found()
+    visible_case(db, ctx, case.id)
+
+
+def _answer(
+    case_id: UUID,
+    body: QuestionIn,
+    ctx: TenantContext,
+    db: Session,
+    now: datetime,
+    *,
+    observe: bool,
+) -> AnswerOut:
     case = visible_case(db, ctx, case_id)
     order = db.get(Transaction, case.transaction_id) if case.transaction_id else None
     intent = classify(body.question)
@@ -217,6 +254,9 @@ def ask_question(
         raise not_found()
     if intent == "unrelated":
         _, message = render(intent, "open", body.language, staff=ctx.is_staff, has_policy=False)
+        _recheck(db, ctx, case)
+        if observe:
+            diagnostics.mark("access", "ok", "none")
         return AnswerOut(disposition="refused_out_of_scope", message=message)
 
     state = case_status(db, case, now, body.language)
@@ -228,8 +268,13 @@ def ask_question(
     if asks_about_refund(body.question) and status in ("open", "closed", "voucher_confirmed"):
         status = "unknown"
     evidence = None
+    lookup = None
     if intent in ("policy", "review", "options"):
+        if observe:
+            started = monotonic_ns()
         selected = _case_policy_evidence(db, ctx, case, proposal, include_passage=True)
+        if observe:
+            lookup = (monotonic_ns() - started) // 1000
         if (
             selected
             and selected.state == "available"
@@ -248,11 +293,23 @@ def ask_question(
         details.append(f"Approved passage · “{evidence.excerpt}”")
         # Keep the reference identical to GET /cases/{id} for freshness checks.
         evidence.excerpt = None
-    if load_context(db, ctx.tenant_id, ctx.user_id) != ctx:
-        raise not_found()
-    visible_case(db, ctx, case.id)
+    _recheck(db, ctx, case)
+    if observe:
+        diagnostics.mark("access", "ok", "none")
+        if lookup is not None:
+            reason = "none"
+            if selected is None:
+                reason = "missing"
+            elif selected.state != "available":
+                reason = "blocked"
+            elif evidence is None:
+                reason = "unsupported"
+            diagnostics.mark("policy", "ok" if evidence else "skipped", reason, elapsed_us=lookup)
     if disposition == "needs_human":
         _review(db, ctx, case)
+        if observe:
+            # The request may already be pending. Never assert delivery.
+            diagnostics.mark("referral", "ok", "review")
     return AnswerOut(
         disposition=disposition,
         message=message,

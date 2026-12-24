@@ -1,0 +1,80 @@
+# Sprint 21 · Controlled benchmark and optimization
+
+**Proposed · 29–30 December 2026 · E20 · 0/24 points verified · Proposed — owner budget decision pending for paid runs**
+
+**Goal** — Measure, on identical synthetic scenarios, whether the current graph and each eligible model are safe, how they differ in quality, time and cost, and change defaults only where a measured gap is material.
+
+## Owner overview
+
+The Sprint 18 harness replays 33 synthetic cases. Sprint 21 runs the same scenarios through the current graph and a baseline, and through eligible models behind the `app/llm` factory: Gemini Flash, Groq and Ollama. Results go into the Sprint 20 views. Any run that regresses a safety gate is rejected regardless of cost savings.
+
+Default budget is free-tier providers plus Ollama, on an isolated target only. Paid usage needs an explicit owner decision recorded before the run.
+
+## Stories
+
+### S21.1a · Comparable benchmark configuration · 5 SP
+
+As an evaluator I want one pinned dataset and configuration for all comparisons so that differences come from the model, not the setup.
+
+Owner — evaluation builder. Depends on Sprint 18 harness. Safety review required.
+
+- Given a benchmark run, when started, then record scenario-set version, seed, prompts template version, temperature, provider, model and graph revision in the manifest.
+- Given two runs with different scenario sets or settings, when compared, then refuse to compare and say why.
+- Given a provider is not configured or is rate-limited, when the run starts, then mark it Not run, never a pass.
+
+### S21.1b · Run candidates through the provider factory · 5 SP
+
+As an evaluator I want each eligible model run through the real factory so that the benchmark reflects what the product would use.
+
+Owner — evaluation builder. Depends on S21.1a. Safety review required (no network inside a transaction, no customer text).
+
+- Given synthetic scenarios only, when Gemini Flash, Groq and Ollama run, then each uses the same inputs and records outcome, fallback use, retries and measured time. No real case is copied.
+- Given a free-tier limit or error, when hit, then stop that provider, keep partial results labelled partial and make no paid call.
+- Given Ollama, when run, then only on the isolated target. Never on the demo or protected environment.
+- Given a stub, when the same suite runs offline, then results are deterministic.
+
+### S21.1c · Safety gate and comparison report · 5 SP
+
+As a release owner I want any safety regression to block a candidate so that cheaper never means less safe.
+
+Owner — safety-check builder with safety-reviewer. Depends on S21.1b. Safety review required.
+
+- Given a candidate with one premature payment confirmation, wrong-tenant disclosure or unsupported citation, when compared, then the candidate fails regardless of other scores.
+- Given results, when reported, then show sample size per cell, a Low sample label under the disclosed minimum, and no winner claim from small samples.
+- Given quality, time and cost, when shown, then label cost as measured (from provider usage) or estimated (from the price table) and never add them together.
+- Given repeat runs of the same offline stub, when exported, then the artifacts are byte-identical.
+
+### S21.1d · Optimize only where measurements justify · 3 SP
+
+As an owner I want default changes only when the data shows a material problem so that we avoid churn.
+
+Owner — coordinator with business analyst. Depends on S21.1c. Proposed — business-analyst input pending (what counts as material).
+
+- Given a measured gap above the agreed threshold, when a default is proposed, then record date, decision, measurements and rejected alternative in docs/DECISIONS.md. No automatic switch.
+- Given no material gap, when reviewed, then record "no change" with evidence.
+- Given a proposed change, when applied, then a before/after run on the same dataset shows zero safety regression.
+
+### S21.1e · Staff view, isolation and walkthrough · 8 SP
+
+As platform staff I want benchmark results in the AI page so that I can see them without a terminal.
+
+Owner — web builder and test-runner. Depends on S21.1c and Sprint 20 views. Combined safety review required.
+
+- Given benchmark results, when platform staff open AI performance, then see run, model, sample size, safety gate, measured or estimated cost label and time, with Unknown and empty states.
+- Given non-platform roles of both business shapes, when calling the routes, then each is denied.
+- Given the candidate on test, when the visible browser walks the page, then record screenshots. Follow [browser scenarios](../testing/browser-scenarios.md).
+- Run handbook maintenance, `make docs`, `make docs-check`, and attach evidence here.
+
+## Capacity
+
+26 SP planned (S21.1e resized from 6 to 8 SP on 2026-12-24 to keep Fibonacci sizing; 23 SP if S21.1d is deferred). Lanes: A = S21.1a then S21.1b, B = S21.1c, coordinator = S21.1d and S21.1e. No story exceeds 8 SP. Run at most two heavy processes at once.
+
+## Owner decisions needed
+
+1. Paid live runs: default is none. Approve a budget and protected target explicitly if wanted.
+2. Where Ollama runs (isolated machine) and which model tags.
+3. Minimum sample size and the "material gap" threshold.
+
+## Kickoff stand-up
+
+To be held at sprint start (29 December 2026) per the working agreement.

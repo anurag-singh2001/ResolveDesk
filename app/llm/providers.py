@@ -24,6 +24,7 @@ from langchain_core.messages.utils import MessageLikeRepresentation, convert_to_
 from pydantic import BaseModel, ValidationError
 
 from app.config import Provider, Settings, get_settings
+from app.core import diagnostics
 
 Role = Literal["main", "classifier"]
 log = logging.getLogger(__name__)
@@ -313,12 +314,31 @@ class LLMClient:
     def invoke(
         self, messages: Sequence[MessageLikeRepresentation], *, schema: str | None = None
     ) -> AIMessage:
+        if not diagnostics.enabled():
+            return self._invoke(messages, schema)
+        with diagnostics.span("model") as step:
+            try:
+                return self._invoke(messages, schema)
+            except BudgetExceeded:
+                step.finish("error", "budget")
+                raise
+            except RateLimited:
+                step.finish("error", "rate_limit")
+                raise
+            except ProviderFailed:
+                step.finish("error", "model_failure")
+                raise
+
+    def _invoke(
+        self, messages: Sequence[MessageLikeRepresentation], schema: str | None
+    ) -> AIMessage:
         msgs = convert_to_messages(messages)
         self.budget.charge_call()
         failures: list[str] = []
         for i, target in enumerate(self.targets):
             if i:
                 self.budget.bump("fallbacks")
+                diagnostics.mark("provider", "skipped", "fallback")
                 log.warning("LLM %s failed; falling back to %s", self.targets[i - 1].provider,
                             target.provider)  # fmt: skip
             try:
@@ -342,12 +362,27 @@ class LLMClient:
         key = ResponseCache.key(target.provider, target.model, msgs, schema) if self.cache else ""
         if self.cache and (hit := self.cache.get(key)) is not None:
             self.budget.bump("cache_hits")
+            diagnostics.mark("cache", "ok", "hit")
             return AIMessage(content=hit["content"])
+        if self.cache:
+            diagnostics.mark("cache", "ok", "miss")
         for attempt in range(self.s.llm_retry_attempts + 1):
             self.budget.charge_provider_request()
             started = time.monotonic()
             try:
-                reply = target.chat.invoke(msgs)
+                if diagnostics.enabled():
+                    with diagnostics.span("provider", attempt=attempt + 1) as step:
+                        try:
+                            reply = target.chat.invoke(msgs)
+                        except Exception as exc:
+                            step.finish(
+                                "error", "rate_limit" if is_rate_limit(exc) else "model_failure"
+                            )
+                            raise
+                        if attempt:
+                            step.finish("ok", "retry")
+                else:
+                    reply = target.chat.invoke(msgs)
             except Exception as e:
                 self._note(target, started, error_class=type(e).__name__)
                 if not is_rate_limit(e):
@@ -389,9 +424,13 @@ class LLMClient:
         msgs = [_json_instruction(schema), *convert_to_messages(messages)]
         raw = _text(self.invoke(msgs, schema=schema.__name__))
         try:
-            return _parse(raw, schema)
+            result = _parse(raw, schema)
         except ValidationError as e:
+            diagnostics.mark("structure", "error", "invalid_output")
             error = _short_errors(e)
+        else:
+            diagnostics.mark("structure", "ok", "none")
+            return result
         self.budget.bump("repairs")
         repair = [
             *msgs,
@@ -403,9 +442,12 @@ class LLMClient:
         ]
         raw = _text(self.invoke(repair, schema=schema.__name__))
         try:
-            return _parse(raw, schema)
+            result = _parse(raw, schema)
         except ValidationError as e:
+            diagnostics.mark("structure", "error", "invalid_output", attempt=2)
             raise StructuredOutputError(schema.__name__, _short_errors(e), raw) from e
+        diagnostics.mark("structure", "ok", "repair", attempt=2)
+        return result
 
 
 def _json_instruction(schema: type[BaseModel]) -> SystemMessage:

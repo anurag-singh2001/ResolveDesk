@@ -2,6 +2,41 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-24 · Sign-in landing and per-person screen reset
+
+- **Change** — After sign-in, the web app returns to the earlier page only if the new person's role can open it (`canOpen` in `web/src/lib/roles.ts`, mirroring the route table). Otherwise it goes to that role's home. The signed-in route tree is keyed by business and person, so every page's in-memory data is rebuilt when someone else signs in on the same tab. Notification read markers were already stored per person.
+- **Why** — A customer signing in on a tab last used for a staff page landed on "Page not found", which looked broken. Rebuilding per person also ensures nothing fetched for the previous user can stay on screen. The API still enforces access on every call.
+- **Verification** — New `roles.test.ts` (5 tests) and `SignInLanding.test.tsx` (3 tests). The full web suite has 337 passed and `tsc` is clean. In the browser, after signing out as HQ and opening `/queue`, signing in as a customer landed on My orders.
+- **Next** — Voucher sizing settings from `docs/research/voucher-policy.md`.
+
+## 2026-12-24 · S19.1 browser verification and missing-item fixture
+
+- **Change** — Added `scripts/seed_missing_item_orders.py`, a dev-only, idempotent script. For each tenant's first demo customer it copies that customer's latest order into synthetic orders (`DMISS-001`, `DMISS-002`) with the priciest line one unit short, so a missing-item report leads to a refund that waits for a person. Seeded orders otherwise resolve to auto-approved vouchers. It writes orders, lines, payments and fulfilments through the app role only.
+- **Why** — Browser scenarios B3 (switch remedy, reject) and B4 (payment timeout, reconcile) need a refund awaiting approval.
+- **Verification** — Ten unit tests cover the short-line choice, integer paise totals, stable ids and the dev-only refusal. A second run added nothing. In the browser, B1, B2, B3, B4, B5, B7 and the auto-voucher path pass. B4's audit shows one refund (reserved, unknown, succeeded, verified). The final-head integration run had 107 passed and chaos 4 passed. B6 and B10 are open. Details are in the [Sprint 19 browser run](../sprints/sprint-19.md#browser-run-on-24-december-2026).
+- **Next** — The owner writes `label_stage` for the S19.1d report. Run B6 on a disposable test business and B10 with a resizable window. A customer signing in after a staff session lands on the staff page they left and sees "Page not found", which is worth a small fix.
+
+## 2026-12-24 · S19.1a–e Tracing lanes merged
+
+- **Change** — Merged the contract hardening (S19.1a), request and model tracing (S19.1b), approval, resume and payment tracing (S19.1c), the synthetic failure report in `evals/diagnostics/` (S19.1d), and the outage and redaction proof (S19.1e) into `feature/S19-tracing`. Every queued background task now runs through `diagnostics.detached`, so it never links to a request step. A role withdrawn mid-request now receives a plain not-found response for every question type.
+- **Why** — Staff need to tell an approval wait from a provider timeout or a payment mismatch. Diagnostics stay in memory, are off by default, and cannot change any decision or customer message.
+- **Verification** — See the [Sprint 19 verification table](../sprints/sprint-19.md#verification-on-24-december-2026). The unit suite has 1747 passed. The offline answers are byte-identical to Sprint 18. The integration tests (107 passed) and isolation suite (306 passed) ran on the single Neon test database. Every safety review reported no blocking findings. Browser scenarios have not been run.
+- **Next** — Rerun integration and chaos on the final head. Run browser scenarios B1–B8 once Chrome is connected. The owner implements `label_stage`. Then scrum verification and a merge to test.
+
+## 2026-12-24 · S19.1 kickoff, finishing-week plan and browser scenarios
+
+- **Change** — Committed the Sprint 19 diagnostic contract and first span hooks (`app/core/diagnostics.py`, graph, provider client, case-question route, decision fallback) on `feature/S19-tracing`. Fixed an indentation error in the graph's policy span. Added Sprint 20 and 21 drafts, the AI-quality visibility research, and ten browser scenarios in `docs/testing/browser-scenarios.md`. Started four parallel lanes: contract hardening (S19.1a), requests and model calls (S19.1b), approval and payment (S19.1c), and the synthetic report (S19.1d).
+- **Why** — The owner approved a finishing week. Sprints 19–21 run from 25 to 30 December, and the v3 release follows on 31 December. All database-backed checks use the single Neon test database, serialized, to avoid confusion between targets.
+- **Verification** — The unit suite passed on the work in progress: 1006 passed, 1 expected refund-limit skip. Ruff found no issues in `app`. Diagnostics stay off unless a test installs a collector. No integration, browser or evaluation run has been made yet for Sprint 19.
+- **Next** — Merge the lanes one at a time. Run safety review on the approval and payment paths. Run unit, integration, isolation, chaos, evaluation, web and docs checks, plus browser scenarios B1–B8. Then tick stories through scrum verification. The owner writes `label_stage` in the report as a learning task.
+
+## 2026-12-21 · S19.1 planning and Sprint 18 review
+
+- **Change** — Added five proposed tracing stories and documented the request, resume, payment and evaluation boundaries. No runtime change.
+- **Why** — Distinguish an approval wait from a provider timeout or verification mismatch while keeping customer and policy content private.
+- **Verification** — Checked Sprint 18 closure at 55c1882 and reviewed the proposal with business, engineering, safety and scrum agents. Sprint 18 remains at 26/26. Sprint 19 is proposed at 0/26. The documentation check, seven developer documentation tests and nine web handbook tests passed. No browser walkthrough or runtime evaluation was needed for planning.
+- **Next** — Start with the trace contract. Track human ratings and the missing multi-brand fixture separately. No real trace storage or live evaluation is enabled.
+
 ## 2026-12-21 · S18.1a–e Offline answer checks
 
 - **Change** — Added a synthetic case runner, payment and policy checks, two-reviewer scorecards, comparisons and a repeated CI run.

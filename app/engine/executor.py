@@ -29,6 +29,7 @@ from app.actions.base import get_action
 from app.connectors.base import RefundOutcome, connector_for
 from app.core import audit
 from app.core.db import tenant_session
+from app.core.diagnostics import mark, span
 from app.core.models import (
     ActionProposal,
     Approval,
@@ -67,6 +68,14 @@ STATUS_MAP = {
     "processing": ("processing", "submitted"),
     "unknown": ("unknown", "unknown"),
     "unavailable": ("submitted", "reserved"),  # nothing applied; same-key retry is safe
+}
+# Diagnostics only (S19.1c): how a provider answer to one send is observed.
+PAYMENT_OBSERVED = {
+    "succeeded": ("ok", "none"),
+    "failed": ("rejected", "rejected"),
+    "processing": ("pending", "processing"),
+    "unknown": ("unknown", "timeout"),
+    "unavailable": ("skipped", "unavailable"),  # nothing applied; a same-key retry is safe
 }
 
 
@@ -117,6 +126,7 @@ def execute_refund(
                 raise
             # The balance came back between the refusal and the lock: try to reserve again.
     if isinstance(job, RefundResult):  # already finished earlier
+        mark("payment", "skipped", "duplicate")
         return job
     connector = connector_for(job.settings, "payment")
     # Steps 3-5. No DB transaction is open from here on (hard rule 5).
@@ -124,8 +134,10 @@ def execute_refund(
         # Resuming: money may already be in flight. Ask the provider by key before anything.
         found = connector.find_refund(ctx, job.key)
         if found is not None and found.status == "unavailable":
+            mark("payment", "unknown", "unavailable")
             return _current(engine, ctx, proposal_id)  # can't tell yet: reconcile later
-        if found is not None:
+        if found is not None:  # the provider already holds this key: no second send
+            mark("payment", "skipped", "duplicate")
             return _persist(engine, ctx, proposal_id, job.key, found)
     # Check again after reservation, after a provider lookup, and after every backoff. The
     # short authorization transaction ends before the external write, even for the first send.
@@ -134,12 +146,16 @@ def execute_refund(
             time.sleep(0.2 * attempt)
         usable = dispatch_permission(engine, ctx, proposal_id, now)
         if usable.reason == "already_sent":
+            mark("payment", "skipped", "duplicate")
             return _current(engine, ctx, proposal_id)
         if not usable.ok:
             # A concurrent worker may have sent this key already. Keep the balance held.
+            mark("payment", "rejected", "blocked")
             _quarantine(engine, ctx, proposal_id, usable.reason)
             raise ExecutionRefused(usable.reason)
-        outcome = connector.refund(ctx, job.key, job.payment_reference, job.amount_paise)
+        with span("payment", attempt + 1) as sent:
+            outcome = connector.refund(ctx, job.key, job.payment_reference, job.amount_paise)
+            sent.finish(*PAYMENT_OBSERVED.get(outcome.status, ("unknown", "gap")))
         if outcome.status != "unavailable":
             break
     return _persist(engine, ctx, proposal_id, job.key, outcome)
