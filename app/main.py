@@ -22,6 +22,7 @@ from app.api import (
     routes_offers,
     routes_orders,
     routes_platform,
+    routes_platform_quality,
     routes_policies,
     routes_segments,
 )
@@ -106,6 +107,7 @@ def create_app() -> FastAPI:
     app.include_router(routes_segments.router)
     app.include_router(routes_data_rights.router)
     app.include_router(routes_platform.router)  # 404 unless the platform admin is configured
+    app.include_router(routes_platform_quality.router)  # same gate (S20)
     if get_settings().app_env in routes_admin.DEV_ENVS:  # allow-list
         app.include_router(routes_admin.router)
         if get_settings().mock_state_file:  # mock providers only exist in dev/test
