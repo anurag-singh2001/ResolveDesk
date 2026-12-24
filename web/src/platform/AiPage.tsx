@@ -4,6 +4,7 @@ import { useApi } from "../lib/useApi";
 import { Section, Tile, TileGrid, microToRupees, pct, sum } from "./parts";
 import { usePlatform } from "./session";
 import type { LlmUsageRow } from "./types";
+import { BenchmarkPanel } from "./BenchmarkPanel";
 import { EvalRuns } from "./EvalRuns";
 import { ProvenanceTable } from "./ProvenanceTable";
 import { QualityPanel } from "./QualityPanel";
@@ -97,6 +98,9 @@ export function AiPage() {
         </>
       )}
       <EvalSections />
+      <Section title="Model benchmarks" note="Controlled runs of each model on made-up questions. Synthetic, advisory: not customer results, and nothing switches automatically.">
+        <BenchmarkPanel />
+      </Section>
     </>
   );
 }
