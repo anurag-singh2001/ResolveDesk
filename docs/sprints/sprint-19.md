@@ -1,6 +1,6 @@
 # Sprint 19 · Find where a case stalled
 
-**Proposed for 22–23 December 2026 · E20 · 0/26 points verified · Planning only**
+**In progress · 25–26 December 2026 (re-dated from 22–23 December) · E20 · 0/26 points verified**
 
 ## Owner overview
 
@@ -73,6 +73,10 @@ Owner — test-runner and coordinator. Depends on S19.1b–d. Combined safety re
 - Given distinctive synthetic markers in prompts, PDF text, headers, identifiers, replies and exceptions, when inspecting events, local report and fallback logs, then none appear. Include malformed events, two tenants, wrong owner and wrong outlet.
 - Given the candidate on test, when automated and visible browser checks pass, then attach the evidence below and secure independent review before promotion.
 
+## Browser scenarios
+
+Visible-browser scripts live in [docs/testing/browser-scenarios.md](../testing/browser-scenarios.md), created separately. Use them for the S19.1e walkthrough. Never approve DEMO-BELL-01 again.
+
 ## Implementation and parallel work
 
 Reserve 14 of the nominal 40 points for integration, review and retests. Day one starts with the contract. After it merges, run three lanes in parallel with separate worktrees. The request builder owns route and provider hooks. The workflow builder owns graph, approval and payment hooks. The evaluation builder owns the synthetic collector and report. Agree the shared interface before editing. Day two integrates one story at a time, reruns targeted checks and handles failures. Carry over unverified work if the review window is insufficient.
@@ -98,3 +102,22 @@ See the [architecture proposal](../developer/architecture.md#proposed-case-traci
 | Test runner | Seven documentation tests and nine web handbook tests passed. No runtime checks yet | Prepare fault and scope fixtures | Missing multi-brand fixture in one tenant |
 | Eval runner | Existing offline baseline available | Preserve reproducibility | No live runs authorized |
 | Owner | Requested planning | Nominate reviewers when ready | No decision needed for offline planning |
+
+## Kickoff stand-up · 24 December 2026
+
+Sprint re-dated to 25–26 December under the finishing-week plan (Sprint 20 on 27–28, Sprint 21 on 29–30, carryovers and v3 release merge test to main on 31 December). Budget is doubled: up to three builder lanes in separate worktrees.
+
+Lanes: A = S19.1b request and model. B = S19.1c approval, resume and payment. C = S19.1d synthetic report. The coordinator writes the S19.1a tests first and merges the contract before lanes start. S19.1e runs last.
+
+| Participant | Done (evidence) | Next | Blocked |
+| --- | --- | --- | --- |
+| Coordinator | WIP commit 02a1ea8: `app/core/diagnostics.py` contract plus span hooks in graph.py, providers.py, routes_case_questions.py, agent_runner.py. This covers much of S19.1a and parts of the S19.1b/1c hooks. No diagnostics tests exist yet. Unit suite 1006 passed, 1 skipped | Write S19.1a tests (disabled, bounded collector, field allow-list, drops, denial shape); merge contract; hand out lanes | None |
+| Lane A builder (S19.1b) | No activity | Complete request, retrieval and model-call spans on top of existing hooks | Waits for S19.1a tests |
+| Lane B builder (S19.1c) | No activity | Approval, resume, executor and verifier spans; duplicate resume and mismatch cases | Waits for S19.1a tests |
+| Lane C builder (S19.1d) | No activity | Synthetic collector and local report; keep four Sprint 18 artifacts byte-identical | Waits for S19.1a fixtures |
+| Safety reviewer | No activity since planning | Review contract and redaction after S19.1a; combined review at end | Needs tests to review |
+| Test runner | No new activity; unit result above | Fault and scope fixtures; multi-brand fixture gap still open | Isolated Neon target per concurrent lane |
+| Eval runner | No activity | Re-verify Sprint 18 baseline (396 variants) after S19.1d | None |
+| Business analyst | No activity | Paired review for S19.1d; reviewer nomination still open | Reviewers |
+| Scrum master | Re-dated sprint, drafted Sprints 20 and 21 | Verify each criterion before any tick | No points earned yet |
+| Owner | Approved finishing-week plan | Nominate reviewers; decide paid-run budget before Sprint 21 | Human-only items above |
