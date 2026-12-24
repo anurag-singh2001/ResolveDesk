@@ -1,6 +1,6 @@
 # Sprint 20 · Evaluation API and staff visibility
 
-**Active · 25–26 December 2026 (re-dated from 27–28) · E20 · 2/26 planned points verified (+2 SP pre-work S20.0a verified; carryovers 8 SP and S20.0b 5 SP tracked separately)**
+**Reviewed 25 December 2026 · E20 · 20/33 SP verified (S20.0b and S20.1e pending the final DB run)**
 
 **Goal** — Let platform staff see, in the existing AI performance page, whether answers are getting better or worse, what they cost and how long they take, without exposing any business's private data.
 
@@ -131,3 +131,39 @@ Findings:
 
 - The platform business picker lists a leftover test business, `t-df7295ef`, in the app database. Clean it up or confirm its origin.
 - The stored vertical packs need a reload before the voucher uplift settings take effect.
+
+## Sprint review · 25 December 2026
+
+Verified from git and the recorded checks. Pending items need the final DB run (voucher integration files, isolation, chaos) on the combined head; the coordinator confirms those ticks.
+
+| Story | SP | Status | Evidence |
+| --- | --- | --- | --- |
+| S20.0a | 2 | Done | 8fa19eb, 8 web tests |
+| S20.0b | 5 | Pending final DB run | Unit 1834 passed; browser bound correct; integration tests unrun |
+| S20.1a | 5 | Done | 3d7850a, a4cf1af, 1288cb7; browser |
+| S20.1b | 5 | Done | ee17a87, c9b882e; browser |
+| S20.1c | 3 | Done | ee17a87; browser, AiPage tests |
+| S20.1d | 5 | Done | 9002d75, e566227; browser |
+| S20.1e | 8 | Pending final DB run | Walkthrough f660ebd; access tests d0bd495 |
+
+Verified 20 of 33 SP; 13 SP pending the DB run.
+
+Carryovers after the release: S19.1d (5, owner's `label_stage`), S19.1e (3, B6, B10, independent review), leftover test business `t-df7295ef` in the app database, stored vertical packs need a reload for the voucher uplift settings, an index on `audit_events.entity_id` if volume grows.
+
+## Retro
+
+**Went well**
+- Safety review ran three rounds on vouchers and caught real bugs: a lock-order deadlock risk, a self-approved uplift and a refund base that allowed ₹300 against ₹230.
+- The browser walkthrough found the voucher bound bug that unit tests had missed.
+- The platform role connection came from the Neon CLI straight into the process environment and was never written to disk.
+
+**To improve**
+- Voucher integration tests were skipped in worktrees with no test database, so money-path proof came late.
+- Worktrees pile up and use memory; cleanup was manual.
+- A test business was left behind in the app database.
+
+**Actions**
+- Give each builder worktree a scratch database before money stories start. (Owner: coordinator)
+- Remove merged worktrees at each sprint close. (Owner: coordinator)
+
+**Previous retro actions** — Sprint 19 actions: S19.1d and S19.1e stay carried (owner's `label_stage` unwritten, B6 and B10 not run); no new evidence.

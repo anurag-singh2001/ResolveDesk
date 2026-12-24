@@ -1,6 +1,6 @@
 # Sprint 21 · Controlled benchmark and optimization
 
-**Proposed · 29–30 December 2026 · E20 · 0/24 points verified · Proposed — owner budget decision pending for paid runs**
+**Built 25 December 2026 (planned 29–30) · E20 · 18/26 SP verified (S21.1e pending the DB isolation run)**
 
 **Goal** — Measure, on identical synthetic scenarios, whether the current graph and each eligible model are safe, how they differ in quality, time and cost, and change defaults only where a measured gap is material.
 
@@ -93,3 +93,38 @@ Lanes A (runner), B (gates and comparison) and C (reader, platform routes and AI
 | Comparisons | Both refused because both sides were partial. No default change. |
 
 Open items: decide whether the Groq 120b tenant-disclosure gate failure is real or a matcher false positive; investigate Gemini Flash escalations and its 57.5 s median in the main role; add an early path-length check to the runner; re-run the live comparisons after the free-tier quotas reset; browser walkthrough of the "Model benchmarks" section; isolation tests for the benchmark routes.
+
+## Sprint review · 25 December 2026
+
+Verified from git and the recorded checks. Pending items need the final DB run (voucher integration files, isolation, chaos) on the combined head; the coordinator confirms those ticks.
+
+| Story | SP | Status | Evidence |
+| --- | --- | --- | --- |
+| S21.1a | 5 | Done | 678811c, 02b020b |
+| S21.1b | 5 | Done | 02b020b, 748c6a8 |
+| S21.1c | 5 | Done | 0ec8721, f890ad4, b59440d |
+| S21.1d | 3 | Done | ce2a820, 360040a: no change |
+| S21.1e | 8 | Pending final DB run | Walkthrough passed, 14 non-DB access tests pass; DB part running |
+
+Verified 18 of 26 SP; 8 SP pending. Browser walkthrough: runs show Partial n/32 and Not run reasons in plain words, gate checks "0 failures in n; 95% upper bound…", Groq 120b "1 failures in 4" in red, cost Unknown, comparisons "Not compared" with reasons (S21-model-benchmarks-section.gif).
+
+Carryovers after the release: decide whether the Groq 120b tenant-disclosure failure is real or a matcher false positive; investigate Gemini Flash escalations and its 57.5 s median; re-run live comparisons after free-tier quotas reset and on an approved isolated Ollama target; owner decisions on paid runs, Ollama target and material-gap threshold.
+
+## Retro
+
+**Went well**
+- Three safety rounds on the gates caught real bugs: condition words, full-text disclosure scan, unknown gates counted as pass, live runs outside dev, paid fallback.
+- A frozen contract with golden fixtures let three lanes build in parallel.
+- The honest outcome: partial runs were refused and the decision was no change.
+
+**To improve**
+- The Windows 260-character path limit broke a save after a live run; a runner check was added only afterwards (4d3def0).
+- An unsaved run burned free-tier quota and the data was lost.
+- Free-tier limits left every run partial, so no comparison could be made.
+
+**Actions**
+- Check path length and save the manifest before the first provider call. (Done in 4d3def0)
+- Re-run live comparisons after the quota reset. (Owner: coordinator, after release)
+- Remove merged worktrees at sprint close. (Owner: coordinator)
+
+**Previous retro actions** — Sprint 19 actions: S19.1d and S19.1e stay carried (owner's `label_stage` unwritten, B6 and B10 not run); no new evidence.

@@ -54,8 +54,8 @@ Definition of Done (all must hold before `[x]`):
 | 17 | 2026-12-20 → 2026-12-21 · 26 SP | All six case-answer stories verified on test. |
 | 18 | 2026-12-21 · 26 SP | All five offline document-QA stories verified on test. |
 | 19 | 2026-12-24 (closed early; planned 25-26) · 26 SP | Partially closed, 18/26 SP verified (S19.1a-c). S19.1d (5 SP, learner function) and S19.1e (3 SP, B6/B10, review) carried to Sprint 20. |
-| 20 | Active 2026-12-25 → 2026-12-26 · 33 SP | Includes S20.0a (2) and S20.0b (5); Sprint 19 carryover (8 SP) stays counted in Sprint 19. | Show evaluation history, retrieval quality, cost and latency to staff. Defaults D1-D4 decided 24 Dec (synthetic files, no migration, n>=30, per-business rows). |
-| 21 | Planned 2026-12-29 → 2026-12-30 · 26 SP | Compare models on identical synthetic cases with a safety gate. |
+| 20 | 2026-12-25 · 33 SP | Reviewed 25 Dec: 20/33 SP verified (S20.0a, S20.1a-d). S20.0b (5) and S20.1e (8) wait for the final DB run. |
+| 21 | 2026-12-25 (built early; planned 29-30) · 26 SP | Reviewed 25 Dec: 18/26 SP verified (S21.1a-d), decision is no change. S21.1e (8) waits for the DB isolation run. |
 
 ---
 
@@ -276,17 +276,17 @@ The owner confirmed PDF scope and own-case customer access on 2026-12-13. The in
 
 [Sprint 19 plan (closed 24 December, 18/26 SP)](sprints/sprint-19.md) covers safe tracing and failure attribution. Offline and synthetic only. No collection enabled.
 
-[Sprint 20](sprints/sprint-20.md) (25-26 December, active, 26 SP) adds evaluation visibility to the platform AI page.
+[Sprint 20](sprints/sprint-20.md) (25 December, reviewed, 33 SP) adds evaluation visibility to the platform AI page.
 
 - [x] S20.0a Each role lands on its own home after sign-in (2 SP, web builder) — Verified: 8 web tests exist in SignInLanding.test.tsx and roles.test.ts; commit 8fa19eb.
-- [~] S20.0b Voucher sizing limits (5 SP, builder) — In progress, builder running; safety review required before tick.
+- [~] S20.0b Voucher sizing limits (5 SP, builder) — Built and merged (066741d, a41366d, c524c22, d123ded; merge 25391dd); three safety rounds fixed lock order, self-approved uplift and the refund base; unit suite and browser bound (₹230 refund allows up to ₹230.00 switch) pass. Remaining: voucher integration tests were skipped without a database; pending final DB run before tick.
 - [ ] S20.1a Evaluation history API (5 SP, API builder) — Paginated, tenant-safe run list with explicit empty and Unknown states.
 - [ ] S20.1b Document and retrieval quality view (5 SP, API + web builder) — Per-business quality with sample size and Low sample labels.
 - [ ] S20.1c Relationship outcomes and human ratings (3 SP, web builder + business-analyst) — Advisory, synthetic labelling; business-analyst input pending.
 - [ ] S20.1d Cost and latency provenance (5 SP, API + web builder) — Estimated versus measured labels, integer money, n/a states.
 - [ ] S20.1e Access, role tests and browser walkthrough (8 SP, test-runner + coordinator) — Both business shapes, pagination edges, visible browser evidence.
 
-[Sprint 21](sprints/sprint-21.md) (29-30 December, proposed, 24 SP) runs controlled benchmarks. Paid runs need an owner budget decision.
+[Sprint 21](sprints/sprint-21.md) (built 25 December, 26 SP) runs controlled benchmarks. Paid runs need an owner budget decision.
 
 - [ ] S21.1a Comparable benchmark configuration (5 SP, evaluation builder) — Pinned dataset and settings; refuse mismatched comparisons.
 - [ ] S21.1b Run candidates through the provider factory (5 SP, evaluation builder) — Gemini Flash, Groq, Ollama on synthetic scenarios, free tiers only.
