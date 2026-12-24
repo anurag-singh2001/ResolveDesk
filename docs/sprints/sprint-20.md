@@ -167,3 +167,20 @@ Carryovers after the release: S19.1d (5, owner's `label_stage`), S19.1e (3, B6, 
 - Remove merged worktrees at each sprint close. (Owner: coordinator)
 
 **Previous retro actions** — Sprint 19 actions: S19.1d and S19.1e stay carried (owner's `label_stage` unwritten, B6 and B10 not run); no new evidence.
+
+
+## Final DB checks and closure · 25 December 2026
+
+The final checks ran on the combined Sprint 20 and 21 head `0178716` against the single Neon test database, one suite after another:
+
+| Suite | Result |
+| --- | --- |
+| Integration: voucher, remedy, switch and refund executor files | 219 passed, 11 skipped (data-specific: six uplift cases where the pack gives no bonus above the refund on that order, one customer without sign-in, the percent-cap case, and the case where every scoped user can see the order) |
+| Isolation, including platform quality and benchmark access | 385 passed, 1 known skip (no scoped user at a multi-brand location) |
+| Chaos | 4 passed |
+
+Earlier on the same head: 2317 unit tests, 363 web tests, tsc, build, lint, docs check, offline replay unchanged, browser walkthroughs passed.
+
+For a short while during the integration step, a review agent switched the worktree to another commit (`e7db64e`). The worktree was restored before the isolation and chaos steps began. The only production difference in that commit was the request-timeout setting.
+
+The sprint closed with every story verified.
