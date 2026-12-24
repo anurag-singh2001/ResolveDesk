@@ -916,3 +916,45 @@ def test_race_two_cases_of_one_customer_cannot_both_take_the_last_bonus(sw):
     with tenant_session(sw["tid"], sw["engine"]) as s:
         assert s.scalar(select(Approval.id).where(Approval.proposal_id == first)) is not None
         assert s.scalar(select(Approval.id).where(Approval.proposal_id == second)) is None
+
+
+def test_cutting_an_uplifted_voucher_is_not_a_self_approved_downgrade(sw):
+    """Smaller than someone else's bonus voucher can still be a bonus over the refund."""
+    settings = _shrink_order(sw)
+    _needs_bonus(settings)
+    cap, pid = _pending_refund(sw, settings)
+    top = _alts(sw, sw["hq"], pid)["free_item_voucher"]["max_paise"]
+    if top - 1 <= cap:
+        pytest.skip("no room for a smaller voucher that is still above the refund")
+    raised = _switch(sw, sw["hq"], pid, action="free_item_voucher", amount_paise=top).json()
+    cut = _switch(
+        sw, sw["mgr"], raised["proposal_id"], action="free_item_voucher", amount_paise=top - 1,
+        approve=True,
+    ).json()  # fmt: skip
+    assert cut["decision"] is None and cut["self_approved"] is None
+    assert cut["waiting_for"] == "second_person"
+
+
+def test_race_open_case_and_approval_on_one_case_finish_without_deadlock(sw):
+    """A customer reopening their case and an approver deciding it both lock the case before
+    the customer, so one waits for the other instead of deadlocking."""
+    from app.core.models import Customer
+    from app.engine.cases import open_case
+
+    settings = _shrink_order(sw)
+    _needs_bonus(settings)
+    _, voucher = _uplifted_pending(sw, settings)  # this test's only open case on the order
+    with tenant_session(sw["tid"], sw["engine"]) as s:
+        customer = s.get(Transaction, sw["order_id"]).customer_id
+        user_id = s.scalar(select(Customer.user_id).where(Customer.id == customer))
+        if user_id is None:
+            pytest.skip("the order's customer has no sign-in")
+        cust_ctx = load_context(s, sw["tid"], user_id)
+    now = datetime.now(UTC)
+
+    def reopen(s):
+        open_case(s, cust_ctx, transaction_id=sw["order_id"], category=None,
+                  message="any news?", now=now)  # fmt: skip
+
+    loser = _race(sw, reopen, lambda s: decide(s, sw["hq_ctx"], voucher, "approved", now))
+    assert loser is None  # the approval waited for the case lock, then went through

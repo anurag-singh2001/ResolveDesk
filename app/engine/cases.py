@@ -82,16 +82,33 @@ def open_case(
         raise CaseNotFound("order not found")
     if remedy_choice is not None:  # an option the rule offers for this order, else 422
         check_choice(session, order, category, remedy_choice)
-    customer = lock_customer(session, Customer.user_id == ctx.user_id, ctx.user_id)
-    existing = session.scalar(
-        select(Case)
-        .where(
-            Case.customer_id == customer.id,
-            Case.transaction_id == order.id,
-            Case.status.in_(OPEN_STATUSES),
+    # Lock order everywhere: case (if any) before customer (approvals.decide, auto_decide,
+    # add_reply and the graph do the same); the reverse order here could deadlock with them.
+    # So find the open case without a lock, lock it, then lock the customer. The order row
+    # lock above serialises every case opening on this order, so no other open case can
+    # appear meanwhile; the found one may only have moved on, which is re-checked below.
+    existing = None
+    customer_id = session.scalar(select(Customer.id).where(Customer.user_id == ctx.user_id))
+    if customer_id is not None:
+        existing_id = session.scalar(
+            select(Case.id).where(
+                Case.customer_id == customer_id,
+                Case.transaction_id == order.id,
+                Case.status.in_(OPEN_STATUSES),
+            )
         )
-        .with_for_update()  # observe_language writes language/language_pending
-    )
+        if existing_id is not None:
+            existing = session.scalar(
+                select(Case)
+                .where(Case.id == existing_id)
+                .with_for_update()  # observe_language writes language/language_pending
+                .execution_options(populate_existing=True)
+            )
+    customer = lock_customer(session, Customer.user_id == ctx.user_id, ctx.user_id)
+    if existing is not None and (
+        existing.status not in OPEN_STATUSES or existing.customer_id != customer.id
+    ):
+        existing = None  # closed while we waited for its lock: open a new case
     if existing is not None:  # a retry or a second report: same case, no new proposal
         ticket_id = session.scalar(select(Ticket.id).where(Ticket.case_id == existing.id))
         if ticket_id is not None:  # keep what the customer said, on the same thread
