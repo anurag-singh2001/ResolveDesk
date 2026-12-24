@@ -1,5 +1,6 @@
 import logging
 import uuid
+from contextvars import Context, ContextVar, copy_context
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 
@@ -19,7 +20,7 @@ from app.api.deps import (
 )
 from app.api.routes_approvals import StaffReview, run_execution
 from app.config import get_settings
-from app.core import audit
+from app.core import audit, diagnostics
 from app.core.i18n import case_language, normalize
 from app.core.models import (
     ActionProposal,
@@ -218,6 +219,25 @@ def _out(db: Session, case: Case, now: datetime, order: Transaction | None = Non
     )
 
 
+def detached(task):
+    """Run a background task without the request's diagnostic parent.
+
+    Starlette copies the request context into background tasks. Only segment() or workflow()
+    may start a trace there, so a task never links to a request step or to caller input.
+    """
+
+    def run(*args, **kwargs):
+        parent = getattr(diagnostics, "_parent", None)
+        if isinstance(parent, ContextVar):
+            context = copy_context()
+            context.run(parent.set, None)
+        else:  # unknown internals: fail closed and drop all diagnostic context
+            context = Context()
+        return context.run(task, *args, **kwargs)
+
+    return run
+
+
 def visible_case(db: Session, ctx: TenantContext, case_id: uuid.UUID) -> Case:
     """The case if the caller may see it, else 404 (also for other tenants: RLS)."""
     case = db.get(Case, case_id)
@@ -282,14 +302,14 @@ def create_case(
     db.flush()
     # A repeat report returns the open case: only a case opened by this call starts a paid run.
     if body.category is None and case.status == "investigating" and case.opened_at == now:
-        background.add_task(run_agents, engine, ctx.tenant_id, case.id, body.message)
+        background.add_task(detached(run_agents), engine, ctx.tenant_id, case.id, body.message)
     elif case.status == "awaiting_info":  # a reply on a case waiting for it: resume its thread
-        background.add_task(resume_info, engine, ctx.tenant_id, case.id, body.message)
+        background.add_task(detached(resume_info), engine, ctx.tenant_id, case.id, body.message)
     if proposal_id is not None:  # an auto-approved remedy must actually run
         proposal = db.get(ActionProposal, proposal_id)
         approved = db.scalar(select(Approval.id).where(Approval.proposal_id == proposal_id))
         if approved is not None and executable(proposal.action):
-            background.add_task(run_execution, engine, ctx, proposal_id, proposal.action)
+            background.add_task(detached(run_execution), engine, ctx, proposal_id, proposal.action)
     return _out(db, case, datetime.now(UTC))
 
 
@@ -421,7 +441,9 @@ def add_case_message(
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from None
     db.flush()
     if get_settings().engine_mode == "agents":  # the graph re-reads the whole conversation
-        background.add_task(_resume_after_reply, engine, ctx.tenant_id, case.id, body.message)
+        background.add_task(
+            detached(_resume_after_reply), engine, ctx.tenant_id, case.id, body.message
+        )
     return _out(db, case, now)
 
 
@@ -1071,7 +1093,9 @@ def rerun_ai(
     if outcome == ai_rerun.NOT_ELIGIBLE:
         raise HTTPException(status.HTTP_409_CONFLICT, "the case did not escalate for an AI failure")
     if outcome == ai_rerun.STARTED:
-        background.add_task(ai_rerun.run_requested, engine, ctx.tenant_id, case.id, "staff")
+        background.add_task(
+            detached(ai_rerun.run_requested), engine, ctx.tenant_id, case.id, "staff"
+        )
     return RerunOut(status=outcome)
 
 
