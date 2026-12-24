@@ -16,7 +16,8 @@ partial refund, a smaller voucher). Instead of rejecting and starting over, they
     * a downgrade (a smaller amount of the same action, or a refund switched to a voucher not
       worth more): it cannot cost the business more than what was already proposed;
     * an hq_owner override, up to the setting `switch_self_approve_max_paise` (Rs 500), with a
-      written reason, for a back office with no second person.
+      written reason, for a back office with no second person. Never for a voucher worth more
+      than the refund it replaces (`voucher_uplifted`): that bonus always needs a second person.
   Anything else waits for a different eligible person ("second_person") or, above the
   caller's escalation limit, for an hq_owner. Staff proposals are never auto-approved;
 - everything runs under the case row lock that `approvals.decide` also takes, so approving the
@@ -27,14 +28,16 @@ Amounts are integer paise and every value from the client is only a request.
 
 import uuid
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.actions.base import AmountRange, enabled_actions
+from app.actions.free_item_voucher import VOUCHER_UPLIFTED
 from app.core import audit, events
 from app.core.models import ActionProposal, Approval, ProposalSupersession
+from app.core.money import format_inr
 from app.core.settings_resolver import tenant_pack
 from app.core.tenancy import TenantContext
 from app.engine.approvals import (
@@ -60,6 +63,7 @@ from app.engine.proposals import (
     proposal_hash_is_intact,
 )
 from app.engine.routing import _lowest_user, case_brand
+from app.engine.voucher_bound import bound_facts
 
 SWITCH_REASON_MAX = 500
 
@@ -72,6 +76,9 @@ class Alternative:
     step_paise: int
     needs_hq_above_paise: int | None  # above this only an hq_owner may approve
     you_can_approve_up_to_paise: int  # for the caller's role
+    # A voucher in place of a refund: the refund it replaces (None otherwise).
+    # Above it, the voucher is a bonus and always waits for a person.
+    replaces_refund_paise: int | None = None
 
 
 @dataclass(frozen=True)
@@ -132,13 +139,19 @@ def _pending_proposal(session: Session, ctx: TenantContext, proposal_id: uuid.UU
 
 
 def _ranges(
-    session: Session, proposal: ActionProposal, case
+    session: Session, proposal: ActionProposal, case, now: datetime | None = None
 ) -> dict[str, tuple[type, AmountRange]]:
-    """The remedies the rules allow for this case, with the amounts each allows now."""
+    """The remedies the rules allow for this case, with the amounts each allows now. A voucher
+    replacing a refund (this proposal or one it superseded is a refund, or the case's rule
+    offers one) is bounded by that refund (app/engine/voucher_bound.py)."""
     order_id = _order_id(session, proposal)
     if order_id is None or case.category == PRIVACY_CATEGORY:
         return {}
     _, facts = order_facts(session, order_id, exclude_proposal=proposal.id)
+    facts = bound_facts(
+        session, facts, category=case.category, customer_id=case.customer_id,
+        now=now or datetime.now(UTC), after=proposal.id, order_id=order_id,
+    )  # fmt: skip
     out = {}
     for name, cls in enabled_actions(tenant_pack(session).actions).items():
         if not (cls.counts_as_grant and _is_switchable_shape(cls)):
@@ -160,9 +173,10 @@ def alternatives(
             up_to = min(up_to, rng.hq_above_paise)
         out.append(
             Alternative(
-                name, rng.min_paise, rng.max_paise, rng.step_paise, rng.hq_above_paise, up_to
+                name, rng.min_paise, rng.max_paise, rng.step_paise, rng.hq_above_paise, up_to,
+                rng.replaces_refund_paise,
             )
-        )
+        )  # fmt: skip
     return proposal, out
 
 
@@ -193,16 +207,20 @@ def switch_remedy(
             raise NotEligible(["approving it yourself needs approve to be true"])
         if ctx.role != "hq_owner":
             raise Forbidden("only an hq_owner may approve a switched remedy themselves")
-    options = _ranges(session, old, case)
+    options = _ranges(session, old, case, now)
     if action not in options:
         raise NotEligible([f"{action} is not an allowed remedy for this case"])
     action_cls, rng = options[action]
     if type(amount_paise) is not int:  # also rejects bool and floats
         raise NotEligible(["amount_paise must be a whole number of paise"])
     if not rng.min_paise <= amount_paise <= rng.max_paise:
-        raise NotEligible(
-            [f"amount must be between {rng.min_paise} and {rng.max_paise} paise for {action}"]
-        )
+        errors = [f"amount must be between {rng.min_paise} and {rng.max_paise} paise for {action}"]
+        if rng.replaces_refund_paise is not None and amount_paise > rng.max_paise:
+            errors.append(
+                f"a voucher in place of a refund of {format_inr(rng.replaces_refund_paise)}"
+                f" can be at most {format_inr(rng.max_paise)}"
+            )
+        raise NotEligible(errors)
     if (amount_paise - rng.min_paise) % rng.step_paise:
         raise NotEligible([f"amount must be a multiple of {rng.step_paise} paise for {action}"])
     if action == old.action and amount_paise == old.amount_paise:
@@ -226,6 +244,18 @@ def switch_remedy(
             basis=[{"code": "approver_set", "params": {}}],
             proposed_by=ctx.user_id,  # the switcher authors it: four-eyes applies to them
         )  # fmt: skip
+        # Linked before the checks, so they see the switch chain (a voucher replacing a
+        # refund is bounded by it). Inside the savepoint: a refused switch leaves no link.
+        session.add(
+            ProposalSupersession(
+                tenant_id=ctx.tenant_id,
+                old_proposal_id=old.id,
+                new_proposal_id=new.id,
+                switched_by=ctx.user_id,
+                reason=why or "no reason given",
+            )
+        )
+        session.flush()
         _, _, facts, result = evaluate_proposal(session, ctx, new, now)
         if not result.ok:
             raise NotEligible(result.errors)
@@ -245,23 +275,20 @@ def switch_remedy(
         limit = facts.settings.get("switch_self_approve_max_paise", 0)
         if needs_hq_hand:
             waiting = "hq_owner"  # created, not approved: the limit check stays what it was
-        elif is_downgrade(old, new, ctx.user_id):
+        elif is_downgrade(old, new, ctx.user_id) and not result.checks.get(VOUCHER_UPLIFTED):
+            # Smaller than someone else's uplifted voucher can still be a bonus over the
+            # refund: that always needs a second person, so it is not a self-approved downgrade.
             self_basis = "downgrade"
-        elif override and new.amount_paise is not None and new.amount_paise <= limit:
+        elif (
+            override
+            and new.amount_paise is not None
+            and new.amount_paise <= limit
+            and not result.checks.get(VOUCHER_UPLIFTED)  # a bonus over a refund: never alone
+        ):
             self_basis = "owner_override"
         else:
             waiting = "second_person"  # an override above the limit also lands here, never silently
 
-    session.add(
-        ProposalSupersession(
-            tenant_id=ctx.tenant_id,
-            old_proposal_id=old.id,
-            new_proposal_id=new.id,
-            switched_by=ctx.user_id,
-            reason=why or "no reason given",
-        )
-    )
-    session.flush()
     audit.record(
         session,
         ctx.tenant_id,

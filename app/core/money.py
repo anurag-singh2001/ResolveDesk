@@ -20,6 +20,15 @@ def percent_of(amount_paise: int, percent: int) -> int:
     return amount_paise * percent // 100
 
 
+def plus_percent(amount_paise: int, percent: int) -> int:
+    """floor(amount * (100 + percent) / 100) in integer arithmetic: an amount plus a small
+    bonus, never rounded up (a voucher in place of a refund, owner decision 2026-12-24)."""
+    require_paise(amount_paise)
+    if type(percent) is not int or percent < 0:
+        raise ValueError("percent must be a non-negative integer")
+    return amount_paise * (100 + percent) // 100
+
+
 def format_inr(amount_paise: int) -> str:
     """₹1,234.50 style, Indian digit grouping (12,34,567.00)."""
     require_paise(amount_paise)

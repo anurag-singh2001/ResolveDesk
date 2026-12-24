@@ -125,6 +125,13 @@ class Settings(BaseSettings):
     # database as DATABASE_URL) = the lab refuses to run; scenarios can still be edited.
     scenario_lab_database_url: SecretStr | None = None
     scenario_lab_timeout_seconds: int = Field(default=1800, ge=30)
+    # Sprint 20: folder of local document-QA result runs (evals/document_qa output), read-only.
+    # Unset = GET /platform/eval-runs answers state "not_configured".
+    eval_results_dir: str | None = None
+    # Sprint 21: folder of controlled benchmark runs and comparisons (evals/benchmark output),
+    # read-only for the API. Kept apart from eval_results_dir so the Sprint 20 reader never
+    # counts benchmark folders as unreadable. Unset = the benchmark routes say "not_configured".
+    benchmark_results_dir: str | None = None
     # Browser origins allowed by CORS, comma-separated (the React app's dev server by default).
     web_origins: str = "http://localhost:5173"
 

@@ -23,9 +23,11 @@ from app.core.models import (
     Transaction,
     User,
 )
+from app.core.money import percent_of, plus_percent
 from app.core.tenancy import load_context, tenant_id_for
 from app.engine.approvals import (
     AlreadyDecided,
+    NotEligible,
     check_usable,
     decide,
     head_proposal_id,
@@ -87,8 +89,10 @@ def sw(api, app_engine, maint_engine, seeded_history, tenant):
         hq_ctx = load_context(s, tid, hq_id)
     case_ids: list[uuid.UUID] = []
 
-    def new_pending(value: int = 5000) -> tuple[uuid.UUID, uuid.UUID]:
-        """A fresh case with one pending voucher; returns (case_id, proposal_id)."""
+    def new_pending(
+        value: int = 5000, action: str = "free_item_voucher"
+    ) -> tuple[uuid.UUID, uuid.UUID]:
+        """A fresh case with one pending voucher (or refund); returns (case_id, proposal_id)."""
         cid = uuid.uuid4()
         with tenant_session(tid, app_engine) as s:
             s.add(
@@ -103,10 +107,9 @@ def sw(api, app_engine, maint_engine, seeded_history, tenant):
                 )
             )
             s.flush()
-            params = {"transaction_id": str(saved[0]), "value_paise": value, "reason": "x"}
-            p = create_proposal(
-                s, tid, case_id=cid, action="free_item_voucher", params=params, reason="p"
-            )
+            field = "amount_paise" if action == "refund" else "value_paise"
+            params = {"transaction_id": str(saved[0]), field: value, "reason": "x"}
+            p = create_proposal(s, tid, case_id=cid, action=action, params=params, reason="p")
             pid = p.id
         case_ids.append(cid)
         return cid, pid
@@ -742,3 +745,216 @@ def test_someone_else_may_cut_a_raise_and_approve_it(sw):
         approve=True,
     ).json()
     assert cut["decision"] == "approved" and cut["self_approved"] == "downgrade"
+
+
+# --- a voucher in place of a refund (owner decision 2026-12-24) -----------------------------
+
+SMALL_ORDER_PAISE = 6900  # Rs 69: the owner's example
+
+
+def _shrink_order(sw, total=SMALL_ORDER_PAISE):
+    """The fixture restores the order's total and payment afterwards."""
+    with tenant_session(sw["tid"], sw["engine"]) as s:
+        s.get(Transaction, sw["order_id"]).total_paise = total
+        for p in s.scalars(select(Payment).where(Payment.transaction_id == sw["order_id"])):
+            p.amount_paise, p.status = total, "captured"
+        return order_facts(s, sw["order_id"])[1].settings
+
+
+def _bound(settings, refund_cap, uplifts_used=0):
+    pct = settings.get("voucher_uplift_max_pct", 0)
+    if uplifts_used >= settings.get("voucher_uplift_max_per_90d", 0):
+        pct = 0
+    return min(settings["voucher_max_paise"], SMALL_ORDER_PAISE, plus_percent(refund_cap, pct))
+
+
+def _pending_refund(sw, settings):
+    cap = percent_of(SMALL_ORDER_PAISE, settings["refund_max_percent"])
+    _, pid = sw["new_pending"](cap, action="refund")
+    return cap, pid
+
+
+def test_a_voucher_switched_from_a_refund_is_bounded_by_that_refund(sw):
+    settings = _shrink_order(sw)
+    cap, pid = _pending_refund(sw, settings)
+    v = _alts(sw, sw["mgr"], pid)["free_item_voucher"]
+    assert v["replaces_refund_paise"] == cap
+    assert v["max_paise"] == _bound(settings, cap) and v["step_paise"] == 1
+    over = _switch(sw, sw["mgr"], pid, action="free_item_voucher", amount_paise=v["max_paise"] + 1)
+    assert over.status_code == 422, over.text
+    assert any("in place of a refund" in e for e in over.json()["detail"]), over.text
+    with tenant_session(sw["tid"], sw["engine"]) as s:
+        assert not is_superseded(s, pid)  # a refused switch leaves nothing
+        links = s.scalars(
+            select(ProposalSupersession.id).where(ProposalSupersession.old_proposal_id == pid)
+        ).all()
+        assert links == []
+
+
+def test_an_equal_value_voucher_for_a_refund_is_a_downgrade_with_paise(sw):
+    settings = _shrink_order(sw)
+    cap, pid = _pending_refund(sw, settings)
+    r = _switch(sw, sw["mgr"], pid, action="free_item_voucher", amount_paise=cap, approve=True)
+    assert r.status_code == 200, r.text
+    assert r.json()["self_approved"] == "downgrade"
+
+
+def test_an_uplifted_voucher_waits_for_a_person_and_records_the_bonus(sw):
+    settings = _shrink_order(sw)
+    cap, pid = _pending_refund(sw, settings)
+    top = _bound(settings, cap)
+    if top <= cap:
+        pytest.skip("this pack's bonus cannot exceed the refund on this order")
+    r = _switch(sw, sw["mgr"], pid, action="free_item_voucher", amount_paise=top, approve=True)
+    assert r.status_code == 200, r.text
+    out = r.json()
+    assert out["decision"] is None and out["waiting_for"] == "second_person"
+    with tenant_session(sw["tid"], sw["engine"]) as s:
+        audit = s.scalars(
+            select(AuditEvent).where(
+                AuditEvent.event == "proposal.superseded", AuditEvent.entity_id == pid
+            )
+        ).one()
+        assert audit.payload["checks"]["voucher_uplifted"] is True
+        assert audit.payload["checks"]["voucher_replacement_cap_paise"] == top
+
+
+def test_the_bonus_stops_after_the_customer_used_it_up(sw):
+    settings = _shrink_order(sw)
+    limit = settings.get("voucher_uplift_max_per_90d", 0)
+    cap = percent_of(SMALL_ORDER_PAISE, settings["refund_max_percent"])
+    if _bound(settings, cap) <= cap or limit < 1:
+        pytest.skip("this pack gives no bonus above the refund on this order")
+    for _ in range(limit):
+        _, pid = _pending_refund(sw, settings)
+        top = _alts(sw, sw["mgr"], pid)["free_item_voucher"]["max_paise"]
+        assert top > cap
+        new = _switch(sw, sw["mgr"], pid, action="free_item_voucher", amount_paise=top).json()
+        with tenant_session(sw["tid"], sw["engine"]) as s:  # another person approves it
+            decide(s, sw["hq_ctx"], uuid.UUID(new["proposal_id"]), "approved", datetime.now(UTC))
+    _, pid = _pending_refund(sw, settings)
+    v = _alts(sw, sw["mgr"], pid)["free_item_voucher"]
+    assert v["max_paise"] == _bound(settings, cap, uplifts_used=limit)
+    assert v["max_paise"] <= cap  # no bonus left: never more than the refund
+
+
+def test_a_standalone_voucher_switch_keeps_todays_range(sw):
+    _shrink_order(sw)
+    _, pid = sw["new_pending"](2000)  # a voucher case with no category and no refund
+    v = _alts(sw, sw["mgr"], pid)["free_item_voucher"]
+    assert v["replaces_refund_paise"] is None and v["step_paise"] == 100
+    assert v["max_paise"] == min(sw["settings"]["voucher_max_paise"], SMALL_ORDER_PAISE)
+
+
+def _uplifted_pending(sw, settings):
+    """A refund case switched by the manager to the largest voucher (a bonus over the refund),
+    waiting for another person. Returns (refund_cap, new_proposal_id)."""
+    cap, pid = _pending_refund(sw, settings)
+    top = _alts(sw, sw["mgr"], pid)["free_item_voucher"]["max_paise"]
+    assert top > cap
+    new = _switch(sw, sw["mgr"], pid, action="free_item_voucher", amount_paise=top).json()
+    return cap, uuid.UUID(new["proposal_id"])
+
+
+def _needs_bonus(settings):
+    cap = percent_of(SMALL_ORDER_PAISE, settings["refund_max_percent"])
+    if _bound(settings, cap) <= cap or settings.get("voucher_uplift_max_per_90d", 0) < 1:
+        pytest.skip("this pack gives no bonus above the refund on this order")
+
+
+def test_an_approved_uplifted_voucher_is_counted_once(sw):
+    from app.engine.voucher_bound import uplifts_90d
+
+    settings = _shrink_order(sw)
+    _needs_bonus(settings)
+    now = datetime.now(UTC)
+    with tenant_session(sw["tid"], sw["engine"]) as s:
+        customer = s.get(Transaction, sw["order_id"]).customer_id
+        before = uplifts_90d(s, customer, now)
+    _, new = _uplifted_pending(sw, settings)
+    with tenant_session(sw["tid"], sw["engine"]) as s:
+        decide(s, sw["hq_ctx"], new, "approved", datetime.now(UTC))
+    with tenant_session(sw["tid"], sw["engine"]) as s:
+        assert uplifts_90d(s, customer, datetime.now(UTC)) == before + 1
+        assert uplifts_90d(s, customer, datetime.now(UTC), exclude_proposal=new) == before
+
+
+def test_an_owner_override_never_approves_a_bonus_over_the_refund(sw):
+    settings = _shrink_order(sw)
+    _needs_bonus(settings)
+    cap, pid = _pending_refund(sw, settings)
+    top = _alts(sw, sw["hq"], pid)["free_item_voucher"]["max_paise"]
+    assert top <= settings["switch_self_approve_max_paise"], "inside the override limit"
+    r = _switch(
+        sw, sw["hq"], pid, action="free_item_voucher", amount_paise=top, approve=True,
+        self_approve_reason="nobody else is in today",
+    )  # fmt: skip
+    assert r.status_code == 200, r.text
+    out = r.json()
+    assert out["decision"] is None and out["self_approved"] is None
+    assert out["waiting_for"] == "second_person"
+
+
+def test_race_two_cases_of_one_customer_cannot_both_take_the_last_bonus(sw):
+    """The customer row lock serialises the bonus count across that customer's cases."""
+    settings = _shrink_order(sw)
+    _needs_bonus(settings)
+    limit = settings["voucher_uplift_max_per_90d"]
+    for _ in range(limit - 1):  # leave exactly one bonus
+        _, new = _uplifted_pending(sw, settings)
+        with tenant_session(sw["tid"], sw["engine"]) as s:
+            decide(s, sw["hq_ctx"], new, "approved", datetime.now(UTC))
+    _, first = _uplifted_pending(sw, settings)
+    _, second = _uplifted_pending(sw, settings)
+    now = datetime.now(UTC)
+    loser = _race(
+        sw,
+        lambda s: decide(s, sw["hq_ctx"], first, "approved", now),
+        lambda s: decide(s, sw["hq_ctx"], second, "approved", now),
+    )
+    assert isinstance(loser, NotEligible), loser
+    with tenant_session(sw["tid"], sw["engine"]) as s:
+        assert s.scalar(select(Approval.id).where(Approval.proposal_id == first)) is not None
+        assert s.scalar(select(Approval.id).where(Approval.proposal_id == second)) is None
+
+
+def test_cutting_an_uplifted_voucher_is_not_a_self_approved_downgrade(sw):
+    """Smaller than someone else's bonus voucher can still be a bonus over the refund."""
+    settings = _shrink_order(sw)
+    _needs_bonus(settings)
+    cap, pid = _pending_refund(sw, settings)
+    top = _alts(sw, sw["hq"], pid)["free_item_voucher"]["max_paise"]
+    if top - 1 <= cap:
+        pytest.skip("no room for a smaller voucher that is still above the refund")
+    raised = _switch(sw, sw["hq"], pid, action="free_item_voucher", amount_paise=top).json()
+    cut = _switch(
+        sw, sw["mgr"], raised["proposal_id"], action="free_item_voucher", amount_paise=top - 1,
+        approve=True,
+    ).json()  # fmt: skip
+    assert cut["decision"] is None and cut["self_approved"] is None
+    assert cut["waiting_for"] == "second_person"
+
+
+def test_race_open_case_and_approval_on_one_case_finish_without_deadlock(sw):
+    """A customer reopening their case and an approver deciding it both lock the case before
+    the customer, so one waits for the other instead of deadlocking."""
+    from app.core.models import Customer
+    from app.engine.cases import open_case
+
+    settings = _shrink_order(sw)
+    _needs_bonus(settings)
+    _, voucher = _uplifted_pending(sw, settings)  # this test's only open case on the order
+    with tenant_session(sw["tid"], sw["engine"]) as s:
+        customer = s.get(Transaction, sw["order_id"]).customer_id
+        user_id = s.scalar(select(Customer.user_id).where(Customer.id == customer))
+        if user_id is None:
+            pytest.skip("the order's customer has no sign-in")
+        cust_ctx = load_context(s, sw["tid"], user_id)
+    now = datetime.now(UTC)
+
+    def reopen(s):
+        open_case(s, cust_ctx, transaction_id=sw["order_id"], category=None,
+                  message="any news?", now=now)  # fmt: skip
+
+    loser = _race(sw, reopen, lambda s: decide(s, sw["hq_ctx"], voucher, "approved", now))
+    assert loser is None  # the approval waited for the case lock, then went through

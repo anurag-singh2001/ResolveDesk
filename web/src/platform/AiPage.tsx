@@ -1,8 +1,14 @@
+import { useState } from "react";
 import { EmptyState, ErrorState, Loading, PageHeader, tableClass, tableWrapClass, tdClass, thClass, numClass, cx } from "../components/ui";
 import { useApi } from "../lib/useApi";
 import { Section, Tile, TileGrid, microToRupees, pct, sum } from "./parts";
 import { usePlatform } from "./session";
 import type { LlmUsageRow } from "./types";
+import { BenchmarkPanel } from "./BenchmarkPanel";
+import { EvalRuns } from "./EvalRuns";
+import { ProvenanceTable } from "./ProvenanceTable";
+import { QualityPanel } from "./QualityPanel";
+import type { Shape } from "./evalTypes";
 
 function group(rows: LlmUsageRow[], key: (r: LlmUsageRow) => string): Array<[string, LlmUsageRow[]]> {
   const m = new Map<string, LlmUsageRow[]>();
@@ -91,6 +97,32 @@ export function AiPage() {
           </Section>
         </>
       )}
+      <EvalSections />
+      <Section title="Model benchmarks" note="Controlled runs of each model on made-up questions. Synthetic, advisory: not customer results, and nothing switches automatically.">
+        <BenchmarkPanel />
+      </Section>
+    </>
+  );
+}
+
+// Sprint 20: offline evaluation results and cost/time provenance. Independent of the usage
+// summary above, so one failing route never hides the others.
+function EvalSections() {
+  const [runId, setRunId] = useState<string | null>(null);
+  const [shape, setShape] = useState<Shape>("outlets");
+  return (
+    <>
+      <Section title="Evaluation runs" note="Offline test runs on made-up questions. Synthetic, advisory: not customer results.">
+        <EvalRuns selected={runId} onSelect={setRunId} />
+      </Section>
+      {runId && (
+        <Section title="Answer quality" note="Shown for one business type at a time. A percentage appears only with at least 30 samples.">
+          <QualityPanel runId={runId} shape={shape} onShapeChange={setShape} />
+        </Section>
+      )}
+      <Section title="Cost and timing by business" note="Where each figure comes from: cost is an estimate, tokens and times are measured.">
+        <ProvenanceTable />
+      </Section>
     </>
   );
 }

@@ -42,9 +42,9 @@ v1 is complete (Sprints 0-6 closed, merged to main at cf6a861, CI green). The ow
 | 17 | 2026-12-20 → 2026-12-21 | [Trusted case answers](sprints/sprint-17.md) | E20 | 26 |
 | 18 | 2026-12-21 | [Reproducible document-QA checks](sprints/sprint-18.md) | E20 | 26 |
 | 19 | Closed 2026-12-24 (18/26 SP) | [Safe tracing and failure attribution](sprints/sprint-19.md) | E20 | 26 |
-| 20 | Proposed 2026-12-27 → 2026-12-28 | [Evaluation API and staff visibility](sprints/sprint-20.md) | E20 | 26 |
-| 21 | Proposed 2026-12-29 → 2026-12-30 | [Controlled benchmark and optimization](sprints/sprint-21.md) | E20 | 26 |
-| 22 | 2026-12-31 | Carryovers and v3 release merge test to main | E20 | Unsized |
+| 20 | Closed 2026-12-25 | [Evaluation API and staff visibility](sprints/sprint-20.md) | E20 | 33 |
+| 21 | Closed 2026-12-25 (planned 29-30) | [Controlled benchmark and optimization](sprints/sprint-21.md) | E20 | 26 |
+| 22 | 2026-12-26 → 2026-12-31 | [Carryovers and v3 release](sprints/sprint-22.md); merge to main 31 Dec | E20 | 38 |
 
 See the [Sprint 15 onward roadmap](sprints/sprint-15-plus-roadmap.md) for the evaluation, tracing and dashboard sequence.
 
@@ -65,6 +65,9 @@ See the [Sprint 15 onward roadmap](sprints/sprint-15-plus-roadmap.md) for the ev
 | 17 | 26 | 26 | Six stories verified. Customer handoff, history and refund alerts followed in c184268 without additional points. |
 | 18 | 26 | 26 | Five stories verified at 63c0329. Two identical offline runs. Independent ratings remain open. |
 | 19 | 26 | 18 | S19.1a-c ticked at acb269b. S19.1d (5 SP, `label_stage` learner stub) and S19.1e (3 SP, B6/B10 and independent review) carried. |
+| 20 | 33 | 33 | Closed 25 Dec after green final DB checks (integration 219, isolation 385, chaos 4). |
+| 21 | 26 | 26 | Closed 25 Dec. Decision: no default model change; live free-tier runs partial. |
+| 22 | 38 | | Planned 25 Dec; S20.0b (5) and S21.1e (8) are ticked in review once S22.1c passes and are not counted again. |
 
 Capacity assumption: about 40 SP per 2-day sprint with 2-3 parallel builders. Revise from actual velocity after Sprint 7.
 

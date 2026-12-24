@@ -22,6 +22,7 @@ from app.core.money import format_inr
 from app.core.tenancy import TenantContext
 from app.engine.eligibility import fair_use, order_facts
 from app.engine.resolver import ChoiceOption, remedy_options
+from app.engine.voucher_bound import bound_facts
 
 CHOOSABLE_STATUSES = ("investigating", "awaiting_info")
 
@@ -67,8 +68,15 @@ def options_for_order(
     """The options to show for this order and category; [] or one entry means no choice."""
     lang = normalize(language)
     _, facts = order_facts(session, order.id)
+    # The same refund bound the resolver prices with, so "instant" is never claimed for a
+    # voucher above the refund it replaces (that always waits for a person).
+    facts = bound_facts(
+        session, facts, category=category, customer_id=order.customer_id, now=now,
+        order_id=order.id,
+    )  # fmt: skip
     fair_ok = fair_use(session, order.customer_id, facts.settings, now).ok
-    return [_view(o, facts, lang, fair_ok) for o in remedy_options(session, order, facts, category)]
+    options = remedy_options(session, order, facts, category, now)
+    return [_view(o, facts, lang, fair_ok) for o in options]
 
 
 def customer_language(session: Session, ctx: TenantContext) -> str:
