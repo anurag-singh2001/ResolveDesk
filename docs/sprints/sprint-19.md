@@ -190,3 +190,19 @@ Previous retro actions: nominate human reviewers, not done (still open); multi-b
 | Customer post-login redirect to a staff URL shows "Page not found" | not sized | Found in browser run. Should land on the customer home. |
 | CORS localhost vs 127.0.0.1 | not sized | See action 1. |
 | Multi-brand scoped-user fixture, human reviewers | not sized | Carried from Sprint 18. |
+
+## Release on 24 December 2026
+
+`feature/S19-tracing` was merged to `test` at `fdb2dca`, then to `main` at `226536f` with the owner's go-ahead, once every gate on the `test` head had passed:
+
+| Gate | Result |
+| --- | --- |
+| GitHub CI | Success |
+| Unit tests | 1757 passed, 1 skip, 10 xfail (learner exercise) |
+| Web | `tsc` clean, build ok, 337 tests passed |
+| Lint and docs check | Clean |
+| Offline answer replay, twice | 396/396, byte-identical, no drift from Sprint 18 |
+| Isolation (Neon) | 306 passed, 1 known skip (multi-brand fixture) |
+| Integration and chaos (Neon) | 107 passed and 4 passed, on the same application code at `c472ef0` |
+
+S19.1d and S19.1e carry into Sprint 20 as recorded in the sprint review.
