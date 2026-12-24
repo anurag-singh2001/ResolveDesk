@@ -110,6 +110,8 @@ def after_decision(
     verdict make a second pass a no-op."""
     out = resume_after_decision(engine, tenant_id, case_id, proposal_id)
     if out.get("outcome") == "skipped" and approved:
-        with span("fallback"):
-            return {"outcome": lifecycle.execute_and_verify(engine, tenant_id, proposal_id)}
+        with span("fallback") as step:
+            outcome = lifecycle.execute_and_verify(engine, tenant_id, proposal_id)
+            step.finish(*lifecycle.observed_outcome(outcome))  # the actual outcome, not "ok"
+        return {"outcome": outcome}
     return out

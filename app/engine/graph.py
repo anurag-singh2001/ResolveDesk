@@ -817,7 +817,8 @@ def run_case(
     makes the graph: the specialist pipeline, or the single-call baseline (evals); both keep
     text out of the checkpoint (it lives in `deps.scratch`)."""
     run_id = _claim(deps.engine, tenant_id, case_id)
-    if run_id is None:
+    if run_id is None:  # another run holds the case, or it is not waiting for one
+        mark("workflow", "skipped", "busy")
         return {"outcome": "skipped", "reason": "case is not waiting for a run"}
     state: CaseState = {"tenant_id": str(tenant_id), "case_id": str(case_id),
                         "run_id": str(run_id), "step_count": 0}  # fmt: skip
