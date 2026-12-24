@@ -2,12 +2,18 @@
 
 No environment toggle, network sink, background worker, or business-state writes.
 Only the test coordinator may install a collector. Context is scoped to a task.
+
+Contract: no collector failure ever reaches a caller. A missing, closed or broken
+collector degrades to the disabled behaviour (``enabled()`` is False and every
+entry point returns ``_OFF`` or does nothing). Invalid fields are dropped and
+counted; the rejected value is never kept.
 """
 
 import re
 from contextlib import contextmanager, suppress
-from contextvars import ContextVar
+from contextvars import Context, ContextVar, copy_context
 from dataclasses import dataclass
+from functools import wraps
 from secrets import token_hex
 from threading import Lock
 from time import monotonic_ns
@@ -138,7 +144,9 @@ class Collector:
         self._events = []
         self._links = {}
         self._lock = Lock()
-        self.dropped = 0
+        # Separate lock so drops can be counted while _lock is held or contended.
+        self._drop_lock = Lock()
+        self._dropped = 0
         self.closed = False
 
     @property
@@ -146,24 +154,54 @@ class Collector:
         with self._lock:
             return tuple(self._events)
 
+    @property
+    def dropped(self):
+        with self._drop_lock:
+            return self._dropped
+
+    def _drop(self):
+        with self._drop_lock:
+            self._dropped += 1
+
     def _append(self, event, key=None):
+        """Buffer a validated event (``None`` means rejected) and maintain its link.
+
+        Only a buffered ``wait`` keeps a continuation for ``key``; any other outcome,
+        including a rejected or dropped event, removes the stale link.
+        """
         if not self._lock.acquire(False):
-            self.dropped += 1
+            self._drop()
             return
         try:
-            if self.closed or len(self._events) >= self.capacity:
-                self.dropped += 1
+            if self.closed:
+                self._drop()
                 return
-            self._events.append(event)
-            if key is not None and event.result == "wait":
+            stored = event is not None and len(self._events) < self.capacity
+            if stored:
+                self._events.append(event)
+            else:
+                self._drop()
+            if key is None:
+                return
+            room = key in self._links or len(self._links) < self.capacity
+            if stored and event.result == "wait" and room:
                 self._links[key] = (event.trace_id, event.step_id)
+                return
+            self._links.pop(key, None)
         finally:
             self._lock.release()
 
     def continuation(self, tenant_id, run_id):
+        """Return the stored ``(trace_id, step_id)`` or None.
+
+        Never blocks: lock contention is "observation lost", so the caller still
+        emits ``resume/unknown/gap`` exactly as for a missing link.
+        """
         if not self._lock.acquire(False):
             return None
         try:
+            if self.closed:
+                return None
             return self._links.get((tenant_id, run_id))
         finally:
             self._lock.release()
@@ -173,13 +211,22 @@ class Collector:
         if not (
             isinstance(tenant_id, UUID)
             and isinstance(run_id, UUID)
+            and type(pair) is tuple
             and len(pair) == 2
             and all(_opaque(i) for i in pair)
-            and len(self._links) < self.capacity
-            and not self.closed
+            and pair[0] != pair[1]
         ):
             raise ValueError("Invalid synthetic continuation")
-        self._links[(tenant_id, run_id)] = tuple(pair)
+        key = (tenant_id, run_id)
+        with self._lock:
+            if self.closed or (key not in self._links and len(self._links) >= self.capacity):
+                raise ValueError("Invalid synthetic continuation")
+            self._links[key] = pair
+
+    def _close(self):
+        with self._lock:
+            self.closed = True
+            self._links.clear()
 
 
 _current: ContextVar[Collector | None] = ContextVar("diagnostic_capture", default=None)
@@ -194,15 +241,29 @@ def capture(capacity=256):
     try:
         yield collector
     finally:
-        collector.closed = True
-        collector._links.clear()
+        collector._close()
         _parent.reset(parent)
         _current.reset(token)
 
 
+def _active():
+    """The usable collector, or None. Any failure reading it means disabled."""
+    try:
+        collector = _current.get()
+        if isinstance(collector, Collector) and collector.closed is False:
+            return collector
+    except Exception:
+        pass
+    return None
+
+
+def _drop(collector):
+    with suppress(Exception):
+        collector._drop()
+
+
 def enabled():
-    collector = _current.get()
-    return collector is not None and not collector.closed
+    return _active() is not None
 
 
 class _Step:
@@ -218,6 +279,8 @@ class _Step:
 
 
 class _Disabled:
+    __slots__ = ()
+
     def __enter__(self):
         return self
 
@@ -233,9 +296,13 @@ _OFF = _Disabled()
 
 def _emit(collector, ids, attempt, stage, result, reason, elapsed_us, key=None):
     try:
-        collector._append(Event(*ids, attempt, stage, result, reason, elapsed_us), key)
+        event = Event(*ids, attempt, stage, result, reason, elapsed_us)
     except Exception:
-        collector.dropped += 1
+        event = None
+    try:
+        collector._append(event, key)
+    except Exception:
+        _drop(collector)
 
 
 def _ids(parent):
@@ -243,27 +310,29 @@ def _ids(parent):
 
 
 def mark(stage, result="ok", reason="none", attempt=1, *, elapsed_us=None):
-    if enabled():
-        collector = _current.get()
-        try:
-            _emit(collector, _ids(_parent.get()), attempt, stage, result, reason, elapsed_us)
-        except Exception:
-            collector.dropped += 1
+    collector = _active()
+    if collector is None:
+        return
+    try:
+        _emit(collector, _ids(_parent.get()), attempt, stage, result, reason, elapsed_us)
+    except Exception:
+        _drop(collector)
 
 
 @contextmanager
-def _span(stage, attempt, *, fresh=False, key=None, resume=False):
-    collector = _current.get()
+def _span(collector, stage, attempt, *, fresh=False, key=None, resume=False):
     try:
         parent = None if fresh else _parent.get()
         if resume:
             parent = collector.continuation(*key)
+            if not (type(parent) is tuple and len(parent) == 2):
+                parent = None
         ids = _ids(parent)
         step = _Step()
         start = monotonic_ns()
         token = _parent.set(ids[:2])
     except Exception:
-        collector.dropped += 1
+        _drop(collector)
         yield _OFF
         return
     try:
@@ -275,34 +344,72 @@ def _span(stage, attempt, *, fresh=False, key=None, resume=False):
             step.finish("error", "internal")
         raise
     finally:
-        _parent.reset(token)
+        with suppress(Exception):
+            _parent.reset(token)
         if step.result is None:
             step.finish()
-        with suppress(Exception):
-            _emit(
-                collector,
-                ids,
-                attempt,
-                stage,
-                step.result,
-                step.reason,
-                (monotonic_ns() - start) // 1000,
-                key,
-            )
+        try:
+            elapsed = (monotonic_ns() - start) // 1000
+            _emit(collector, ids, attempt, stage, step.result, step.reason, elapsed, key)
+        except Exception:
+            _drop(collector)
 
 
 def span(stage, attempt=1):
-    return _span(stage, attempt) if enabled() else _OFF
+    collector = _active()
+    if collector is None:
+        return _OFF
+    try:
+        return _span(collector, stage, attempt)
+    except Exception:
+        _drop(collector)
+        return _OFF
 
 
 def segment():
-    return _span("request", 1, fresh=True) if enabled() else _OFF
+    collector = _active()
+    if collector is None:
+        return _OFF
+    try:
+        return _span(collector, "request", 1, fresh=True)
+    except Exception:
+        _drop(collector)
+        return _OFF
 
 
 def workflow(tenant_id, run_id, *, resume=False, attempt=1):
-    if not enabled():
+    collector = _active()
+    if collector is None:
         return _OFF
     if not isinstance(tenant_id, UUID) or not isinstance(run_id, UUID):
-        _current.get().dropped += 1
+        _drop(collector)
         return _OFF
-    return _span("workflow", attempt, fresh=True, key=(tenant_id, run_id), resume=resume)
+    try:
+        return _span(
+            collector, "workflow", attempt, fresh=True, key=(tenant_id, run_id), resume=resume
+        )
+    except Exception:
+        _drop(collector)
+        return _OFF
+
+
+def detached(fn):
+    """Wrap ``fn`` so it runs with no diagnostic parent (for background tasks).
+
+    Starlette copies the request context into background tasks; a detached task can
+    only start a trace through segment() or workflow(), never link to a request step.
+    ``fn`` runs in a copy of the current context, so the caller's parent is untouched
+    afterwards. If the copy cannot be prepared, ``fn`` runs in an empty context
+    (diagnostics disabled) rather than raising.
+    """
+
+    @wraps(fn)
+    def run(*args, **kwargs):
+        try:
+            context = copy_context()
+            context.run(_parent.set, None)
+        except Exception:
+            context = Context()
+        return context.run(fn, *args, **kwargs)
+
+    return run
