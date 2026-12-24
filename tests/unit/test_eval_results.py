@@ -347,3 +347,56 @@ def test_reading_never_changes_files(tmp_path):
     er.quality(runs[0], "outlets")
     assert sorted((tmp_path / "run").iterdir()) == files
     assert [(p.read_bytes(), p.stat().st_mtime_ns) for p in files] == before
+
+
+def test_load_run_reads_only_the_folder_holding_that_run(tmp_path, monkeypatch):
+    wanted = _save(tmp_path / "wanted", _basic())
+    _save(tmp_path / "other", [_row("01-z")])
+    (tmp_path / "broken").mkdir()
+    (tmp_path / "broken" / "manifest.json").write_text("{not json", encoding="utf-8")
+    read = []
+    original = er._load_folder
+
+    def spy(base, folder):
+        read.append(folder.name)
+        return original(base, folder)
+
+    monkeypatch.setattr(er, "_load_folder", spy)
+    assert er.load_run(tmp_path, wanted).run_id == wanted
+    assert read == ["wanted"]
+    read.clear()
+    with pytest.raises(er.RunNotFound):
+        er.load_run(tmp_path, "b" * 64)
+    assert read == []
+
+
+def test_load_run_picks_the_newest_copy_and_skips_a_tampered_one(tmp_path):
+    key = _save(tmp_path / "old", [_row("01-z")])
+    _save(tmp_path / "new", [_row("01-z")])
+    for name, seconds in (("old", 1000), ("new", 3000)):
+        os.utime(tmp_path / name / "manifest.json", (seconds, seconds))
+    assert er.load_run(tmp_path, key).recorded_at.startswith("1970-01-01T00:50:00")
+    (tmp_path / "new" / f"{key}.json").write_text("[]", encoding="utf-8")  # digest now fails
+    assert er.load_run(tmp_path, key).recorded_at.startswith("1970-01-01T00:16:40")
+
+
+@pytest.mark.parametrize(
+    "field, value",
+    [
+        ("revision", "x" * 81),
+        ("revision", ""),
+        ("matrix", "has space"),
+        ("rubric", "<script>"),
+        ("revision", "-leading-dash"),
+        ("matrix", "line\nbreak"),
+    ],
+)
+def test_out_of_bounds_labels_make_the_run_unreadable(tmp_path, field, value):
+    _save(tmp_path / "run", _basic(), config=CONFIG | {field: value})
+    assert er.list_runs(tmp_path) == ([], 1)
+
+
+def test_real_label_shapes_are_accepted(tmp_path):
+    config = CONFIG | {"revision": "a" * 40 + "-dirty", "rubric": "document-qa-rubric-v1.0"}
+    key = _save(tmp_path / "run", _basic(), config=config)
+    assert [r.run_id for r in er.list_runs(tmp_path)[0]] == [key]

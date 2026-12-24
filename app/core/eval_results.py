@@ -64,6 +64,10 @@ METRIC_RULES = {
 }
 
 _RUN_ID = re.compile(r"[a-f0-9]{64}")
+# Labels shown to staff (a git revision with an optional "-dirty", matrix and rubric versions):
+# short, plain tokens only; anything else makes the run unreadable.
+LABEL_KEYS = ("revision", "matrix", "rubric")
+_LABEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,79}")
 _CASE_ID = re.compile(r"DQA-\d{2}-[a-z0-9-]+")
 _NOFOLLOW = getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
 _UNREADABLE = (
@@ -207,7 +211,7 @@ def _load_folder(root, folder):
     config = manifest["config"]
     if not isinstance(config, dict) or set(config) != CONFIG_KEYS:
         raise ValueError("invalid configuration")
-    if not all(isinstance(config[k], str) for k in ("revision", "matrix", "rubric")):
+    if not all(isinstance(config[k], str) and _LABEL.fullmatch(config[k]) for k in LABEL_KEYS):
         raise ValueError("invalid configuration")
     rows, _ = _read(root, folder / f"{key}.json")
     if digest({"config": config, "rows": rows}) != key:
@@ -240,13 +244,8 @@ def _load_folder(root, folder):
     )
 
 
-def list_runs(root):
-    """Return (runs newest first, unreadable_count). Scans one directory level only.
-
-    Raises FileNotFoundError when the results directory itself is missing or a link.
-    """
-    base = _root(root)
-    found, unreadable = {}, 0
+def _folders(base):
+    """Immediate subfolders only; links (and Windows junctions) are skipped, not followed."""
     with os.scandir(base) as entries:
         for entry in entries:
             folder = base / entry.name
@@ -255,27 +254,52 @@ def list_runs(root):
                 or folder.is_junction()
                 or not entry.is_dir(follow_symlinks=False)
             ):
-                continue  # links (and Windows junctions) are skipped, not followed
-            try:
-                run = _load_folder(base, folder)
-            except _UNREADABLE:
-                unreadable += 1
                 continue
-            known = found.get(run.run_id)
-            if known is None or run.recorded_at > known.recorded_at:
-                found[run.run_id] = run
+            yield folder
+
+
+def list_runs(root):
+    """Return (runs newest first, unreadable_count). Scans one directory level only.
+
+    Raises FileNotFoundError when the results directory itself is missing or a link.
+    """
+    base = _root(root)
+    found, unreadable = {}, 0
+    for folder in _folders(base):
+        try:
+            run = _load_folder(base, folder)
+        except _UNREADABLE:
+            unreadable += 1
+            continue
+        known = found.get(run.run_id)
+        if known is None or run.recorded_at > known.recorded_at:
+            found[run.run_id] = run
     runs = sorted(found.values(), key=lambda r: r.run_id)
     runs.sort(key=lambda r: r.recorded_at, reverse=True)
     return runs, unreadable
 
 
 def load_run(root, run_id):
+    """The newest readable copy of one run. Folder names are chosen by whoever ran the eval, so
+    the run is found by its rows file name (`<run_id>.json`, a cheap check); only folders holding
+    that file are read and validated. Raises RunNotFound for a bad or missing ID alike."""
     if not isinstance(run_id, str) or not _RUN_ID.fullmatch(run_id):
         raise RunNotFound(run_id)
-    for run in list_runs(root)[0]:
-        if run.run_id == run_id:
-            return run
-    raise RunNotFound(run_id)
+    base = _root(root)
+    best = None
+    for folder in _folders(base):
+        rows_file = folder / f"{run_id}.json"
+        if rows_file.is_symlink() or not rows_file.is_file():
+            continue
+        try:
+            run = _load_folder(base, folder)
+        except _UNREADABLE:
+            continue
+        if run.run_id == run_id and (best is None or run.recorded_at > best.recorded_at):
+            best = run
+    if best is None:
+        raise RunNotFound(run_id)
+    return best
 
 
 def _numeric(value):

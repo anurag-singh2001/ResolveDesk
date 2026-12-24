@@ -360,7 +360,9 @@ def test_tampered_cursor_is_400(make_client, slug, cursor):
     engine = StubEngine({slug: _many(slug)})
     resp = _get(make_client(engine), slug, cursor=cursor)
     assert resp.status_code == 400 and resp.json() == {"detail": "invalid cursor"}
-    assert engine.audits == []
+    # The refused read is still audited (actor and route only), and nothing is read.
+    assert engine.audits == [{"actor": ACTOR, "route": "GET /platform/ai-provenance"}]
+    assert not any("platform_llm_usage_v" in sql for sql, _ in engine.statements)
 
 
 def test_issued_cursor_round_trips():
@@ -560,7 +562,7 @@ def test_eval_runs_tampered_cursor_is_400(make_client, results_dir, cursor):
     engine = StubEngine({})
     resp = make_client(engine).get("/platform/eval-runs", params={"cursor": cursor})
     assert resp.status_code == 400 and resp.json() == {"detail": "invalid cursor"}
-    assert engine.audits == []
+    assert engine.audits == [{"actor": ACTOR, "route": "GET /platform/eval-runs"}]
 
 
 def test_quality_is_one_shape_with_no_text(make_client, results_dir):
