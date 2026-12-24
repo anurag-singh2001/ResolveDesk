@@ -108,3 +108,33 @@ Epic and story IDs were not looked up. Map these to the Sprint 20/21 stories at 
 6. What is the small-slice suppression threshold?
 7. May franchisees see cost, or only HQ and the platform owner?
 8. What weights should the scenario mix use for the Hindi/Hinglish share?
+
+## Vision check · Sprint 19 (24 Dec 2026)
+
+Evidence read: `docs/sprints/sprint-19.md` (verification table, browser run on 24 Dec, B1-B5 and B7, auto-voucher checks) and the three 24 Dec entries in `docs/developer/work-log.md`. I did not rerun anything. Every result below is the sprint file's own claim, on the head `c472ef0`. Browser runs used synthetic orders on the shared Neon test database.
+
+| # | Check | Result | One-line evidence |
+|---|---|---|---|
+| 1 | Agents read only; executor writes | Yes | Safety reviews found no blocking issue on the money path. B4 shows exactly one refund (reserved, unknown, succeeded, verified). |
+| 2 | Money action needs approved proposal bound to payload hash | Partial | B2 and B3 prove approval, replacement and no self-approval. Payload-hash binding is not shown in the browser run. Auto-vouchers have no person (see drift 1). |
+| 3 | No unverified outcome to customers | Yes | B1 says "Nothing is final until it's confirmed". B4 shows Processing, never success. |
+| 4 | Five states stay distinct | Yes | B4: Processing, then Confirmed after the sweep. Audit keeps unknown and succeeded apart. |
+| 5 | Isolation passes for both shapes, other-tenant 404 | Partial | 306 passed and B7 gave a generic not-found. One skip remains: no scoped user at a multi-brand location. |
+| 6 | Config, pack or flag, no tenant branch | Yes | Vouchers come from the configured rule within its cap. Seed script is dev-only. Taken from the safety review, not my own code read. |
+| 7 | No customer text, prompts or PDF text in telemetry | Yes | 74 redaction tests pass with markers in prompts, PDF text, headers and exceptions. |
+| 8 | Retrieved text untrusted | Partial | B5 says "a policy alone cannot confirm a refund". B6 (the injected PDF) was not run in the browser. |
+| 9 | Unrelated questions refused before retrieval | Yes | B5 redirected the investment question. S19.1b stops unrelated questions before policy lookup. |
+| 10 | Relationship quality separate from deflection | Partial | No tile exists, and there are still 0 human ratings, so it is Unknown. Harms are not yet shown beside resolution. |
+| 11 | Denominator and synthetic/production label | Partial | "396 of 396 across 33 cases" and the synthetic order IDs are labelled. The sprint file doesn't say that variants share facts. |
+| 12 | Safe when tracing is down | Yes | 72 outage tests across six collector states match the disabled baseline. Chaos: 4 passed. |
+
+**Drift flags**
+1. Auto-vouchers (₹100 late, ₹150 wrong item) issue with no person. This fits "AI proposes, code executes" only if the rule and cap are the approval. The run does not show whether the fair-use check applies to vouchers. B3 held a refund for 3 grants in 30 days. Confirm the same limit covers the auto path.
+2. B3's voucher switch (₹69) is worth more than the capped refund (₹34.50). This could steer repeat claimants toward the larger remedy. The separate-approver rule limits it, but the manager's choice is not tested for that effect.
+3. No drift on tenant isolation, config-only extension or verified-facts-only.
+4. Housekeeping: the earlier 24 Dec work-log entry says "Browser scenarios have not been run". The newer entry supersedes it. No story is ticked and the sprint is at 0/26. B6, B10 and the 10 learner-exercise failures (`label_stage`) stay open before release.
+
+**Business and customer observation.** Three browser findings change how a customer feels, not how the system is protected.
+- A fair-use hold looks like suspicion to a loyal customer. Show the wait as a plain "a team member is checking this, usually within X". Don't mention the claim count. Measure repeat-contact after holds, which needs production data we don't have.
+- Auto-vouchers are fast and good for relationship quality. The cost is that repeat claimants may collect more value than the policy intends. Review the voucher count per customer per month once real data exists (est.: monitor, not block).
+- A customer who signs in after a staff session lands on a staff page and sees "Page not found". This is the first screen after login and reads as a broken product. It looks like a small fix (send each role to its own home), but it also matters for isolation. Rerun B7 after the fix.
