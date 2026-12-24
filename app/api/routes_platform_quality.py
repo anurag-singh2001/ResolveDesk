@@ -272,12 +272,16 @@ PROVENANCE_SQL_AFTER = (
 )
 
 
+_BAD_CURSOR = object()  # returned, not raised, so the audit row commits
+
+
 def _read_tenant_usage(
-    engine: Engine, actor: str, slug: str, after: tuple[date, str, str] | None, limit: int
-) -> list[dict] | None:
+    engine: Engine, actor: str, slug: str, cursor: str | None, limit: int
+) -> list[dict] | None | object:
     """Audit (actor and route only), then read one tenant's rows of the aggregate view, in one
-    short transaction on the platform role. None = no such tenant (the audit is still kept).
-    routes_platform._read takes no bound parameters, so this mirrors it with them."""
+    short transaction on the platform role. None = no such tenant, _BAD_CURSOR = tampered cursor;
+    either way the audit is still kept. routes_platform._read takes no bound parameters, so this
+    mirrors it with them."""
     with engine.begin() as conn:
         if conn.execute(text("SELECT current_user")).scalar() != PLATFORM_ROLE:
             raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "platform data unavailable")
@@ -285,6 +289,10 @@ def _read_tenant_usage(
             text("SELECT platform_audit_record(:actor, :route)"),
             {"actor": actor, "route": PROVENANCE_ROUTE},
         )
+        try:
+            after = decode_provenance_cursor(cursor) if cursor is not None else None
+        except BadCursor:
+            return _BAD_CURSOR
         if not SLUG_RE.match(slug):
             return None
         known = conn.execute(
@@ -336,11 +344,9 @@ def ai_provenance(
     engine: Engine = Depends(get_platform_engine),
 ) -> ProvenancePage:
     """One tenant's model calls by day, provider and model, each figure labelled by origin."""
-    try:
-        after = decode_provenance_cursor(cursor) if cursor is not None else None
-    except BadCursor:
-        raise _bad_cursor() from None
-    rows = _read_tenant_usage(engine, actor, tenant, after, limit)
+    rows = _read_tenant_usage(engine, actor, tenant, cursor, limit)
+    if rows is _BAD_CURSOR:
+        raise _bad_cursor()
     if rows is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "unknown tenant")
     settings = get_settings()
@@ -386,11 +392,11 @@ def eval_runs(
     engine: Engine = Depends(get_platform_engine),
 ) -> EvalRunsPage:
     """Stored evaluation runs, newest first; unreadable runs are counted, never shown as zeros."""
+    _audit(engine, actor, EVAL_RUNS_ROUTE)  # first, so a tampered-cursor read is audited too
     try:
         after = decode_eval_runs_cursor(cursor) if cursor is not None else None
     except BadCursor:
         raise _bad_cursor() from None
-    _audit(engine, actor, EVAL_RUNS_ROUTE)
     root = _runs_root()
     if root is None:
         return _not_configured()
