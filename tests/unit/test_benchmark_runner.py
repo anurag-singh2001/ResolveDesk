@@ -18,7 +18,7 @@ from pydantic import SecretStr
 from app.config import Settings
 from app.llm import providers
 from evals.benchmark import candidates, labels, manifest, runner, stub, tasks
-from evals.benchmark.__main__ import main
+from evals.benchmark.__main__ import live_allowed, main
 from evals.document_qa.fixtures import scenarios
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "benchmark"
@@ -345,3 +345,11 @@ def test_runner_imports_no_database_or_api_module():
     )
     out = subprocess.check_output([sys.executable, "-c", code], cwd=ROOT, text=True)
     assert out.strip() == "[]"
+
+
+@pytest.mark.parametrize("app_env", ["prod", "production", "staging", "", "PROD"])
+def test_live_needs_an_allowlisted_app_env(app_env):
+    env = {"RESOLVEDESK_BENCHMARK_LIVE": "1"}
+    assert live_allowed(env, types.SimpleNamespace(app_env=app_env)) is False
+    for ok in ("dev", "test", "local"):
+        assert live_allowed(env, types.SimpleNamespace(app_env=ok)) is True

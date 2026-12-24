@@ -130,3 +130,23 @@ def test_unknown_provider_and_stub_model_are_refused():
         candidates.resolve(settings(), "main", "openai", env={})
     with pytest.raises(ValueError):
         candidates.stub(settings(), "main", "stub-v9")
+
+
+@pytest.mark.parametrize("role", ["main", "classifier"])
+def test_a_paid_fallback_in_the_base_settings_is_overridden(role, no_network):
+    # The base points the fallback at another provider with a paid model; the candidate must
+    # replace it with its own free primary so no request can reach the paid model.
+    base = settings(
+        llm_fallback_provider="gemini",
+        llm_main_model_gemini="gemini-9-pro",
+        llm_classifier_model_gemini="gemini-9-pro",
+        llm_prices_paise_per_million={"gemini/gemini-9-pro": (500, 1500)},
+        **KEYS,
+    )
+    candidate, reason = candidates.resolve(base, role, "groq", env={})
+    assert reason is None
+    assert candidate.settings.llm_fallback_provider == "groq"
+    client = candidate.client(providers.RunBudget(8), task=None)
+    assert [t.provider for t in client.targets] == ["groq"]
+    assert all(t.model != "gemini-9-pro" for t in client.targets)
+    assert {p for _, p in no_network} == {"groq"}  # the paid model is never even built
