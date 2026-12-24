@@ -30,12 +30,12 @@ export interface BenchmarkGate {
   label: string;
 }
 
-export interface PassRate {
-  state: SampleState;
-  numerator: number | null;
-  denominator: number | null;
-  percent_tenths: number | null;
-  label: string;
+/** Case outcomes as counts only; a run shows no rate (comparisons carry the interval rules). */
+export interface CaseCounts {
+  n: number;
+  passed: number;
+  failed: number;
+  unknown: number;
 }
 
 export interface BenchmarkRun {
@@ -49,7 +49,7 @@ export interface BenchmarkRun {
   labels_version: string;
   status: BenchmarkStatus;
   gates: BenchmarkGate[];
-  pass_rate: PassRate;
+  cases: CaseCounts;
   tokens_in: number;
   tokens_out: number;
   tokens_source: "provider_usage" | "not_applicable" | "unknown";

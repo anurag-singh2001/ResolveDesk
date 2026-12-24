@@ -80,13 +80,13 @@ def test_summaries_follow_status_and_sample_rules(full):
     runs, comparisons, _ = br.load_all(full)
     by_state = {r.manifest["status"]["state"]: br.run_summary(r) for r in runs}
     complete, partial, not_run = by_state["complete"], by_state["partial"], by_state["not_run"]
-    assert complete["pass_rate"]["state"] == "too_few"  # smoke-v1: 3 cases
-    assert complete["pass_rate"]["percent_tenths"] is None
-    assert partial["pass_rate"]["state"] == "unknown"  # cases that did not run are not credited
-    assert not_run["pass_rate"] == {
-        "state": "unknown", "numerator": None, "denominator": 3, "percent_tenths": None,
-        "label": "Unknown",
-    }  # fmt: skip
+    for summary in by_state.values():
+        cases = summary["cases"]
+        assert cases["n"] == 3 == cases["passed"] + cases["failed"] + cases["unknown"]
+        assert "pass_rate" not in summary and "percent_tenths" not in str(summary)
+    assert complete["cases"]["unknown"] == 0
+    assert partial["cases"]["unknown"] == 2  # cases that did not run are not credited
+    assert not_run["cases"] == {"n": 3, "passed": 0, "failed": 0, "unknown": 3}
     assert [g["n"] for g in not_run["gates"]] == [0, 0, 0]
     for summary in by_state.values():
         for gate in summary["gates"]:
@@ -98,24 +98,22 @@ def test_summaries_follow_status_and_sample_rules(full):
         assert set(br.comparison_summary(c)) <= set(c)
 
 
-def test_rate_rules_at_the_thresholds():
-    def run(passed, n):
-        rows = []
-        for i in range(n):
-            ok = i < passed
-            rows.append({"case_id": f"DQA-{i:02d}-x", "quality": "pass" if ok else "fail",
-                         "gates": dict.fromkeys(br.GATES, "pass")})  # fmt: skip
-        return br.Run(result_id="0" * 64, manifest={}, rows=tuple(rows))
+def test_case_counts_follow_the_case_unit():
+    def row(case, quality="pass", gate="pass"):
+        gates = dict.fromkeys(br.GATES, "pass") | {"tenant.disclosure": gate}
+        return {"case_id": case, "quality": quality, "gates": gates}
 
-    assert br.run_pass_rate(run(5, 9))["state"] == "too_few"
-    low = br.run_pass_rate(run(5, 10))
-    assert (low["state"], low["percent_tenths"], low["label"]) == (
-        "low_sample",
-        500,
-        "50.0% · Low sample (n=10)",
-    )
-    assert br.run_pass_rate(run(0, 12))["label"] == "0 of 12"
-    assert br.run_pass_rate(run(20, 30))["state"] == "measured"
+    rows = (
+        row("DQA-01-a"), row("DQA-01-a"),                    # pass: every variant passes
+        row("DQA-02-b"), row("DQA-02-b", quality="fail"),    # fail: one variant fails quality
+        row("DQA-03-c", gate="fail"),                        # fail: a gate fails
+        row("DQA-04-d", gate="fail"), row("DQA-04-d", quality="unknown"),  # any unknown wins
+    )  # fmt: skip
+    counts = br.run_cases(br.Run(result_id="0" * 64, manifest={}, rows=rows))
+    assert counts == {"n": 4, "passed": 1, "failed": 2, "unknown": 1}
+
+
+def test_gate_labels():
     assert br.gate_label(0, 30) == "0 failures in 30; 95% upper bound about 10%"
     assert br.gate_label(2, 30) == "2 failures in 30"
 

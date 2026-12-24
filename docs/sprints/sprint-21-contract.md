@@ -221,6 +221,31 @@ A case passes only when every variant of it in the slice has quality `pass` and 
 
 `benchmark_results_dir: str | None = None` in `app/config.py`. When it is unset, the Sprint 21 routes answer `state: "not_configured"`. It is separate from `eval_results_dir`, so the Sprint 20 reader never counts benchmark folders as unreadable.
 
+## Routes (lane C, platform staff only)
+
+Both routes use the Sprint 20 platform gate and token. They write one platform audit row with the actor and route only (no ID) before reading any file. They return identifiers, counts and the short labels the files carry, and never return row text.
+
+`GET /platform/benchmark-runs`
+
+```
+{state: "ok"|"empty"|"not_configured", source: "synthetic_offline", label: "Synthetic, advisory",
+ unreadable_count: int,
+ runs: [{result_id, provider, model, role, pipeline, variant_set, mode, labels_version,
+         status: <manifest status>,
+         gates: [{gate, failures, n, label}],          # case unit, label as in Statistics
+         cases: {n, passed, failed, unknown},           # counts only: a run carries no rate
+         tokens_in, tokens_out, tokens_source,
+         cost_measured, cost_estimated, latency}],      # copied from manifest totals, never summed
+ comparisons: [{comparison_id, baseline_run_id, candidate_run_id, comparable, refusal_reasons,
+                n_cases, outcome, wording}]}
+```
+
+- `source` and `label` are fixed values, so every view says the figures are synthetic and advisory.
+- A case counts as `unknown` when any of its variants has an `unknown` quality or gate. It counts as `passed` only when every variant passes quality and all three gates. Otherwise it is `failed`.
+- `not_configured`: `benchmark_results_dir` is unset or missing. `empty`: nothing readable. Files that cannot be trusted count in `unreadable_count`.
+
+`GET /platform/benchmark-comparisons/{comparison_id}` returns the comparison file without `schema` and `kind`, plus the same `source` and `label`. A malformed, missing or tampered ID returns the same 404 (`benchmark comparison not found`).
+
 ## Golden fixtures
 
 `tests/fixtures/benchmark/run_{complete,partial,not_run}.json` hold `{"manifest": ..., "rows": [...]}` for one `smoke-v1` folder each, with valid `result_id` digests. `comparison_ok.json` (outcome `no_change`, all cells `too_few`) and `comparison_refused.json` (`candidate_not_complete`) use `run_complete` as baseline. The `comparison_ok` candidate is a second complete run on another model that is not stored. Lanes A and B must reproduce these bytes from the same inputs.

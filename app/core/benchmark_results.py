@@ -14,7 +14,6 @@ import json
 import os
 import re
 from dataclasses import dataclass
-from fractions import Fraction
 from math import ceil
 from pathlib import Path
 
@@ -458,14 +457,6 @@ def load_comparison(root, comparison_id) -> dict:
 # --- summaries (counts and labels only) -----------------------------------------------------
 
 
-def _tenths(num: int, n: int) -> int:
-    return round(Fraction(1000 * num, n))
-
-
-def _rate(tenths: int) -> str:
-    return f"{tenths // 10}.{tenths % 10}"
-
-
 def gate_label(failures: int, n: int) -> str:
     """Contract wording: never "safe"; a zero carries its 95% upper bound (rule of three)."""
     if n == 0:
@@ -501,35 +492,20 @@ def run_gates(run: Run) -> list[dict]:
     return out
 
 
-def run_pass_rate(run: Run) -> dict:
-    """Case pass rate with the contract's sample rules; no interval here (comparisons carry it)."""
-    cases = _cases(run.rows)
-    n = len(cases)
-    unknown = any(
-        v["quality"] == "unknown" or "unknown" in v["gates"].values()
-        for variants in cases.values()
-        for v in variants
-    )
-    passed = sum(
-        all(v["quality"] == "pass" and set(v["gates"].values()) == {"pass"} for v in variants)
-        for variants in cases.values()
-    )
-    if n == 0 or unknown:
-        return {"state": "unknown", "numerator": None, "denominator": n or None,
-                "percent_tenths": None, "label": "Unknown"}  # fmt: skip
-    if n < 10:
-        return {"state": "too_few", "numerator": passed, "denominator": n,
-                "percent_tenths": None, "label": f"n={n}, too few"}  # fmt: skip
-    if passed == 0:
-        return {"state": "zero", "numerator": 0, "denominator": n, "percent_tenths": 0,
-                "label": f"0 of {n}"}  # fmt: skip
-    tenths = _tenths(passed, n)
-    if n < 30:
-        label = f"{_rate(tenths)}% · Low sample (n={n})"
-        return {"state": "low_sample", "numerator": passed, "denominator": n,
-                "percent_tenths": tenths, "label": label}  # fmt: skip
-    return {"state": "measured", "numerator": passed, "denominator": n,
-            "percent_tenths": tenths, "label": f"{_rate(tenths)}% (n={n})"}  # fmt: skip
+def run_cases(run: Run) -> dict:
+    """Case outcomes as counts only, no rate: a rate needs the comparison's interval rules.
+    A case with any unknown variant is unknown; it passes only when every variant passes
+    quality and all three gates; otherwise it fails."""
+    passed = failed = unknown = 0
+    for variants in _cases(run.rows).values():
+        values = {x for v in variants for x in (v["quality"], *v["gates"].values())}
+        if "unknown" in values:
+            unknown += 1
+        elif values == {"pass"}:
+            passed += 1
+        else:
+            failed += 1
+    return {"n": passed + failed + unknown, "passed": passed, "failed": failed, "unknown": unknown}
 
 
 def run_summary(run: Run) -> dict:
@@ -545,7 +521,7 @@ def run_summary(run: Run) -> dict:
         "labels_version": c["labels_version"],
         "status": dict(s),
         "gates": run_gates(run),
-        "pass_rate": run_pass_rate(run),
+        "cases": run_cases(run),
         "tokens_in": t["tokens_in"],
         "tokens_out": t["tokens_out"],
         "tokens_source": t["tokens_source"],

@@ -33,7 +33,7 @@ function run(over: Partial<BenchmarkRun> = {}): BenchmarkRun {
     labels_version: "benchmark-labels-v1",
     status: { state: "complete", reason: null, cases_run: 3, cases_total: 3, variants_run: 6, variants_total: 6 },
     gates: gates(3),
-    pass_rate: { state: "too_few", numerator: 2, denominator: 3, percent_tenths: null, label: "n=3, too few" },
+    cases: { n: 3, passed: 2, failed: 1, unknown: 0 },
     tokens_in: 720,
     tokens_out: 180,
     tokens_source: "provider_usage",
@@ -50,7 +50,7 @@ const notRun = (reason: NotRunReason, result_id: string, model: string) =>
     model,
     status: { state: "not_run", reason, cases_run: 0, cases_total: 3, variants_run: 0, variants_total: 6 },
     gates: gates(0),
-    pass_rate: { state: "unknown", numerator: null, denominator: 3, percent_tenths: null, label: "Unknown" },
+    cases: { n: 3, passed: 0, failed: 0, unknown: 3 },
     latency: { state: "not_applicable", p50_ms: null, p95_ms: null },
   });
 
@@ -59,7 +59,7 @@ const partial = run({
   provider: "gemini",
   model: "model-beta",
   status: { state: "partial", reason: "rate_limited", cases_run: 1, cases_total: 32, variants_run: 3, variants_total: 66 },
-  pass_rate: { state: "unknown", numerator: null, denominator: 32, percent_tenths: null, label: "Unknown" },
+  cases: { n: 32, passed: 1, failed: 0, unknown: 31 },
   cost_estimated: { state: "estimated", micro_paise: 250_000_000, price_table_version: "sha256:0123456789abcdef" },
   cost_measured: { state: "measured", micro_paise: 100_000_000 },
 });
@@ -67,7 +67,7 @@ const partial = run({
 const lowSample = run({
   result_id: "f".repeat(64),
   model: "model-gamma",
-  pass_rate: { state: "low_sample", numerator: 9, denominator: 12, percent_tenths: 750, label: "75.0% · Low sample (n=12)" },
+  cases: { n: 12, passed: 9, failed: 3, unknown: 0 },
 });
 
 const cmpOk: BenchmarkComparisonItem = {
@@ -175,7 +175,9 @@ describe("AI performance: model benchmarks", () => {
     const alpha = card(/groq model-alpha/);
     expect(within(alpha).getByText(/groq · Classifier/)).toBeInTheDocument();
     expect(within(alpha).getByText("3 of 3 cases run")).toBeInTheDocument();
-    expect(within(alpha).getByText("Too few (rate hidden), n=3")).toBeInTheDocument();
+    expect(within(alpha).getByText("2 passed, 1 failed, 0 unknown of 3")).toBeInTheDocument();
+    expect(within(alpha).getByText("Gate checks")).toBeInTheDocument();
+    expect(within(alpha).queryByText("Safety gates")).not.toBeInTheDocument();
     expect(within(alpha).getAllByText("0 failures in 3; 95% upper bound about 100%")).toHaveLength(3);
     expect(within(alpha).getByText("1180 ms")).toBeInTheDocument();
     expect(within(alpha).getByText(/proves nothing/)).toBeInTheDocument();
@@ -192,7 +194,7 @@ describe("AI performance: model benchmarks", () => {
     expect(within(beta).getByText("₹1.00")).toBeInTheDocument();
     expect(within(beta).getByText("₹2.50")).toBeInTheDocument();
     expect(within(beta).queryByText("₹3.50")).not.toBeInTheDocument();
-    expect(within(beta).getByText("Unknown")).toBeInTheDocument(); // the pass rate
+    expect(within(beta).getByText("1 passed, 0 failed, 31 unknown of 32")).toBeInTheDocument();
   });
 
   it("names why a run did not happen in plain words", async () => {
@@ -206,10 +208,20 @@ describe("AI performance: model benchmarks", () => {
     expect(within(local).queryByText(/0 failures/)).not.toBeInTheDocument();
   });
 
-  it("labels a low sample", async () => {
+  it("shows counts, never a rate, for a run", async () => {
     await open({ "/platform/benchmark-runs": { body: page() } });
     const gamma = await within(section()).findByRole("article", { name: /model-gamma/ });
-    expect(within(gamma).getByText("75.0% · Low sample (n=12)")).toBeInTheDocument();
+    expect(within(gamma).getByText("9 passed, 3 failed, 0 unknown of 12")).toBeInTheDocument();
+    expect(gamma.textContent).not.toContain("75");
+  });
+
+  it("copes with comparisons whose runs are not listed", async () => {
+    await open({ "/platform/benchmark-runs": { body: page({ runs: [] }) } });
+    const refused = await within(section()).findByRole("article", { name: new RegExp(`Comparison ${CMP_REFUSED.slice(0, 8)}`) });
+    expect(within(refused).getByText(`run ${BASE.slice(0, 8)} (run not listed)`)).toBeInTheDocument();
+    expect(within(refused).getByText(`run ${CAND.slice(0, 8)} (run not listed)`)).toBeInTheDocument();
+    expect(within(refused).getByText(cmpRefused.wording)).toBeInTheDocument();
+    expect(within(section()).getByText("No runs stored.")).toBeInTheDocument();
   });
 
   it("shows comparisons with the file's own wording and loads details", async () => {
@@ -218,7 +230,7 @@ describe("AI performance: model benchmarks", () => {
     expect(within(section()).getByText(cmpRefused.wording)).toBeInTheDocument();
     expect(within(section()).getByText("Not compared")).toBeInTheDocument();
     const ok = card(new RegExp(`Comparison ${CMP_OK.slice(0, 8)}`));
-    expect(within(ok).getByText(/not stored here/)).toBeInTheDocument();
+    expect(within(ok).getByText(`run ${MISSING.slice(0, 8)} (run not listed)`)).toBeInTheDocument();
     await userEvent.click(within(ok).getByRole("button", { name: /Show details/ }));
     expect(await within(ok).findByText("shape:brands")).toBeInTheDocument();
     expect(within(ok).getByText("Cost unknown: model not in the price table")).toBeInTheDocument();
