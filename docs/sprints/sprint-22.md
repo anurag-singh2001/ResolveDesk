@@ -205,3 +205,21 @@ To be held at the start of the first working session (26 December 2026) per the 
 ## Build and verification
 
 Not started.
+
+## S22.1a clean-clone evidence · 25 December 2026 (part without a database)
+
+A fresh clone of `feature/S21-benchmark` at `3da0748` went into `D:\b22clone` with no `.env`. The commands ran from Git Bash using GNU make.
+
+| Target or command | Result |
+| --- | --- |
+| `uv sync` | OK |
+| `make lint` | OK: ruff clean, 406 files formatted |
+| `APP_ENV=test uv run pytest -q tests/unit` | OK: 2317 passed, 5 skipped, 10 xfailed |
+| `make web-install`, `make web-build`, `make web-test` | OK: 39 files, 363 tests |
+| `make docs`, `make docs-check` | OK, and the tree stayed unchanged |
+| Offline document-QA replay | OK: 33 cases, 396 variants |
+| Benchmark stub | OK: complete |
+| `make down` | Failed under sh, because the `;` in the echo split the command. Fixed in this change. |
+| db-check, up, migrate, refresh, seed, sweep, retention, pdf-retention, test, test-tenant, test-isolation, test-chaos, eval, api, flight, ui, llm-smoke, web | Not run: these need a database, `.env`, API keys or an interactive session. The owner runs them with their `.env`. |
+
+README fixes from this check: setup now starts with `uv sync --frozen`, and a new paragraph lists the checks that run without a database. The S22.1a list names a `sync` target that does not exist; the README command replaces it.

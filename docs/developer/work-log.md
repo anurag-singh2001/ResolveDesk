@@ -2,6 +2,13 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-25 · S22.1a Clean-clone check and README fixes
+
+- **Change** — Fixed `make down` under Git Bash (a `;` in the echo split the command). README setup now begins with `uv sync --frozen` and lists the checks that run without a database.
+- **Why** — A fresh clone, following only the README, must work for a new developer.
+- **Verification** — In a clean clone with no `.env`: lint, 2317 unit tests, the web install, build and 363 tests, the docs check, the offline replay and the benchmark stub all passed. The database targets wait for the owner's `.env`.
+- **Next** — The owner copies `.env` into the clone and runs db-check, migrate, seed, the API and one case.
+
 ## 2026-12-25 · S22 v3 release documentation
 
 - **Change** — Updated the README with "What's new in v3": tracing, the platform AI page, the model benchmark, voucher sizing and the sign-in landing per role. It also gained a quickstart note that CORS allows localhost only, and offline replay and benchmark stub commands with their result folders. In `docs/RUNBOOK.md`, added how to get `PLATFORM_DATABASE_URL` from the Neon CLI without printing it, `EVAL_RESULTS_DIR` and `BENCHMARK_RESULTS_DIR`, the live benchmark gating, Windows notes (path length, serial DB suites, low memory), the "demo data is never reset" rule and the missing-item seed script. Added a Part 3 v3 walkthrough to `docs/DEMO-SCRIPT.md` that mirrors browser scenarios B1–B5, B7 and the platform AI page. Added the result folders and the seed script to `operations.md`.

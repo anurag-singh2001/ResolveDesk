@@ -119,6 +119,7 @@ editor, run [scripts/neon_bootstrap.sql](scripts/neon_bootstrap.sql) (pgvector, 
 schema, and the non-owner `resolvedesk_app` role that RLS applies to).
 
 ```bash
+uv sync --frozen           # install the locked Python dependencies
 cp env.example .env        # fill in the Neon URLs, GEMINI_API_KEY / GROQ_API_KEY, JWT_SECRET;
                            # for the demo also APP_ENV=dev and DEMO_AUTH=true
 make db-check              # connects, and checks the app role cannot bypass RLS
@@ -223,6 +224,12 @@ pipelines; the older Hinglish `bc-wrong-002` failed on the baseline only.
 unit and integration tests for both tenants, but not the isolation suite, the chaos suite or the
 live-LLM tests. The other commands are `make test-isolation`, `make test-chaos`, `make lint` and
 `make web-test` (vitest). A full run is all of those, plus `make eval` if prompts or agents changed.
+
+Without a database or `.env`, these still run and are a good first check on a fresh clone:
+`make lint`, `APP_ENV=test uv run pytest -q tests/unit`, `make web-install` then `make web-test`,
+`make docs-check`, `APP_ENV=test uv run python -m evals.document_qa run <dir>` and
+`APP_ENV=test uv run python -m evals.benchmark run <dir> --stub`. On Windows keep `<dir>` short:
+paths over 260 characters fail.
 
 A single pytest run against the remote database takes over four hours, and one network drop
 spoils the rest. `scripts/run_test_batches.py` splits the suite (unit, and the chaos,
