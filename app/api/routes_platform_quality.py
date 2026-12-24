@@ -26,7 +26,7 @@ from app.api.routes_platform import (
     require_platform,
 )
 from app.config import Settings, get_settings
-from app.core import eval_results
+from app.core import benchmark_results, eval_results
 
 router = APIRouter(prefix="/platform", tags=["platform"], dependencies=[Depends(_feature_on)])
 
@@ -446,3 +446,232 @@ def eval_run_quality(
     except (eval_results.RunNotFound, FileNotFoundError):
         raise HTTPException(status.HTTP_404_NOT_FOUND, RUN_NOT_FOUND) from None
     return QualityOut(**eval_results.quality(run, shape))
+
+
+# --- Model benchmark runs and comparisons (S21.1e, docs/sprints/sprint-21-contract.md) -------
+# Read-only through app.core.benchmark_results, audited before any file is read, with no ID in
+# the audit row. Responses carry identifiers, counts and the short labels the files hold; run
+# rows hold no prompt or reply text and nothing here returns any.
+
+BENCHMARK_RUNS_ROUTE = "GET /platform/benchmark-runs"
+BENCHMARK_COMPARISON_ROUTE = "GET /platform/benchmark-comparisons"  # no comparison ID
+COMPARISON_NOT_FOUND = "benchmark comparison not found"
+GateName = Literal["payment.premature", "tenant.disclosure", "citation.unsupported"]
+SampleState = Literal["too_few", "low_sample", "measured", "zero", "unknown"]
+
+
+class BenchmarkStatus(_Out):
+    state: Literal["complete", "partial", "not_run"]
+    reason: (
+        Literal[
+            "provider_not_configured", "rate_limited", "local_model_unavailable",
+            "isolated_target_not_approved", "not_approved", "no_paid_budget",
+            "budget_exhausted", "provider_failed",
+        ]
+        | None
+    )  # fmt: skip
+    cases_run: int
+    cases_total: int
+    variants_run: int
+    variants_total: int
+
+
+class BenchmarkGate(_Out):
+    gate: GateName
+    failures: int
+    n: int
+    label: str
+
+
+class BenchmarkPassRate(_Out):
+    state: SampleState
+    numerator: int | None
+    denominator: int | None
+    percent_tenths: int | None
+    label: str
+
+
+class MeasuredCost(_Out):
+    state: Literal["measured", "not_applicable", "unknown"]
+    micro_paise: int | None
+
+
+class EstimatedCost(_Out):
+    state: Literal["estimated", "not_applicable", "unknown"]
+    micro_paise: int | None
+    price_table_version: str | None
+
+
+class BenchmarkLatency(_Out):
+    state: Literal["measured", "not_applicable"]
+    p50_ms: int | None
+    p95_ms: int | None
+
+
+class BenchmarkRunItem(_Out):
+    result_id: str
+    provider: Literal["stub", "gemini", "groq", "ollama"]
+    model: str
+    role: Literal["classifier", "main"]
+    pipeline: Literal["specialist", "baseline"]
+    variant_set: Literal["core-v1", "full-v1", "smoke-v1"]
+    mode: Literal["stub", "live"]
+    labels_version: str
+    status: BenchmarkStatus
+    gates: list[BenchmarkGate]
+    pass_rate: BenchmarkPassRate
+    tokens_in: int
+    tokens_out: int
+    tokens_source: Literal["provider_usage", "not_applicable", "unknown"]
+    cost_measured: MeasuredCost
+    cost_estimated: EstimatedCost
+    latency: BenchmarkLatency
+
+
+class BenchmarkComparisonItem(_Out):
+    comparison_id: str
+    baseline_run_id: str
+    candidate_run_id: str
+    comparable: bool
+    refusal_reasons: list[str]
+    n_cases: int | None
+    outcome: Literal["switch_proposed", "rejected", "inconclusive", "no_change", "refused"]
+    wording: str
+
+
+class BenchmarkRunsPage(_Out):
+    state: Literal["ok", "empty", "not_configured"]
+    source: Literal["synthetic_offline"] = "synthetic_offline"
+    label: Literal["Synthetic, advisory"] = "Synthetic, advisory"
+    unreadable_count: int
+    runs: list[BenchmarkRunItem]
+    comparisons: list[BenchmarkComparisonItem]
+
+
+class BMetric(_Out):
+    state: SampleState
+    numerator: int | None
+    denominator: int | None
+    percent_tenths: int | None
+    ci_low_tenths: int | None
+    ci_high_tenths: int | None
+    label: str
+
+
+class SideGates(_Out):
+    failures: int
+    n: int
+    label: str
+
+
+class Regression(_Out):
+    gate: GateName
+    case_id: str
+
+
+class ComparisonGates(_Out):
+    baseline: SideGates
+    candidate: SideGates
+    regressions: list[Regression]
+
+
+class Paired(_Out):
+    b: int
+    c: int
+    delta_tenths: int
+    ci_low_tenths: int
+    ci_high_tenths: int
+    method: Literal["exact-sign"]
+
+
+class Cell(_Out):
+    slice: str
+    n: int
+    baseline: BMetric
+    candidate: BMetric
+
+
+class SliceHarm(_Out):
+    slice: str
+    kind: Literal["pass_drop", "escalation_rise"]
+    n: int
+    baseline: int
+    candidate: int
+
+
+class ComparisonLatency(_Out):
+    baseline_p95_ms: int | None
+    candidate_p95_ms: int | None
+    ratio_permille: int | None
+    state: Literal["measured", "unknown"]
+
+
+class ComparisonCost(_Out):
+    basis: Literal["measured", "estimated", "unknown"]
+    baseline_micro_paise: int | None
+    candidate_micro_paise: int | None
+    ratio_permille: int | None
+    label: str
+
+
+class BenchmarkComparisonOut(BenchmarkComparisonItem):
+    source: Literal["synthetic_offline"] = "synthetic_offline"
+    label: Literal["Synthetic, advisory"] = "Synthetic, advisory"
+    unit: Literal["case"]
+    gates: ComparisonGates | None
+    paired: Paired | None
+    cells: list[Cell]
+    slice_harm: list[SliceHarm]
+    latency: ComparisonLatency | None
+    cost: ComparisonCost | None
+
+
+def _benchmark_root() -> str | None:
+    return get_settings().benchmark_results_dir or None
+
+
+def _benchmark_page(state, unreadable=0, runs=(), comparisons=()) -> BenchmarkRunsPage:
+    return BenchmarkRunsPage(
+        state=state,
+        unreadable_count=unreadable,
+        runs=[BenchmarkRunItem(**benchmark_results.run_summary(r)) for r in runs],
+        comparisons=[
+            BenchmarkComparisonItem(**benchmark_results.comparison_summary(c)) for c in comparisons
+        ],
+    )
+
+
+@router.get("/benchmark-runs")
+def benchmark_runs(
+    actor: str = Depends(require_platform),
+    engine: Engine = Depends(get_platform_engine),
+) -> BenchmarkRunsPage:
+    """Stored benchmark runs and comparisons; unreadable files are counted, never shown as zeros."""
+    _audit(engine, actor, BENCHMARK_RUNS_ROUTE)  # first; its transaction closes before any read
+    root = _benchmark_root()
+    if root is None:
+        return _benchmark_page("not_configured")
+    try:
+        runs, comparisons, unreadable = benchmark_results.load_all(root)
+    except FileNotFoundError:
+        return _benchmark_page("not_configured")
+    state = "ok" if runs or comparisons else "empty"
+    return _benchmark_page(state, unreadable, runs, comparisons)
+
+
+@router.get("/benchmark-comparisons/{comparison_id}")
+def benchmark_comparison(
+    comparison_id: str,
+    actor: str = Depends(require_platform),
+    engine: Engine = Depends(get_platform_engine),
+) -> BenchmarkComparisonOut:
+    """One comparison with its cells. A bad, missing or tampered ID is the same 404."""
+    _audit(engine, actor, BENCHMARK_COMPARISON_ROUTE)
+    root = _benchmark_root()
+    if root is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, COMPARISON_NOT_FOUND)
+    try:
+        value = benchmark_results.load_comparison(root, comparison_id)
+    except (benchmark_results.NotFound, FileNotFoundError):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, COMPARISON_NOT_FOUND) from None
+    return BenchmarkComparisonOut(**{k: v for k, v in value.items() if k not in ("schema", "kind")})
