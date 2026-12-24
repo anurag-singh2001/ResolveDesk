@@ -225,6 +225,14 @@ def ask_question(
         return answer
 
 
+def _recheck(db: Session, ctx: TenantContext, case: Case) -> None:
+    # Final scope check. A role or assignment withdrawn mid-request is a plain denial, and no
+    # access or policy observation may be published before this returns.
+    if load_context(db, ctx.tenant_id, ctx.user_id) != ctx:
+        raise not_found()
+    visible_case(db, ctx, case.id)
+
+
 def _answer(
     case_id: UUID,
     body: QuestionIn,
@@ -245,9 +253,10 @@ def _answer(
     ):
         raise not_found()
     if intent == "unrelated":
+        _, message = render(intent, "open", body.language, staff=ctx.is_staff, has_policy=False)
+        _recheck(db, ctx, case)
         if observe:
             diagnostics.mark("access", "ok", "none")
-        _, message = render(intent, "open", body.language, staff=ctx.is_staff, has_policy=False)
         return AnswerOut(disposition="refused_out_of_scope", message=message)
 
     state = case_status(db, case, now, body.language)
@@ -284,9 +293,7 @@ def _answer(
         details.append(f"Approved passage · “{evidence.excerpt}”")
         # Keep the reference identical to GET /cases/{id} for freshness checks.
         evidence.excerpt = None
-    if load_context(db, ctx.tenant_id, ctx.user_id) != ctx:
-        raise not_found()
-    visible_case(db, ctx, case.id)
+    _recheck(db, ctx, case)
     if observe:
         diagnostics.mark("access", "ok", "none")
         if lookup is not None:
