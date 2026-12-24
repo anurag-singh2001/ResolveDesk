@@ -133,7 +133,7 @@ All five stories are merged on `feature/S19-tracing`; the current head is `c472e
 | Offline document-QA replay, run twice | c2c733c | 396 of 396 variants passed across 33 cases. The four artifacts are byte-identical, with no drift from Sprint 18. |
 | Workflow trace, resume and refund executor integration on the single Neon test DB | acb269b | 107 passed, 2 expected skips (percent cap; all scoped users see the location) |
 | Isolation suite on the single Neon test DB | acb269b | 306 passed. 1 skip: no scoped user at a multi-brand location, the known Sprint 18 fixture gap |
-| Integration and chaos rerun on final head | c472ef0 | Running |
+| Integration and chaos rerun on final head | c472ef0 | Interrupted. Claude Code stopped the run because the machine was low on memory: 15 tests passed before the stop, none failed. Chaos was not started. Rerun pending. |
 | Safety reviews | per lane and whole sprint | No blocking findings for S19.1b, the S19.1c money path, the combined app diff, or the first commit's hook files. Non-blocking label fixes were applied in `b4a9ef7` and `c472ef0`. |
 | Outage and redaction proof | b4a9ef7 | 72 outage tests and 74 redaction tests pass for disabled, full, throwing, blocked, unavailable and broken collectors. Markers never appear in events, the report or logs. |
 | Browser scenarios B1–B8 | — | Not run. The Claude in Chrome extension was not connected. |
