@@ -104,6 +104,54 @@ Accounts used:
 - **Scenario lab**: pick a business, open a scenario, **Check** it; held-out scenarios are
   read-only. Running scenarios needs a scratch database and real model keys; rehearse once first.
 
+## Part 3: the v3 walkthrough (Sprints 19 to 21)
+
+These steps follow the [browser scenarios](testing/browser-scenarios.md) B1 to B5 and B7, then the
+platform AI page. Sign in by picking the account on the login page. This doc holds no passwords.
+Use the web app at http://localhost:5173 (not 127.0.0.1, which CORS refuses). Do not reseed the
+shared demo data. For B3 and B4, add synthetic missing-item orders first with
+`APP_ENV=dev uv run python -m scripts.seed_missing_item_orders` (see the RUNBOOK). Never approve the
+completed demo order `DEMO-BELL-01`.
+
+1. **Sign-in landing.** Sign in as a customer (*Kabir S.*) while a staff page is still open in the
+   tab. The customer lands on their own home, not on "Page not found". Sign in as a staff member
+   while a customer page is open, and they land on their own staff home.
+2. **B1, the customer reports.** As *Kabir S.*, open **My orders** and report a late or wrong order.
+   The case opens on the customer's own order and shows a proposal awaiting approval. No message
+   says money moved.
+3. **B2, approve, then confirm.** As the location manager (*Rohit Shinde*), approve the proposal.
+   Back as the customer, refresh the case, the bell and **My orders**. The customer sees
+   confirmation only after verification, and every place shows the same rupee amount.
+4. **B3, reject and switch.** On a `DMISS-` order, report a missing item. The refund waits for a
+   person. As the manager, use **Switch remedy** to change it to a voucher. The form shows the
+   range measured against the refund it replaces, for example "in place of a refund of ₹230.00, so
+   it can be worth up to ₹264.50". The switched remedy needs its own decision from another
+   authorized person, because the earlier approval does not carry over. Reject one proposal and
+   check that the customer's message is plain and honest.
+5. **B4, payment timeout.** As an HQ owner (*Asha Kulkarni* or *Meera Iyer*), open **Demo
+   controls**, choose **Payment times out after accepting**, then approve a refund. The customer
+   sees *Processing* or unknown, never success. Press **Reset** and **Run sweeper**. Exactly one
+   refund exists.
+6. **B5, questions on the case.** As the customer, ask on the case about its status, about a policy
+   and about something unrelated. The status answer comes from the case facts and the policy answer
+   is cited. The unrelated question is declined politely.
+7. **B7, other people's records.** Open another customer's case or order link, from the same business
+   and from the other business. Each gives Not found and reveals nothing about the record.
+8. **Platform AI page.** Set `EVAL_RESULTS_DIR` and `BENCHMARK_RESULTS_DIR` as in the RUNBOOK,
+   run one offline replay and one stub benchmark, and restart the API. Sign in at
+   http://localhost:5173/platform and open **AI performance**.
+   - **Evaluation history**: runs with revision, date and pass and block counts. If no folder is
+     set it says "not configured", and if no runs exist it says so. It never shows zeros.
+   - **Quality**: per-business rows with the sample size on every ratio. Under 30 samples it shows
+     "n=X, too few" and no percentage. Unmeasured items show Unknown. Results are labelled
+     "Synthetic, advisory", and the page shows "No independent ratings" until reviewers score.
+   - **Cost and latency**: cost is labelled "Estimated from the price table" and latency as
+     measured, with its call count. A model with no price shows Unknown, not ₹0.
+   - **Model benchmarks**: each run's model, sample size, safety gate result, cost label and time.
+     A Low sample label means no winner is claimed. A refused comparison says why, for example
+     partial or mismatched runs.
+   No customer text, prompt or PDF text appears anywhere on the page. Say so out loud.
+
 ## After the demo
 
 Reset the simulated clock; clear chaos (**Reset**); `make sweep`. To reload data, `make seed

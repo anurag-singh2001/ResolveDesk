@@ -2,6 +2,13 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-25 · S22 v3 release documentation
+
+- **Change** — Updated the README with "What's new in v3": tracing, the platform AI page, the model benchmark, voucher sizing and the sign-in landing per role. It also gained a quickstart note that CORS allows localhost only, and offline replay and benchmark stub commands with their result folders. In `docs/RUNBOOK.md`, added how to get `PLATFORM_DATABASE_URL` from the Neon CLI without printing it, `EVAL_RESULTS_DIR` and `BENCHMARK_RESULTS_DIR`, the live benchmark gating, Windows notes (path length, serial DB suites, low memory), the "demo data is never reset" rule and the missing-item seed script. Added a Part 3 v3 walkthrough to `docs/DEMO-SCRIPT.md` that mirrors browser scenarios B1–B5, B7 and the platform AI page. Added the result folders and the seed script to `operations.md`.
+- **Why** — Sprints 19–21 shipped operator-facing settings and commands that only existed in sprint notes and module docstrings.
+- **Verification** — Ran `APP_ENV=test uv run python -m scripts.developer_docs --check` and `uv run pytest -q tests/unit -k doc`. The check exited 0 and 9 tests passed. Commands and flags were checked against `evals/benchmark/__main__.py`, `app/config.py`, `app/api/routes_platform_quality.py` and `scripts/seed_missing_item_orders.py`. The docs contain no secrets, connection strings or passwords. Accounts are named by role only, as the demo script already did.
+- **Next** — Walk Part 3 of the demo script in a browser on the release head. Confirm the Neon CLI example against the installed CLI version. Review the local web `/docs` pages.
+
 ## 2026-12-25 · S21.1a–e Controlled model benchmark
 
 - **Change** — Added `evals/benchmark/`: a runner that sends synthetic cases to the classifier and resolver prompt builders through the real `LLMClient` factory, with free tiers only, no database and no stored text. Added pure safety gates and an exact-sign comparison, the `app/core/benchmark_results.py` reader, platform routes `GET /platform/benchmark-runs` and `/platform/benchmark-comparisons/{id}`, and a "Model benchmarks" section on the platform AI page.
