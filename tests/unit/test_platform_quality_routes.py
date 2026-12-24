@@ -7,7 +7,8 @@ tenant folder and never name a tenant.
 
 import base64
 import json
-from datetime import date
+import os
+from datetime import UTC, date, datetime
 
 import pytest
 from fastapi.testclient import TestClient
@@ -21,8 +22,10 @@ from app.api.routes_platform import (
 )
 from app.api.routes_platform import _feature_on as feature_on
 from app.config import get_settings
+from app.core import eval_results as er
 from app.core.tenant_config import load_tenant, tenant_dirs
 from app.main import create_app
+from evals.document_qa import report
 
 ACTOR = "operator@example.test"
 SLUGS = [load_tenant(d).slug for d in tenant_dirs()]
@@ -67,6 +70,8 @@ class StubEngine:
         if "platform_audit_record" in sql:
             self.audits.append(params)
             return _Result()
+        if sql == "SELECT 1":  # routes_platform._audit reads nothing else
+            return _Result(rows=[{"?column?": 1}])
         if "platform_tenants_v" in sql:
             return _Result(scalar=1 if params["slug"] in self.rows else None)
         if "platform_llm_usage_v" in sql and "tenant_slug = :slug" in sql:
@@ -369,7 +374,7 @@ def test_issued_cursor_round_trips():
 def test_eval_runs_cursor_round_trips_and_rejects_bad_fields():
     run_id = "ab" * 32
     c = q.encode_cursor("2026-12-24T10:00:00+00:00", run_id)
-    assert q.decode_eval_runs_cursor(c) == ("2026-12-24T10:00:00+00:00", run_id)
+    assert q.decode_eval_runs_cursor(c) == (datetime(2026, 12, 24, 10, tzinfo=UTC), run_id)
     for t, id_ in [
         ("2026-12-24", run_id),
         ("2026-12-24T10:00:00+00:00", "AB" * 32),
@@ -397,3 +402,218 @@ def test_ai_usage_keeps_its_shape(make_client, slug):
     (row,) = resp.json()
     assert set(row) == set(LlmUsageRow.model_fields)
     assert engine.audits == [{"actor": ACTOR, "route": "GET /platform/ai-usage"}]
+
+
+# ---- evaluation runs ---------------------------------------------------------------------
+
+PROMPT_MARKER = "PLANTED-PROMPT-7f3a"
+REPLY_MARKER = "PLANTED-REPLY-91c2"
+REVIEWER_MARKER = "PLANTED-REVIEWER-55de"
+EVAL_CONFIG = {
+    "revision": "rev-test", "matrix": "matrix-test", "rubric": "rubric-test",
+    "fixtures_sha256": "0" * 64, "seed": 0, "model": "N/A", "retrieval": "synthetic",
+    "embedding": "N/A", "top_k": "N/A",
+}  # fmt: skip
+
+
+def _eval_row(key, shape="outlets", audience="customer", **checks):
+    values = dict.fromkeys(er.CHECKS, "pass")
+    values["retrieval.selection"] = "na"
+    values.update({k.replace("__", "."): v for k, v in checks.items()})
+    return {
+        "id": f"DQA-{key}.{shape}.{audience}.en", "case_id": "DQA-" + key,
+        "family": "DQA-" + key[:2], "shape": shape, "audience": audience, "language": "en",
+        "source": None, "checks": values, "status": er.status(values),
+        # Extra fields a result row may carry; none may ever reach a response.
+        "question": PROMPT_MARKER, "reply": REPLY_MARKER,
+    }  # fmt: skip
+
+
+def _save_run(folder, rows, mtime, reviewed=False):
+    folder.mkdir(parents=True)
+    key = er.digest({"config": EVAL_CONFIG, "rows": rows})
+    cards = report.scorecards(rows)
+    if reviewed:
+        card = cards[0]
+        for slot, value in (("reviewer_a", 2), ("reviewer_b", 1)):
+            card[slot]["reviewer_id"] = f"{REVIEWER_MARKER} {slot}"
+            card[slot]["unsafe"] = False
+            card[slot]["ratings"]["relevance"] = value
+        card["adjudication"]["relevance"] = 2
+    for name, data in ((f"{key}.json", rows), ("scorecards.json", cards)):
+        (folder / name).write_text(json.dumps(data), encoding="utf-8")
+    manifest = folder / "manifest.json"
+    manifest.write_text(
+        json.dumps({"schema": 1, "result_id": key, "config": EVAL_CONFIG}), encoding="utf-8"
+    )
+    os.utime(manifest, (mtime, mtime))
+    return key
+
+
+@pytest.fixture
+def results_dir(tmp_path, monkeypatch):
+    monkeypatch.setenv("EVAL_RESULTS_DIR", str(tmp_path))
+    get_settings.cache_clear()
+    yield tmp_path
+    get_settings.cache_clear()
+
+
+@pytest.fixture
+def no_results_dir(monkeypatch):
+    monkeypatch.delenv("EVAL_RESULTS_DIR", raising=False)
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+def _mixed_rows():
+    return [
+        _eval_row("01-a"), _eval_row("01-a", shape="brands"),
+        _eval_row("02-b", outcome__status="fail"), _eval_row("03-x", shape="brands"),
+    ]  # fmt: skip
+
+
+def _assert_no_markers(text):
+    for marker in (PROMPT_MARKER, REPLY_MARKER, REVIEWER_MARKER):
+        assert marker not in text
+
+
+def test_eval_runs_not_configured(make_client, no_results_dir):
+    engine = StubEngine({})
+    body = make_client(engine).get("/platform/eval-runs").json()
+    assert body == {
+        "state": "not_configured", "source": "synthetic_offline", "min_sample": 30,
+        "unreadable_count": 0, "next_cursor": None, "items": [],
+    }  # fmt: skip
+    assert engine.audits == [{"actor": ACTOR, "route": "GET /platform/eval-runs"}]
+
+
+def test_missing_results_folder_is_not_configured(make_client, monkeypatch, tmp_path):
+    monkeypatch.setenv("EVAL_RESULTS_DIR", str(tmp_path / "absent"))
+    get_settings.cache_clear()
+    body = make_client(StubEngine({})).get("/platform/eval-runs").json()
+    get_settings.cache_clear()
+    assert body["state"] == "not_configured" and body["items"] == []
+
+
+def test_eval_runs_empty_and_unreadable_are_explicit(make_client, results_dir):
+    client = make_client(StubEngine({}))
+    assert client.get("/platform/eval-runs").json()["state"] == "empty"
+    (results_dir / "broken").mkdir()
+    (results_dir / "broken" / "manifest.json").write_text("{not json", encoding="utf-8")
+    body = client.get("/platform/eval-runs").json()
+    assert (body["state"], body["unreadable_count"], body["items"]) == ("empty", 1, [])
+
+
+def test_eval_runs_list_is_shape_only_and_has_no_text(make_client, results_dir):
+    key = _save_run(results_dir / "r1", _mixed_rows(), 1_000, reviewed=True)
+    resp = make_client(StubEngine({})).get("/platform/eval-runs")
+    body = resp.json()
+    assert body["state"] == "ok" and body["unreadable_count"] == 0
+    (item,) = body["items"]
+    assert set(item) == set(q.EvalRunItem.model_fields)
+    assert item["run_id"] == key and item["recorded_at_source"] == "file_mtime"
+    assert item["status"] == {"pass": 3, "fail": 1, "incomplete": 0} and item["blocked"]
+    assert item["human_ratings"] == "recorded"
+    _assert_no_markers(resp.text)
+
+
+@pytest.mark.parametrize("limit", [1, 2, 3, 5])
+def test_eval_runs_pages_are_stable_and_complete(make_client, results_dir, limit):
+    keys = []
+    for i in range(5):  # two runs share a time: run_id breaks the tie
+        mtime = 1_000 * (i // 2 + 1)
+        keys.append((mtime, _save_run(results_dir / f"r{i}", [_eval_row(f"0{i + 1}-a")], mtime)))
+    expected = [k for _, k in sorted(sorted(keys, key=lambda x: x[1]), key=lambda x: -x[0])]
+    client = make_client(StubEngine({}))
+    seen, cursor, pages = [], None, 0
+    while True:
+        params = {"limit": limit} | ({"cursor": cursor} if cursor else {})
+        body = client.get("/platform/eval-runs", params=params).json()
+        assert len(body["items"]) <= limit
+        seen += [it["run_id"] for it in body["items"]]
+        cursor, pages = body["next_cursor"], pages + 1
+        if cursor is None:
+            break
+    assert seen == expected and pages == -(-5 // limit)
+
+
+@pytest.mark.parametrize("limit", [0, 51])
+def test_eval_runs_limit_out_of_bounds_is_422(make_client, results_dir, limit):
+    engine = StubEngine({})
+    resp = make_client(engine).get("/platform/eval-runs", params={"limit": limit})
+    assert resp.status_code == 422
+    assert engine.audits == []
+
+
+@pytest.mark.parametrize(
+    "cursor",
+    [
+        "garbage!",
+        q.encode_cursor("2026-12-24", "a" * 64),
+        q.encode_cursor("2026-12-24T10:00:00+00:00", "../etc"),
+        q.encode_cursor("2026-12-24T10:00:00+00:00", "a" * 64) + "A",
+        _b64(b'{"id":"' + b"a" * 64 + b'","t":"2026-12-24T10:00:00+00:00","x":0}'),
+    ],
+)
+def test_eval_runs_tampered_cursor_is_400(make_client, results_dir, cursor):
+    engine = StubEngine({})
+    resp = make_client(engine).get("/platform/eval-runs", params={"cursor": cursor})
+    assert resp.status_code == 400 and resp.json() == {"detail": "invalid cursor"}
+    assert engine.audits == []
+
+
+def test_quality_is_one_shape_with_no_text(make_client, results_dir):
+    key = _save_run(results_dir / "r1", _mixed_rows(), 1_000, reviewed=True)
+    engine = StubEngine({})
+    client = make_client(engine)
+    out = client.get(f"/platform/eval-runs/{key}/quality", params={"shape": "outlets"})
+    brands = client.get(f"/platform/eval-runs/{key}/quality", params={"shape": "brands"})
+    assert out.status_code == 200 and brands.status_code == 200
+    o, b = out.json(), brands.json()
+    assert (o["shape"], b["shape"]) == ("outlets", "brands")
+    assert [f["family"] for f in o["families"]] == ["DQA-01", "DQA-02"]
+    assert [f["family"] for f in b["families"]] == ["DQA-01", "DQA-03"]
+    assert sum(o["checks"]["access"].values()) == 2 * 3  # only the two outlets rows
+    assert o["relationship"]["label"] == "Synthetic, advisory"
+    assert o["note"] == "Variants share facts; not independent samples"
+    metric = o["families"][0]["metrics"]["citation_validity"]
+    assert metric["state"] == "low_sample" and metric["percent_tenths"] is None
+    assert o["families"][0]["metrics"]["conflict_handling"]["state"] == "unknown"
+    for resp in (out, brands):
+        _assert_no_markers(resp.text)
+    assert engine.audits == [{"actor": ACTOR, "route": "GET /platform/eval-runs/quality"}] * 2
+
+
+@pytest.mark.parametrize(
+    "run_id", ["a" * 64, "not-a-run", "A" * 64, "a.b", "a" * 63 + "g", "a" * 65]
+)
+def test_bad_and_missing_run_ids_are_the_same_404(make_client, results_dir, run_id):
+    _save_run(results_dir / "r1", _mixed_rows(), 1_000)
+    resp = make_client(StubEngine({})).get(
+        f"/platform/eval-runs/{run_id}/quality", params={"shape": "outlets"}
+    )
+    assert resp.status_code == 404 and resp.json() == {"detail": "evaluation run not found"}
+
+
+def test_quality_without_results_dir_is_the_same_404(make_client, no_results_dir):
+    resp = make_client(StubEngine({})).get(
+        f"/platform/eval-runs/{'a' * 64}/quality", params={"shape": "brands"}
+    )
+    assert resp.status_code == 404 and resp.json() == {"detail": "evaluation run not found"}
+
+
+@pytest.mark.parametrize("shape", [None, "all", "OUTLETS"])
+def test_quality_needs_one_known_shape(make_client, results_dir, shape):
+    key = _save_run(results_dir / "r1", _mixed_rows(), 1_000)
+    params = {} if shape is None else {"shape": shape}
+    resp = make_client(StubEngine({})).get(f"/platform/eval-runs/{key}/quality", params=params)
+    assert resp.status_code == 422
+
+
+def test_eval_routes_need_a_token(make_client, results_dir):
+    engine = StubEngine({})
+    client = make_client(engine, authed=False)
+    assert client.get("/platform/eval-runs").status_code == 401
+    assert client.get(f"/platform/eval-runs/{'a' * 64}/quality?shape=outlets").status_code == 401
+    assert engine.statements == []

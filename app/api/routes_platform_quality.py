@@ -11,7 +11,7 @@ import binascii
 import hashlib
 import json
 import re
-from datetime import date
+from datetime import date, datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -20,11 +20,13 @@ from sqlalchemy import Engine, text
 
 from app.api.routes_platform import (
     PLATFORM_ROLE,
+    _audit,
     _feature_on,
     get_platform_engine,
     require_platform,
 )
 from app.config import Settings, get_settings
+from app.core import eval_results
 
 router = APIRouter(prefix="/platform", tags=["platform"], dependencies=[Depends(_feature_on)])
 
@@ -222,12 +224,15 @@ def decode_provenance_cursor(cursor: str) -> tuple[date, str, str]:
     return day, m.group(1), m.group(2)
 
 
-def decode_eval_runs_cursor(cursor: str) -> tuple[str, str]:
-    """(recorded_at iso, run_id): the last item of the previous page."""
+def decode_eval_runs_cursor(cursor: str) -> tuple[datetime, str]:
+    """(recorded_at, run_id): the last item of the previous page."""
     t, id_ = decode_cursor(cursor)
     if not _ISO_TS_RE.match(t) or not _RUN_ID_RE.match(id_):
         raise BadCursor("fields")
-    return t, id_
+    try:
+        return datetime.fromisoformat(t), id_
+    except ValueError as exc:
+        raise BadCursor("time") from exc
 
 
 # --- AI provenance ----------------------------------------------------------------------------
@@ -350,3 +355,88 @@ def ai_provenance(
         price_table=PriceTable(version=price_table_version(settings)),
         items=[provenance_item(r, settings) for r in page],
     )
+
+
+# --- Evaluation runs (S20.1a, S20.1b, S20.1c) ----------------------------------------------
+# Result files are local synthetic runs, read-only through app.core.eval_results. The audit is
+# written (and its transaction closed) before any file is read. Responses carry counts and labels
+# only: never a question, a reply, a PDF text or a reviewer name.
+
+EVAL_RUNS_ROUTE = "GET /platform/eval-runs"
+EVAL_QUALITY_ROUTE = "GET /platform/eval-runs/quality"  # no run ID in the audit row
+RUN_NOT_FOUND = "evaluation run not found"
+
+
+def _runs_root() -> str | None:
+    return get_settings().eval_results_dir or None
+
+
+def _not_configured() -> EvalRunsPage:
+    return EvalRunsPage(
+        state="not_configured", min_sample=eval_results.MIN_SAMPLE, unreadable_count=0,
+        next_cursor=None, items=[],
+    )  # fmt: skip
+
+
+@router.get("/eval-runs")
+def eval_runs(
+    limit: int = Query(default=20, ge=1, le=EVAL_RUNS_MAX_LIMIT),
+    cursor: str | None = Query(default=None, max_length=CURSOR_MAX_CHARS),
+    actor: str = Depends(require_platform),
+    engine: Engine = Depends(get_platform_engine),
+) -> EvalRunsPage:
+    """Stored evaluation runs, newest first; unreadable runs are counted, never shown as zeros."""
+    try:
+        after = decode_eval_runs_cursor(cursor) if cursor is not None else None
+    except BadCursor:
+        raise _bad_cursor() from None
+    _audit(engine, actor, EVAL_RUNS_ROUTE)
+    root = _runs_root()
+    if root is None:
+        return _not_configured()
+    try:
+        runs, unreadable = eval_results.list_runs(root)
+    except FileNotFoundError:
+        return _not_configured()
+    if after is not None:
+        t, last_id = after
+        runs = [
+            r
+            for r in runs
+            if (at := datetime.fromisoformat(r.recorded_at)) < t or (at == t and r.run_id > last_id)
+        ]
+    elif not runs:
+        return EvalRunsPage(
+            state="empty", min_sample=eval_results.MIN_SAMPLE, unreadable_count=unreadable,
+            next_cursor=None, items=[],
+        )  # fmt: skip
+    page = runs[:limit]
+    next_cursor = (
+        encode_cursor(page[-1].recorded_at, page[-1].run_id) if len(runs) > limit else None
+    )
+    return EvalRunsPage(
+        state="ok",
+        min_sample=eval_results.MIN_SAMPLE,
+        unreadable_count=unreadable,
+        next_cursor=next_cursor,
+        items=[EvalRunItem(**eval_results.run_summary(r)) for r in page],
+    )
+
+
+@router.get("/eval-runs/{run_id}/quality")
+def eval_run_quality(
+    run_id: str,
+    shape: Literal["outlets", "brands"],
+    actor: str = Depends(require_platform),
+    engine: Engine = Depends(get_platform_engine),
+) -> QualityOut:
+    """Per-family quality for one synthetic shape only: no totals across shapes."""
+    _audit(engine, actor, EVAL_QUALITY_ROUTE)
+    root = _runs_root()
+    if root is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, RUN_NOT_FOUND)
+    try:
+        run = eval_results.load_run(root, run_id)
+    except (eval_results.RunNotFound, FileNotFoundError):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, RUN_NOT_FOUND) from None
+    return QualityOut(**eval_results.quality(run, shape))

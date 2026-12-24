@@ -1,6 +1,6 @@
 # HTTP endpoints
 
-All 108 OpenAPI operations in the test configuration. Availability depends on environment, feature flags and permissions. Admin demo endpoints are development and test only. Platform routes require separate setup. Use the API server's `/docs` for parameters and response models.
+All 110 OpenAPI operations in the test configuration. Availability depends on environment, feature flags and permissions. Admin demo endpoints are development and test only. Platform routes require separate setup. Use the API server's `/docs` for parameters and response models.
 
 ## Service
 
@@ -133,6 +133,8 @@ All 108 OpenAPI operations in the test configuration. Availability depends on en
 | `GET` | `/platform/approvals` | Approval Counts |
 | `POST` | `/platform/auth/login` | Platform Login |
 | `GET` | `/platform/cases` | Case Counts |
+| `GET` | `/platform/eval-runs` | Eval Runs |
+| `GET` | `/platform/eval-runs/{run_id}/quality` | Eval Run Quality |
 | `GET` | `/platform/jobs` | Job Runs |
 | `POST` | `/platform/lab/runs` | Lab Start |
 | `GET` | `/platform/lab/runs/current` | Lab Current |
