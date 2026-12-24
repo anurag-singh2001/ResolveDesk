@@ -2,6 +2,13 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-24 · Sign-in landing and per-person screen reset
+
+- **Change** — After sign-in, the web app returns to the earlier page only if the new person's role can open it (`canOpen` in `web/src/lib/roles.ts`, mirroring the route table). Otherwise it goes to that role's home. The signed-in route tree is keyed by business and person, so every page's in-memory data is rebuilt when someone else signs in on the same tab. Notification read markers were already stored per person.
+- **Why** — A customer signing in on a tab last used for a staff page landed on "Page not found", which looked broken. Rebuilding per person also ensures nothing fetched for the previous user can stay on screen. The API still enforces access on every call.
+- **Verification** — New `roles.test.ts` (5 tests) and `SignInLanding.test.tsx` (3 tests). The full web suite has 337 passed and `tsc` is clean. In the browser, after signing out as HQ and opening `/queue`, signing in as a customer landed on My orders.
+- **Next** — Voucher sizing settings from `docs/research/voucher-policy.md`.
+
 ## 2026-12-24 · S19.1 browser verification and missing-item fixture
 
 - **Change** — Added `scripts/seed_missing_item_orders.py`, a dev-only, idempotent script. For each tenant's first demo customer it copies that customer's latest order into synthetic orders (`DMISS-001`, `DMISS-002`) with the priciest line one unit short, so a missing-item report leads to a refund that waits for a person. Seeded orders otherwise resolve to auto-approved vouchers. It writes orders, lines, payments and fulfilments through the app role only.
