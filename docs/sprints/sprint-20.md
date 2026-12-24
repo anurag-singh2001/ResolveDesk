@@ -113,3 +113,21 @@ Lanes: A = API (S20.1a, S20.1d backend). B = web UI (S20.1b/c/d views on the pla
 | Business analyst | No activity | None required (metric wording resolved by D2) | None |
 | Scrum master | Finalized this plan, EPICS and ROADMAP | Verify each criterion before any tick | No points earned yet |
 | Owner | Said "proceed"; defaults D1-D4 taken | Write `label_stage` (S19.1d); nominate independent reviewer; B6 disposable business approval | Human-only items |
+
+## Browser walkthrough · 25 December 2026
+
+The local API ran on the Sprint 20 branch against the single Neon database. The platform portal used the existing `resolvedesk_platform` role: its connection string came from the Neon CLI straight into the local process environment and was never written to disk. A throwaway local platform admin was generated for this session only. The results folder held two offline document-QA runs (Sprint 19 release head and Sprint 20 head). Recording: `S20-platform-ai-page-and-voucher-bound.gif`.
+
+| Check | Result |
+| --- | --- |
+| Platform sign-in, then AI performance | Pass. The usage section is unchanged and says "No model calls recorded" honestly. |
+| Evaluation runs | Pass. Two runs, each 33 cases, 396 of 396 passed, 0 failed or incomplete, safety gate Clear, "Not reviewed" and "No independent ratings". |
+| Quality panel | Pass. Every card is marked "Synthetic, advisory". It shows "100.0% (60 of 60)" where n ≥ 30, "n=6, too few" and "n=15, too few" below that, N/A where a measure does not apply, and Unknown for conflict handling. |
+| Cost and timing | Pass. The business picker works. The panel says "Estimated from the price table, version Unknown. Price history is not versioned", and it states the empty state plainly. |
+| Denial | Pass. The new routes return 403 to an HQ owner token and 401 to a request with no token. Isolation tests cover every role. |
+| Voucher bound (outlets business, refund ₹230, cap ₹770) | Pass. The switch form allows "Between ₹10.00 and ₹230.00 … in place of a refund of ₹230.00". Before the fix it allowed ₹300. The 15% uplift does not apply yet because the stored vertical pack rows predate the new setting, so the system falls back to no uplift. Reloading the packs enables the configured uplift. |
+
+Findings:
+
+- The platform business picker lists a leftover test business, `t-df7295ef`, in the app database. Clean it up or confirm its origin.
+- The stored vertical packs need a reload before the voucher uplift settings take effect.
