@@ -2,6 +2,13 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-24 · S19.1a–e Tracing lanes merged
+
+- **Change** — Merged the contract hardening (S19.1a), request and model tracing (S19.1b), approval, resume and payment tracing (S19.1c), the synthetic failure report in `evals/diagnostics/` (S19.1d), and the outage and redaction proof (S19.1e) into `feature/S19-tracing`. Every queued background task now runs through `diagnostics.detached`, so it never links to a request step. A role withdrawn mid-request now receives a plain not-found response for every question type.
+- **Why** — Staff need to tell an approval wait from a provider timeout or a payment mismatch. Diagnostics stay in memory, are off by default, and cannot change any decision or customer message.
+- **Verification** — See the [Sprint 19 verification table](../sprints/sprint-19.md#verification-on-24-december-2026). The unit suite has 1747 passed. The offline answers are byte-identical to Sprint 18. The integration tests (107 passed) and isolation suite (306 passed) ran on the single Neon test database. Every safety review reported no blocking findings. Browser scenarios have not been run.
+- **Next** — Rerun integration and chaos on the final head. Run browser scenarios B1–B8 once Chrome is connected. The owner implements `label_stage`. Then scrum verification and a merge to test.
+
 ## 2026-12-24 · S19.1 kickoff, finishing-week plan and browser scenarios
 
 - **Change** — Committed the Sprint 19 diagnostic contract and first span hooks (`app/core/diagnostics.py`, graph, provider client, case-question route, decision fallback) on `feature/S19-tracing`. Fixed an indentation error in the graph's policy span. Added Sprint 20 and 21 drafts, the AI-quality visibility research, and ten browser scenarios in `docs/testing/browser-scenarios.md`. Started four parallel lanes: contract hardening (S19.1a), requests and model calls (S19.1b), approval and payment (S19.1c), and the synthetic report (S19.1d).

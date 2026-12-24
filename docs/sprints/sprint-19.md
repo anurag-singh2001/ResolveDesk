@@ -121,3 +121,21 @@ Lanes: A = S19.1b request and model. B = S19.1c approval, resume and payment. C 
 | Business analyst | No activity | Paired review for S19.1d; reviewer nomination still open | Reviewers |
 | Scrum master | Re-dated sprint, drafted Sprints 20 and 21 | Verify each criterion before any tick | No points earned yet |
 | Owner | Approved finishing-week plan | Nominate reviewers; decide paid-run budget before Sprint 21 | Human-only items above |
+
+## Verification on 24 December 2026
+
+All five stories are merged on `feature/S19-tracing`; the current head is `c472ef0`. No story is ticked yet. Each story still needs browser scenarios, the owner's learner function, and scrum verification.
+
+| Check | Revision | Result |
+| --- | --- | --- |
+| Unit suite | c472ef0 | 1747 passed, 1 expected skip (tenant refund limit), 10 expected failures for the learner exercise `label_stage` |
+| Ruff and docs check | c472ef0 | Clean, and `developer_docs --check` passes |
+| Offline document-QA replay, run twice | c2c733c | 396 of 396 variants passed across 33 cases. The four artifacts are byte-identical, with no drift from Sprint 18. |
+| Workflow trace, resume and refund executor integration on the single Neon test DB | acb269b | 107 passed, 2 expected skips (percent cap; all scoped users see the location) |
+| Isolation suite on the single Neon test DB | acb269b | 306 passed. 1 skip: no scoped user at a multi-brand location, the known Sprint 18 fixture gap |
+| Integration and chaos rerun on final head | c472ef0 | Running |
+| Safety reviews | per lane and whole sprint | No blocking findings for S19.1b, the S19.1c money path, the combined app diff, or the first commit's hook files. Non-blocking label fixes were applied in `b4a9ef7` and `c472ef0`. |
+| Outage and redaction proof | b4a9ef7 | 72 outage tests and 74 redaction tests pass for disabled, full, throwing, blocked, unavailable and broken collectors. Markers never appear in events, the report or logs. |
+| Browser scenarios B1–B8 | — | Not run. The Claude in Chrome extension was not connected. |
+
+Owner rule recorded on 24 December: every database-backed check uses the one existing Neon test database, and runs are serialized.
