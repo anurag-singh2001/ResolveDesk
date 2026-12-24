@@ -75,7 +75,7 @@ PAYMENT_OBSERVED = {
     "failed": ("rejected", "rejected"),
     "processing": ("pending", "processing"),
     "unknown": ("unknown", "timeout"),
-    "unavailable": ("unknown", "unavailable"),
+    "unavailable": ("skipped", "unavailable"),  # nothing applied; a same-key retry is safe
 }
 
 

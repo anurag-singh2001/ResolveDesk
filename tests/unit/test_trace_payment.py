@@ -212,3 +212,12 @@ def test_nothing_is_collected_without_capture(monkeypatch):
         pass
     assert lifecycle.execute_approved(None, TID, PID) == "executed"
     assert c.events == ()
+
+
+def test_unavailable_send_is_recorded_as_skipped_not_unknown():
+    """The provider applied nothing, so the trace must not suggest an unknown payment."""
+    from app.engine import executor
+
+    assert executor.PAYMENT_OBSERVED["unavailable"] == ("skipped", "unavailable")
+    assert executor.PAYMENT_OBSERVED["unknown"] == ("unknown", "timeout")
+    assert executor.PAYMENT_OBSERVED["succeeded"] == ("ok", "none")
