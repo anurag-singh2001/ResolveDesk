@@ -139,9 +139,10 @@ def test_verification_span_is_its_own_event(monkeypatch, name):
 @pytest.mark.parametrize(
     "returned,seen",
     [
-        (("resolved", False), ("ok", "none")),
-        (("processing", False), ("pending", "processing")),
-        (("processing", True), ("rejected", "blocked")),
+        (("resolved", None), ("ok", "none")),
+        (("processing", None), ("pending", "processing")),
+        (("processing", lifecycle.RECONCILE_REFUSED), ("rejected", "blocked")),
+        (("processing", lifecycle.RECONCILE_MISSING), ("wait", "processing")),
     ],
 )
 def test_reconcile_span_reports_the_outcome(monkeypatch, returned, seen):

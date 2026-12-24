@@ -81,6 +81,26 @@ def _observed(verdict: VerifyResult) -> tuple[str, str]:
     return "pending", "processing"
 
 
+def _voucher_observed(status) -> tuple[str, str]:
+    """Pure: how the voucher verify step is observed. It reads the stored execution status
+    only (no amount/reference readback), so it never claims verified_success."""
+    if status == "succeeded":
+        return "ok", "none"
+    if status == "failed":
+        return "rejected", "escalated"
+    if status is None:  # nothing executed to check
+        return "unknown", "missing"
+    if status == "unknown":  # the send timed out: no answer yet
+        return "unknown", "timeout"
+    return "pending", "processing"
+
+
+# Diagnostics only: a reconcile that could not run. A missing proposal or executor leaves
+# the case processing (nothing was refused); an executor refusal is blocked.
+RECONCILE_MISSING = ("wait", "processing")
+RECONCILE_REFUSED = ("rejected", "blocked")
+
+
 def proposal_made(
     session: Session, tenant_id: uuid.UUID, case: Case, proposal_id: uuid.UUID, now: datetime
 ) -> Approval | None:
@@ -162,12 +182,18 @@ def verify_executed(engine: Engine, tenant_id: uuid.UUID, proposal_id: uuid.UUID
     update. A timeout stays 'processing', never 'issued' (hard rule 7)."""
     with span("verification") as step:
         outcome, verdict = _verify_executed(engine, tenant_id, proposal_id)
-        step.finish(*(_observed(verdict) if verdict else ("rejected", "absent")))
+        if isinstance(verdict, VerifyResult):
+            step.finish(*_observed(verdict))
+        else:  # a voucher's (result, reason), or None when the proposal is missing
+            step.finish(*(verdict or ("rejected", "absent")))
     return outcome
 
 
-def _verify_executed(engine, tenant_id, proposal_id) -> tuple[str, VerifyResult | None]:
-    """The verify step and the verdict it rests on (the verdict is for diagnostics only)."""
+def _verify_executed(
+    engine, tenant_id, proposal_id
+) -> tuple[str, VerifyResult | tuple[str, str] | None]:
+    """The verify step and what it rests on, for diagnostics only: a refund's verdict, or a
+    voucher's (result, reason) pair, which never claims a provider verification."""
     with tenant_session(tenant_id, engine) as s:
         proposal = s.get(ActionProposal, proposal_id)
         if proposal is None:
@@ -182,7 +208,7 @@ def _verify_executed(engine, tenant_id, proposal_id) -> tuple[str, VerifyResult 
             return "escalated", verdict
         return "processing", verdict
     # The voucher executor's answer is the provider's record fetched by key (see above).
-    seen_as = VerifyResult("verified" if status in ("succeeded", "failed") else "pending", status)
+    seen_as = _voucher_observed(status)
     if status == "succeeded":
         with tenant_session(tenant_id, engine) as s:
             case = s.scalar(select(Case).where(Case.id == case_id).with_for_update())
@@ -216,25 +242,26 @@ def reconcile_and_verify(engine: Engine, tenant_id: uuid.UUID, proposal_id: uuid
     never a first send for a refund), then verify. A quarantined refund stays quarantined
     (no escalation here)."""
     with span("reconcile") as step:
-        outcome, refused = _reconcile_and_verify(engine, tenant_id, proposal_id)
-        step.finish(*(("rejected", "blocked") if refused else observed_outcome(outcome)))
+        outcome, seen = _reconcile_and_verify(engine, tenant_id, proposal_id)
+        step.finish(*(seen or observed_outcome(outcome)))
     return outcome
 
 
-def _reconcile_and_verify(engine, tenant_id, proposal_id) -> tuple[str, bool]:
+def _reconcile_and_verify(engine, tenant_id, proposal_id) -> tuple[str, tuple[str, str] | None]:
+    """The outcome, and an explicit observation when reconcile could not run (else None)."""
     with tenant_session(tenant_id, engine) as s:
         proposal = s.get(ActionProposal, proposal_id)
         if proposal is None or proposal.action not in EXECUTORS:
-            return "processing", True
+            return "processing", RECONCILE_MISSING
         action, case_id = proposal.action, proposal.case_id
     _, reconcile = EXECUTORS[action]
     try:
         result = reconcile(engine, system_context(tenant_id), proposal_id)
     except ExecutionRefused as exc:
         log.info("%s %s not reconciled: %s", action, proposal_id, exc.reason)
-        return "processing", True
+        return "processing", RECONCILE_REFUSED
     _executed(engine, tenant_id, case_id, proposal_id, result)
-    return verify_executed(engine, tenant_id, proposal_id), False
+    return verify_executed(engine, tenant_id, proposal_id), None
 
 
 def _executed(engine, tenant_id, case_id, proposal_id, result) -> None:
