@@ -62,3 +62,23 @@ export function navFor(role: string, growthEnabled = false): NavItem[] {
 export function homePath(role: string): string {
   return role === "customer" ? "/orders" : isStaff(role) ? "/queue" : "/help";
 }
+
+/** Whether a role may open a tenant-app path, mirroring the route table in App.tsx. Used to
+ * decide if a "come back to where you were" link is safe for the person who just signed in:
+ * another role's page goes to their own home instead of "Page not found". The API still
+ * enforces access on every call; this only chooses where to land. */
+export function canOpen(path: string, role: string, growthEnabled = false): boolean {
+  const p = path.split(/[?#]/)[0].replace(/\/+$/, "") || "/";
+  const staff = isStaff(role);
+  const customer = role === "customer";
+  const under = (prefix: string) => p === prefix || p.startsWith(prefix + "/");
+  if (p === "/" || p === "/login") return false;
+  if (under("/orders") || under("/privacy")) return customer && /^\/(orders(\/[^/]+(\/report)?)?|privacy(\/export)?)$/.test(p);
+  if (under("/privacy-requests") || under("/demo") || under("/dev")) return role === "hq_owner";
+  if (under("/growth/brands")) return role === "hq_owner" && canSeeGrowth(role, growthEnabled);
+  if (under("/growth")) return canSeeGrowth(role, growthEnabled);
+  if (under("/insights")) return canSeeInsights(role);
+  if (under("/queue") || under("/approvals") || under("/dashboard") || under("/segments")) return staff;
+  if (under("/cases") || under("/policies") || under("/help")) return customer || staff;
+  return false;
+}

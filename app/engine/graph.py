@@ -40,6 +40,7 @@ from app.agents.schemas import Classification, ResolutionDraft
 from app.core import audit, events
 from app.core.business_time import business_date
 from app.core.db import tenant_session
+from app.core.diagnostics import mark, span, workflow
 from app.core.i18n import case_language
 from app.core.language import observe as observe_language
 from app.core.models import (
@@ -222,7 +223,12 @@ def build_graph(deps: Deps, checkpointer=None):
         order_id = w["evidence"]["order"]["transaction_id"]
         with tenant_session(tid, deps.engine) as s:
             case = s.get(Case, uuid.UUID(state["case_id"]))
-            policy = select_case_policy(s, case)
+            with span("policy") as lookup:
+                policy = select_case_policy(s, case)
+                if policy.state == "blocked":
+                    lookup.finish("rejected", "blocked")
+                elif policy.state == "none":
+                    lookup.finish("ok", "missing")
             if policy.state == "blocked" or policy.fingerprint != w["policy_fingerprint"]:
                 w.update(reason="policy requires HQ review", policy_review=True)
                 return {"outcome": "escalated", "step_count": step}
@@ -271,10 +277,15 @@ def build_graph(deps: Deps, checkpointer=None):
             decision = _decision(deps, state)  # the database is the truth, not the resume value
         head = _current_proposal(deps, state)  # an approver may have switched the remedy (S7.10)
         if decision == "stale":
+            mark("approval", "rejected", "stale")
             _work(deps, state).update(reason="policy requires HQ review", policy_review=True)
             return {"approval_status": "stale", "outcome": "escalated", "proposal_id": head}
         if decision is None:  # woken without a decision: pause again
             return {"approval_status": "pending", "proposal_id": head}
+        if decision == "rejected":
+            mark("approval", "rejected", "human")
+        else:
+            mark("approval", "ok", "none")
         outcome = "declined" if decision == "rejected" else "approved"
         return {"approval_status": decision, "outcome": outcome, "proposal_id": head}
 
@@ -408,7 +419,8 @@ def retrieve_policies(deps: Deps, state: CaseState, query: str) -> CaseState:
     w = _work(deps, state)
     evidence = w["evidence"]
     order = evidence["order"]
-    vector = _QueryVector(deps.embedder.embed_query(query))
+    with span("embedding"):
+        vector = _QueryVector(deps.embedder.embed_query(query))
     with tenant_session(uuid.UUID(state["tenant_id"]), deps.engine) as s:
         case = s.get(Case, uuid.UUID(state["case_id"]))
         if str(case.transaction_id) != order["transaction_id"]:
@@ -421,16 +433,21 @@ def retrieve_policies(deps: Deps, state: CaseState, query: str) -> CaseState:
             w.update(reason="policy requires HQ review", policy_review=True)
             return {"outcome": "escalated"}
         w["policy_fingerprint"] = policy.fingerprint if case.category else None
-        findings = search_policies(
-            s,
-            vector,
-            query,
-            as_of=date.fromisoformat(evidence["order_business_date"]),  # order date
-            brand_id=uuid.UUID(order["brand_id"]),
-            location_id=uuid.UUID(order["location_id"]),
-            include_pdfs=False,
-            k=POLICY_K,
-        )
+        with span("search") as search:
+            findings = search_policies(
+                s,
+                vector,
+                query,
+                as_of=date.fromisoformat(evidence["order_business_date"]),  # order date
+                brand_id=uuid.UUID(order["brand_id"]),
+                location_id=uuid.UUID(order["location_id"]),
+                include_pdfs=False,
+                k=POLICY_K,
+            )
+            if findings.missing:
+                search.finish("ok", "missing")
+            elif findings.conflicts:
+                search.finish("rejected", "conflict")
     w["citations"] = [
         {"section_ref": c.section_ref, "version": c.version, "scope": c.scope,
          "heading": c.heading, "text": c.text, "doc_key": c.doc_key, "topic": c.topic,
@@ -665,6 +682,8 @@ def _guarded(deps: Deps, base: CaseState, work) -> tuple[dict, bool]:
     try:
         return work()
     except Exception as exc:
+        if not isinstance(exc, LLMError):
+            mark("workflow", "error", "internal")
         kind = "LLM" if isinstance(exc, LLMError) else "internal error"
         if not isinstance(exc, LLMError):
             log.exception("agent run %s failed", base.get("run_id"))
@@ -773,6 +792,18 @@ def _returned(deps: Deps, run_id: str) -> dict:
     return {k: w[k] for k in ("reason", "evidence", "citations", "draft") if k in w}
 
 
+def _segment_result(step, final: dict, paused: bool) -> None:
+    """Observe the segment, never infer a payment verdict from its completion."""
+    if paused:
+        step.finish("wait", "approval" if final.get("proposal_id") else "customer")
+    elif final.get("outcome") == "escalated":
+        step.finish("ok", "escalated")
+    elif final.get("outcome") == "processing":
+        step.finish("wait", "processing")
+    elif final.get("outcome") == "skipped":
+        step.finish("skipped", "none")
+
+
 def run_case(
     deps: Deps,
     tenant_id: uuid.UUID,
@@ -786,7 +817,8 @@ def run_case(
     makes the graph: the specialist pipeline, or the single-call baseline (evals); both keep
     text out of the checkpoint (it lives in `deps.scratch`)."""
     run_id = _claim(deps.engine, tenant_id, case_id)
-    if run_id is None:
+    if run_id is None:  # another run holds the case, or it is not waiting for one
+        mark("workflow", "skipped", "busy")
         return {"outcome": "skipped", "reason": "case is not waiting for a run"}
     state: CaseState = {"tenant_id": str(tenant_id), "case_id": str(case_id),
                         "run_id": str(run_id), "step_count": 0}  # fmt: skip
@@ -796,10 +828,12 @@ def run_case(
         with open_checkpointer(deps.engine) as saver:
             return _invoke(deps, saver, tenant_id, case_id, state, build)
 
-    final, paused = _guarded(deps, state, work)
-    paused = _still_paused(deps, tenant_id, final, paused)
-    snapshot = _record(deps, tenant_id, run_id, final, paused, budget)
-    _execute_if_graph_stopped_early(deps, tenant_id, case_id, final)
+    with workflow(tenant_id, run_id) as segment:
+        final, paused = _guarded(deps, state, work)
+        paused = _still_paused(deps, tenant_id, final, paused)
+        snapshot = _record(deps, tenant_id, run_id, final, paused, budget)
+        _execute_if_graph_stopped_early(deps, tenant_id, case_id, final)
+        _segment_result(segment, final, paused)
     if not paused and not final.get("keep_checkpoint"):
         _prune(deps, tenant_id, case_id)
     return {
@@ -849,6 +883,7 @@ def resume_case(
         # this tenant's case stops here, before any checkpoint is read.
         with tenant_session(tenant_id, deps.engine) as s:
             if s.get(Case, case_id) is None:
+                mark("resume", "skipped", "absent")
                 return {"outcome": "skipped", "reason": NO_PAUSED_WORKFLOW}
         with open_checkpointer(deps.engine) as saver:
             snapshot = build_graph(deps, saver).get_state(thread_config(tenant_id, case_id))
@@ -858,19 +893,24 @@ def resume_case(
                 or values.get("tenant_id") != str(tenant_id)
                 or values.get("case_id") != str(case_id)
             ):
+                mark("resume", "skipped", "absent")
                 return {"outcome": "skipped", "reason": NO_PAUSED_WORKFLOW}
             claimed = uuid.UUID(values["run_id"])
             if not _claim_resume(deps.engine, tenant_id, case_id, claimed, kind):
+                mark("resume", "skipped", "busy")
                 return {"outcome": "skipped", "reason": "workflow is busy or not waiting"}
             run_id = claimed
-            final, paused = _guarded(
-                deps,
-                values,
-                lambda: _invoke(
-                    deps, saver, tenant_id, case_id, Command(resume=value), build_graph
-                ),
-            )
+            with workflow(tenant_id, run_id, resume=True) as segment:
+                final, paused = _guarded(
+                    deps,
+                    values,
+                    lambda: _invoke(
+                        deps, saver, tenant_id, case_id, Command(resume=value), build_graph
+                    ),
+                )
+                _segment_result(segment, final, paused)
     except Exception as exc:
+        mark("resume", "error", "internal")
         log.exception("could not resume case %s", case_id)
         if run_id is None:  # nothing was claimed or resumed: the thread may well be fine
             return {"outcome": "skipped", "reason": RESUME_ERROR}

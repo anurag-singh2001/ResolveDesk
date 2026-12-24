@@ -4,7 +4,7 @@ import { useAuth } from "./auth/session";
 import { developerMode } from "./lib/developerMode";
 import { AppShell } from "./components/AppShell";
 import { EmptyState, Loading } from "./components/ui";
-import { canSeeGrowth, canSeeInsights, homePath, isStaff } from "./lib/roles";
+import { canOpen, canSeeGrowth, canSeeInsights, homePath, isStaff } from "./lib/roles";
 import { LoginPage } from "./pages/LoginPage";
 
 /** Route-level code splitting (S12.4): a page's code (and heavy libraries like the charts)
@@ -77,10 +77,15 @@ function TenantApp() {
   const customer = me.role === "customer";
   const staff = isStaff(me.role);
   const from = (location.state as { from?: string } | null)?.from;
+  // Return to the earlier page only if this person's role can open it; otherwise their home.
+  const back = from && canOpen(from, me.role, me.growth_enabled) ? from : homePath(me.role);
+  // Keyed by person: when someone else signs in on this tab, every page and its in-memory data
+  // is rebuilt from scratch, so nothing fetched for the previous user can show.
+  const person = JSON.stringify([me.tenant?.slug, me.user_id]);
 
   return (
-    <Routes>
-      <Route path="/login" element={<Navigate to={from && from !== "/login" ? from : homePath(me.role)} replace />} />
+    <Routes key={person}>
+      <Route path="/login" element={<Navigate to={back} replace />} />
       <Route element={<AppShell />}>
         <Route index element={<Navigate to={homePath(me.role)} replace />} />
         <Route path="/orders" element={<Only when={customer}><OrdersPage /></Only>} />

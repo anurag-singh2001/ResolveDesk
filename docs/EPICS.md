@@ -53,6 +53,9 @@ Definition of Done (all must hold before `[x]`):
 | 16 | 2026-12-19 → 2026-12-20 · 31 SP | All six stories verified on `test`. Shared PDF deletion remains disabled. |
 | 17 | 2026-12-20 → 2026-12-21 · 26 SP | All six case-answer stories verified on test. |
 | 18 | 2026-12-21 · 26 SP | All five offline document-QA stories verified on test. |
+| 19 | 2026-12-24 (closed early; planned 25-26) · 26 SP | Partially closed, 18/26 SP verified (S19.1a-c). S19.1d (5 SP, learner function) and S19.1e (3 SP, B6/B10, review) carried to Sprint 20. |
+| 20 | Planned 2026-12-27 → 2026-12-28 · 26 SP | Show evaluation history, retrieval quality, cost and latency to staff. |
+| 21 | Planned 2026-12-29 → 2026-12-30 · 26 SP | Compare models on identical synthetic cases with a safety gate. |
 
 ---
 
@@ -237,7 +240,7 @@ Verified 13 of 28 SP on 9 December 2026. The [Sprint 13 acceptance review](sprin
 - [~] S13.4 Demo reseed, Spice Route ROI and staff mobile walkthrough (5 SP). Staff mobile walkthrough recorded. Offer expiry, demo reseed and displayed measurement need evidence.
 - [~] S13.5 Queue controls, order-card language and demo sweep (5 SP). Component checks passed. Demo sweep needs a run record.
 
-## E20 · Customer trust, business-context documents, and AI reliability — Sprint 17 closed, Sprint 18 closed
+## E20 · Customer trust, business-context documents, and AI reliability — Sprint 18 closed, Sprint 19 in progress, Sprints 20-21 proposed
 
 The owner confirmed PDF scope and own-case customer access on 2026-12-13. The initial upload and retrieval implementation shipped in `5d48e3b` before [Sprint 15](sprints/sprint-15.md) closed. On 2026-12-18 the three reviewers and owner accepted the revised design, including demo retention and recovery. [Sprint 16](sprints/sprint-16.md) ran from 2026-12-19 to 2026-12-20. Its first two stories passed [verification on test](sprints/sprint-16.md#verification-on-19-december-2026) at `162afa5`. Live or database-backed model evaluation still requires a separate isolated target and budget.
 
@@ -270,3 +273,27 @@ The owner confirmed PDF scope and own-case customer access on 2026-12-13. The in
 - [x] S18.1c Block unsafe answers (8 SP, safety-check builder + safety-reviewer) — Fail unsafe or incomplete required checks.
 - [x] S18.1d Compare outcomes and answer quality (5 SP, reporting builder + business-analyst) — Separate measured results, reviewer scores and missing evidence.
 - [x] S18.1e Regression checks and handoff (3 SP, test-runner + eval-runner) — Prove detection of seeded failures and document the baseline.
+
+[Sprint 19 plan (closed 24 December, 18/26 SP)](sprints/sprint-19.md) covers safe tracing and failure attribution. Offline and synthetic only. No collection enabled.
+
+[Sprint 20](sprints/sprint-20.md) (27-28 December, proposed, 26 SP) adds evaluation visibility to the platform AI page.
+
+- [ ] S20.1a Evaluation history API (5 SP, API builder) — Paginated, tenant-safe run list with explicit empty and Unknown states.
+- [ ] S20.1b Document and retrieval quality view (5 SP, API + web builder) — Per-business quality with sample size and Low sample labels.
+- [ ] S20.1c Relationship outcomes and human ratings (3 SP, web builder + business-analyst) — Advisory, synthetic labelling; business-analyst input pending.
+- [ ] S20.1d Cost and latency provenance (5 SP, API + web builder) — Estimated versus measured labels, integer money, n/a states.
+- [ ] S20.1e Access, role tests and browser walkthrough (8 SP, test-runner + coordinator) — Both business shapes, pagination edges, visible browser evidence.
+
+[Sprint 21](sprints/sprint-21.md) (29-30 December, proposed, 24 SP) runs controlled benchmarks. Paid runs need an owner budget decision.
+
+- [ ] S21.1a Comparable benchmark configuration (5 SP, evaluation builder) — Pinned dataset and settings; refuse mismatched comparisons.
+- [ ] S21.1b Run candidates through the provider factory (5 SP, evaluation builder) — Gemini Flash, Groq, Ollama on synthetic scenarios, free tiers only.
+- [ ] S21.1c Safety gate and comparison report (5 SP, safety builder + safety-reviewer) — Zero safety regression, sample size, measured versus estimated cost.
+- [ ] S21.1d Optimize only where measurements justify (3 SP, coordinator + business-analyst) — Decision record or "no change".
+- [ ] S21.1e Staff view, isolation and walkthrough (8 SP, web builder + test-runner) — Benchmark results in AI page with role and browser checks.
+
+- [x] S19.1a Define safe trace fields (5 SP, backend builder) — Allow only bounded metadata and opaque links. Verified 24 Dec at bca3037 (contract 02a1ea8, de4b3cd).
+- [x] S19.1b Follow requests, evidence and model calls (5 SP, request builder) — Distinguish actual work from skipped stages. Verified 24 Dec at a504a53 (4e2343c, c2c733c).
+- [x] S19.1c Connect approval, resume and payment verification (8 SP, workflow builder) — Preserve payment truth through retries. Verified 24 Dec at acb269b (23cdb3e); browser B2 and B4 pass.
+- [~] S19.1d Explain failures in a synthetic report (5 SP, evaluation builder) — Identify the first observed failure and gaps. Merged 3659777; carried: owner's `label_stage` learner function is a NotImplementedError stub (10 xfail), so the report exits 2 and cannot yet show first failure, last success and final outcome.
+- [~] S19.1e Prove outage safety and release readiness (3 SP, test-runner) — Verify privacy, availability and role handoffs. Outage and redaction proved (b4a9ef7, 98091a7); carried: B6, B10 not run, depends on S19.1d, independent review before promotion pending.
