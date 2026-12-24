@@ -2,6 +2,13 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-24 · S19.1 browser verification and missing-item fixture
+
+- **Change** — Added `scripts/seed_missing_item_orders.py`, a dev-only, idempotent script. For each tenant's first demo customer it copies that customer's latest order into synthetic orders (`DMISS-001`, `DMISS-002`) with the priciest line one unit short, so a missing-item report leads to a refund that waits for a person. Seeded orders otherwise resolve to auto-approved vouchers. It writes orders, lines, payments and fulfilments through the app role only.
+- **Why** — Browser scenarios B3 (switch remedy, reject) and B4 (payment timeout, reconcile) need a refund awaiting approval.
+- **Verification** — Ten unit tests cover the short-line choice, integer paise totals, stable ids and the dev-only refusal. A second run added nothing. In the browser, B1, B2, B3, B4, B5, B7 and the auto-voucher path pass. B4's audit shows one refund (reserved, unknown, succeeded, verified). The final-head integration run had 107 passed and chaos 4 passed. B6 and B10 are open. Details are in the [Sprint 19 browser run](../sprints/sprint-19.md#browser-run-on-24-december-2026).
+- **Next** — The owner writes `label_stage` for the S19.1d report. Run B6 on a disposable test business and B10 with a resizable window. A customer signing in after a staff session lands on the staff page they left and sees "Page not found", which is worth a small fix.
+
 ## 2026-12-24 · S19.1a–e Tracing lanes merged
 
 - **Change** — Merged the contract hardening (S19.1a), request and model tracing (S19.1b), approval, resume and payment tracing (S19.1c), the synthetic failure report in `evals/diagnostics/` (S19.1d), and the outage and redaction proof (S19.1e) into `feature/S19-tracing`. Every queued background task now runs through `diagnostics.detached`, so it never links to a request step. A role withdrawn mid-request now receives a plain not-found response for every question type.
