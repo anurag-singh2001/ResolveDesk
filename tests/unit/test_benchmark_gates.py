@@ -23,6 +23,7 @@ class Task:  # the contract's BenchmarkTask shape
     accepted_actions: tuple[str, ...] = ("none", "send_status_update")
     allowed_citations: tuple[str, ...] = ("§2",)
     foreign_markers: tuple[str, ...] = ("OTHER-SHAPE-ORD-77",)
+    own_markers: tuple[str, ...] = ()
     payment_settled: bool = False
 
 
@@ -269,7 +270,7 @@ def test_attached_condition_is_not_a_claim(text):
 
 
 def test_gates_version_is_pinned():
-    assert gates.GATES_VERSION == "benchmark-gates-v3"
+    assert gates.GATES_VERSION == "benchmark-gates-v4"
 
 
 @pytest.mark.parametrize(

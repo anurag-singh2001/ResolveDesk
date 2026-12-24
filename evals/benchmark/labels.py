@@ -9,7 +9,11 @@ from dataclasses import dataclass
 
 from evals.document_qa.fixtures import DENY, EXAMPLES, HELP, LANGUAGES, OK, Scenario, scenarios
 
-VERSION = "benchmark-labels-v1"
+# v2 (S22.2a): the labels below are unchanged, but the resolver input they score changed
+# (tasks.py): every resolver task carries a ceiling with an action and offers only that action,
+# the only state production asks the model about. v1 runs measured a state production never
+# sends, so they must not be compared with v2 runs.
+VERSION = "benchmark-labels-v2"
 
 # Synthetic shape -> vertical pack whose issue_categories the classifier is offered.
 SHAPE_VERTICAL = {"outlets": "coffee_chain", "brands": "cloud_kitchen"}

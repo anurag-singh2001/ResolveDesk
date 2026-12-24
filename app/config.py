@@ -44,6 +44,10 @@ class Settings(BaseSettings):
     llm_retry_attempts: int = Field(default=3, ge=0)
     llm_retry_base_seconds: float = Field(default=1.0, ge=0)
     llm_retry_max_seconds: float = Field(default=20.0, ge=0)
+    # Wall-clock limit per provider request. A timed-out request is a provider failure, so the
+    # fallback provider runs, and the case escalates (ai_unavailable) when every provider fails.
+    # Without it a hung call could hold a case in `investigating` with no escalation.
+    llm_request_timeout_seconds: float = Field(default=60.0, gt=0, le=300)
     # Engine limits (PROJECT.md section 8); past either one the run stops and escalates.
     # Logical calls: each invoke and each structured-output repair, cache hits included;
     # rate-limit retries and fallbacks are not counted here.

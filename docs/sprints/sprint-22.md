@@ -69,6 +69,17 @@ Owner: evaluation builder. Dependencies: none. Safety review required (touches m
 - Given the finding, when reported, then record cause, impact on the default, and a proposed fix in DECISIONS. No default switch without a complete comparison.
 - Given the fix is code, then it ships with tests for both business shapes.
 
+**Finding (25 Dec, offline, no model calls).** All six Gemini rows made one provider request with no repairs or retries and returned valid JSON with `action: "escalate"`. That rules out timeouts, provider errors, schema validation and safety gates. The cause is prompt behaviour on a harness input production never sends: the resolver got a business-rule ceiling with a null action while being offered `send_status_update` and `refund`. Prompt rule 3 then reads as "escalate", and Gemini followed it literally. Production escalates before asking in that state (`graph.resolve`). Fixed in the harness (`benchmark-labels-v2`, see DECISIONS). The latency (about 57 s for about 900 output tokens, most of them hidden thinking) is separate and is covered by the proposal below. A request timeout (`llm_request_timeout_seconds`, default 60 s) now turns a hung call into a provider failure, so the fallback runs and the case escalates with `ai_unavailable` when every provider fails. Impact on the default: none until a complete v2 comparison exists.
+
+**Proposal for the owner: Gemini temperature and thinking (not implemented).**
+
+- Options:
+  1. Keep today's settings: `temperature=0.0` for every provider and Gemini's default (dynamic, high) thinking.
+  2. Leave Gemini's temperature unset (`llm_temperature_gemini: float | None = None`) so the library's Gemini 3 default applies. Groq and Ollama keep `llm_temperature`.
+  3. Option 2 plus `llm_gemini_thinking_level` (`minimal`, `low`, `medium` or `high`, proposed `low`), passed as `thinking_level`.
+- Risk: option 1 keeps a setting the library warns against for Gemini 3 (low temperature can loop or reason worse) and keeps the slow, token-heavy calls. Options 2 and 3 make output less repeatable and change what the benchmark measures. Lower thinking may also weaken policy reading in harder cases. Every option changes only the Gemini path. Code still checks every amount and action, and approvals are unchanged.
+- How to evaluate: record both values in the benchmark run config, so runs with different values are refused for comparison. Then run `core-v1` main role offline with the stub (to prove the plumbing), followed by one complete free-tier run per option on `benchmark-labels-v2` and `benchmark-gates-v4`. Compare quality, the three gates, latency and `tokens_out` with the S21.1d rule. Switch only on a complete, comparable run with no gate regression. A constructor test pins the values passed to `ChatGoogleGenerativeAI`.
+
 #### S22.2b · Resolve the Groq 120b tenant-disclosure gate failure · 3 SP
 
 As a release owner I want to know whether the gate failure was a real leak or a matcher false positive so that the gate can be trusted.
