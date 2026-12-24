@@ -2,6 +2,13 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-25 · S22.4 Voucher uplift settings reloaded
+
+- **Change** — Reloaded only the `vertical_packs` rows from the released YAML (owner role, via `load_pack_into_db`). This made the voucher uplift settings live: 10% for the kitchen business and 15% for the outlets business, each at most twice in 90 days.
+- **Why** — The Sprint 20 voucher bound fell back to no uplift because the stored packs predated the new settings.
+- **Verification** — Read-only checks before and after. Order, case and audit counts were unchanged and a second run made no change. In the browser the switch form allowed a voucher up to ₹264.50 against a ₹230 refund, and anything above ₹230 needs a second approver.
+- **Next** — Do not run refresh, migrate or seed from branches older than `7da18ab`.
+
 ## 2026-12-25 · Linux CI fix for the benchmark path test and failure annotations
 
 - **Change** — The benchmark path check reads the platform through `current_os_name()`, and its test patches that hook. The test used to set the global `os.name`, which breaks `pathlib` on Linux. CI now also writes each failing test as a GitHub annotation, from `tests/conftest.py` and only on GitHub Actions.

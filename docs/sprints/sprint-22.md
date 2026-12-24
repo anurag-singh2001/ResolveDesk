@@ -223,3 +223,18 @@ A fresh clone of `feature/S21-benchmark` at `3da0748` went into `D:\b22clone` wi
 | db-check, up, migrate, refresh, seed, sweep, retention, pdf-retention, test, test-tenant, test-isolation, test-chaos, eval, api, flight, ui, llm-smoke, web | Not run: these need a database, `.env`, API keys or an interactive session. The owner runs them with their `.env`. |
 
 README fixes from this check: setup now starts with `uv sync --frozen`, and a new paragraph lists the checks that run without a database. The S22.1a list names a `sync` target that does not exist; the README command replaces it.
+
+## S22.4 evidence · 25 December 2026
+
+The pack-only reload ran after the Sprint 20 and 21 release, using the existing `load_pack_into_db` (owner role, `vertical_packs` table only). Before writing, the script confirmed the owner and app URLs point at the same database. Read-only checks ran before and after:
+
+| Pack | Before | After |
+| --- | --- | --- |
+| cloud_kitchen | no uplift keys | `voucher_uplift_max_pct` 10, `voucher_uplift_max_per_90d` 2 |
+| coffee_chain | no uplift keys | `voucher_uplift_max_pct` 15, `voucher_uplift_max_per_90d` 2 |
+
+Row counts did not change (orders 1061, cases 10, audit events 8221), and a second run changed nothing.
+
+In the browser (outlets business, refund ₹230, refund cap ₹770), the switch form now offers "Between ₹10.00 and ₹264.50. In place of a refund of ₹230.00, so it can be worth up to ₹264.50. Above ₹230.00, a different approver decides." That is ₹230 + 15%, and anything above the refund needs a second person.
+
+Risk noted in the S22.4 analysis: running `make refresh`, `make migrate` or `make seed` from a branch without the uplift keys would bring back the old pack. `main` has the keys now (`7da18ab`).
