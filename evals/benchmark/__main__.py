@@ -23,6 +23,28 @@ from evals.benchmark.stub import STUB, STUB_MODELS
 LIVE_ENV = "RESOLVEDESK_BENCHMARK_LIVE"
 # Allowlist, not "anything but prod": an unexpected name (staging, production...) is refused.
 LIVE_APP_ENVS = frozenset({"dev", "test", "local"})
+# Windows refuses paths over 260 characters unless long paths are enabled; keep a margin.
+MAX_WINDOWS_PATH = 250
+_HEX64_LEN = 64
+
+
+def longest_output_path(out: Path) -> int:
+    """Length of the longest file a run writes: OUT/runs/<result_id>/<result_id>.json."""
+    return len(str(Path(out).absolute() / "runs" / ("0" * _HEX64_LEN) / f"{'0' * _HEX64_LEN}.json"))
+
+
+def output_path_error(out: Path, os_name: str | None = None) -> str | None:
+    """A message when the run's files would not fit on Windows, else None. Checked before any
+    provider call, so a long OUT never spends a request and then fails to save its result."""
+    if (os_name or os.name) != "nt":
+        return None
+    length = longest_output_path(out)
+    if length <= MAX_WINDOWS_PATH:
+        return None
+    return (
+        f"Output folder too deep: the run would write a {length}-character path "
+        f"(limit {MAX_WINDOWS_PATH} on Windows). Choose a shorter OUT folder."
+    )
 
 
 def live_allowed(env: Mapping[str, str], settings: Settings) -> bool:
@@ -56,6 +78,9 @@ def main(argv=None, env: Mapping[str, str] | None = None, settings: Settings | N
         out = Path(settings.benchmark_results_dir)
     if out is None:
         print("No output folder: pass OUT or set BENCHMARK_RESULTS_DIR", file=sys.stderr)
+        return 2
+    if (error := output_path_error(out)) is not None:
+        print(error, file=sys.stderr)
         return 2
     reason = None
     if args.stub:
