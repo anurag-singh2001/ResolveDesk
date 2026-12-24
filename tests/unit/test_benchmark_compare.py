@@ -328,3 +328,19 @@ def test_output_has_no_floats_and_no_forbidden_words():
             assert "." not in json.dumps(json.loads(text)["paired"] or {})
             for word in ("winner", "better", "safe"):
                 assert word not in body["wording"].lower()
+
+
+def test_unknown_gate_results_block_a_switch():
+    # The candidate would qualify on every rule, but one of its cases has unknown gates.
+    def unknown_gates(rows):
+        for r in rows:
+            if r["case_id"] == CASES[-1]:
+                r["gates"] = dict.fromkeys(GATES, "unknown")
+
+    # The baseline also fails that case, so it is not a discordant pair: b=0, c=6.
+    base = make_run(BASE_FAIL + (CASES[-1],), p95=1000, cost=("estimated", 1000))
+    cand = make_run(BASE_FAIL[6:], p95=1000, cost=("estimated", 1000), edit=unknown_gates)
+    body = C.compare(base, cand)
+    assert body["gates"]["candidate"]["n"] < body["n_cases"]
+    assert body["paired"]["ci_low_tenths"] > 0  # the gain alone would have proposed a switch
+    assert body["outcome"] == "inconclusive"
