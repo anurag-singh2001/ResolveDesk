@@ -52,7 +52,9 @@ class ChoiceOption:
     remedy: Remedy  # what the rule gives for this option on this order, computed by code
 
 
-def decide_remedy(session: Session, case: Case, choice: str | None = None) -> Remedy:
+def decide_remedy(
+    session: Session, case: Case, choice: str | None = None, now: datetime | None = None
+) -> Remedy:
     """The remedy the rules give this case. When the category's rule lists several options,
     the customer's pick (`choice`, else the stored cases.remedy_choice) selects one; no pick
     means the first option that works. An explicit `choice` outside the rule raises; a stored
@@ -63,7 +65,7 @@ def decide_remedy(session: Session, case: Case, choice: str | None = None) -> Re
     if rule is None or case.transaction_id is None:
         return Remedy(None, {}, "no automatic remedy for this category", "escalate")
     order, facts = order_facts(session, case.transaction_id)
-    options = _priced_options(session, order, facts, case.category, rule)
+    options = _priced_options(session, order, facts, case.category, rule, now)
     by_code = {o.code: o for o in options}
     explicit = choice is not None
     picked = choice if explicit else getattr(case, "remedy_choice", None)
@@ -80,24 +82,26 @@ def decide_remedy(session: Session, case: Case, choice: str | None = None) -> Re
 
 
 def remedy_options(
-    session: Session, order: Transaction, facts, category: str
+    session: Session, order: Transaction, facts, category: str, now: datetime | None = None
 ) -> list[ChoiceOption]:
     """Options a customer may choose between for this order and category: only those the rule
     lists AND that currently yield a proposal. Fewer than two means there is nothing to choose."""
     rule = tenant_pack(session).remedies.get(category)
     if rule is None or category == PRIVACY_CATEGORY:
         return []
-    return [o for o in _priced_options(session, order, facts, category, rule) if o.remedy.action]
+    priced = _priced_options(session, order, facts, category, rule, now)
+    return [o for o in priced if o.remedy.action]
 
 
 def _priced_options(
-    session: Session, order: Transaction, facts, category: str, rule
+    session: Session, order: Transaction, facts, category: str, rule, now: datetime | None = None
 ) -> list[ChoiceOption]:
     # A rule that offers a refund bounds its voucher by that refund (app/engine/voucher_bound.py);
     # approvals.evaluate_proposal applies the same rule, so what is offered is what passes.
     facts = bound_facts(
-        session, facts, category=category, customer_id=order.customer_id, now=datetime.now(UTC)
-    )
+        session, facts, category=category, customer_id=order.customer_id,
+        now=now or datetime.now(UTC),
+    )  # fmt: skip
     return [
         ChoiceOption(option_code(o), _apply(session, order, facts, category, o))
         for o in rule_options(rule)

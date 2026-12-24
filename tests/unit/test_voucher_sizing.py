@@ -251,3 +251,51 @@ def test_facts_bound_is_immutable_and_explicit(tenant):
     plain = Facts(settings=s, order_total_paise=ORDER)
     bound = replace(plain, voucher_refund_cap_paise=3450)
     assert plain.voucher_refund_cap_paise is None and bound.voucher_refund_cap_paise == 3450
+
+
+# --- review follow-ups: one checks key, redaction, lock order ---------------------------------
+
+
+def test_the_uplift_checks_key_is_one_shared_name_and_survives_audit_redaction(tenant):
+    from app.actions.free_item_voucher import VOUCHER_UPLIFTED
+    from app.core.audit import redact
+
+    _, s = _settings(tenant, voucher_uplift_max_pct=10)
+    _, _, result = _check(_facts(s, 3450), 3500)
+    assert result.checks[VOUCHER_UPLIFTED] is True
+    payload = {"checks": dict(result.checks)}
+    assert redact(payload) == payload  # nothing the bonus count reads is redacted
+
+
+class _Stop(Exception):
+    pass
+
+
+@pytest.mark.parametrize(
+    "action,decision,want",
+    [
+        ("free_item_voucher", "approved", ["case", "customer"]),
+        ("free_item_voucher", "rejected", ["case"]),
+        ("refund", "approved", ["case"]),
+    ],
+)
+def test_approving_a_bounded_voucher_locks_case_then_customer(monkeypatch, action, decision, want):
+    """Two cases of one customer must not both pass the per-customer bonus count: approving a
+    voucher takes the customer lock after the case lock and before any check (as auto_decide)."""
+    from app.engine import approvals
+
+    order: list[str] = []
+    proposal = type("P", (), {"id": uuid.uuid4(), "case_id": uuid.uuid4(), "action": action})()
+    monkeypatch.setattr(approvals, "scoped_proposal", lambda *a: proposal)
+    monkeypatch.setattr(approvals, "lock_case", lambda *a: order.append("case"))
+    monkeypatch.setattr(approvals, "lock_customer_of_case", lambda *a: order.append("customer"))
+
+    def stop(*a):
+        raise _Stop
+
+    monkeypatch.setattr(approvals, "_authority", stop)
+    monkeypatch.setattr(approvals, "evaluate_proposal", stop)
+    with pytest.raises(_Stop):
+        ctx = type("Ctx", (), {"user_id": uuid.uuid4()})()
+        approvals.decide(None, ctx, proposal.id, decision, None)
+    assert order == want

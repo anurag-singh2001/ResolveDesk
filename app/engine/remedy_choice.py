@@ -72,7 +72,8 @@ def options_for_order(
     # voucher above the refund it replaces (that always waits for a person).
     facts = bound_facts(session, facts, category=category, customer_id=order.customer_id, now=now)
     fair_ok = fair_use(session, order.customer_id, facts.settings, now).ok
-    return [_view(o, facts, lang, fair_ok) for o in remedy_options(session, order, facts, category)]
+    options = remedy_options(session, order, facts, category, now)
+    return [_view(o, facts, lang, fair_ok) for o in options]
 
 
 def customer_language(session: Session, ctx: TenantContext) -> str:

@@ -16,7 +16,8 @@ partial refund, a smaller voucher). Instead of rejecting and starting over, they
     * a downgrade (a smaller amount of the same action, or a refund switched to a voucher not
       worth more): it cannot cost the business more than what was already proposed;
     * an hq_owner override, up to the setting `switch_self_approve_max_paise` (Rs 500), with a
-      written reason, for a back office with no second person.
+      written reason, for a back office with no second person. Never for a voucher worth more
+      than the refund it replaces (`voucher_uplifted`): that bonus always needs a second person.
   Anything else waits for a different eligible person ("second_person") or, above the
   caller's escalation limit, for an hq_owner. Staff proposals are never auto-approved;
 - everything runs under the case row lock that `approvals.decide` also takes, so approving the
@@ -33,6 +34,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.actions.base import AmountRange, enabled_actions
+from app.actions.free_item_voucher import VOUCHER_UPLIFTED
 from app.core import audit, events
 from app.core.models import ActionProposal, Approval, ProposalSupersession
 from app.core.money import format_inr
@@ -275,7 +277,12 @@ def switch_remedy(
             waiting = "hq_owner"  # created, not approved: the limit check stays what it was
         elif is_downgrade(old, new, ctx.user_id):
             self_basis = "downgrade"
-        elif override and new.amount_paise is not None and new.amount_paise <= limit:
+        elif (
+            override
+            and new.amount_paise is not None
+            and new.amount_paise <= limit
+            and not result.checks.get(VOUCHER_UPLIFTED)  # a bonus over a refund: never alone
+        ):
             self_basis = "owner_override"
         else:
             waiting = "second_person"  # an override above the limit also lands here, never silently

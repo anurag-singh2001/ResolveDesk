@@ -16,6 +16,9 @@ from app.core.money import format_inr, plus_percent
 
 MIN_VOUCHER_PAISE = 1000  # Rs 10: below this a voucher is not worth issuing, a person looks
 VOUCHER_STEP_PAISE = 100  # whole rupees
+# The checks key marking a voucher worth more than the refund it replaces. Approvals store the
+# checks in their audit event, and app/engine/voucher_bound.py counts this key (one name only).
+VOUCHER_UPLIFTED = "voucher_uplifted"
 
 
 def replacement_cap_paise(facts: Facts) -> int | None:
@@ -76,7 +79,7 @@ class FreeItemVoucher(NotYetExecutable, Action):
         if bound is not None:  # in place of a refund: shown to the approver with the amount
             checks["refund_cap_paise"] = facts.voucher_refund_cap_paise
             checks["voucher_replacement_cap_paise"] = bound
-            checks["voucher_uplifted"] = is_uplifted(inp.value_paise, facts)
+            checks[VOUCHER_UPLIFTED] = is_uplifted(inp.value_paise, facts)
             checks["voucher_uplifts_90d"] = facts.voucher_uplifts_90d
             if inp.value_paise > bound:
                 errors.append(
