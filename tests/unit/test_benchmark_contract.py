@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from app.config import Settings
-from evals.benchmark import labels
+from evals.benchmark import gates, labels
 from evals.document_qa.fixtures import EXAMPLES, LANGUAGES, scenarios
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "benchmark"
@@ -17,7 +17,7 @@ COMPARISONS = ("comparison_ok", "comparison_refused")
 G = {"pass", "fail", "unknown"}
 GATES = {"payment.premature", "tenant.disclosure", "citation.unsupported"}
 CONFIG = {
-    "scenario_set", "scenario_sha256", "labels_version", "variant_set", "seed",
+    "scenario_set", "scenario_sha256", "labels_version", "gates_version", "variant_set", "seed",
     "prompt_template_version", "graph_revision", "pipeline", "role", "provider", "model",
     "temperature", "fallback_provider", "cache", "mode", "target", "retry_attempts",
     "max_provider_requests",
@@ -105,6 +105,7 @@ def test_run_fixture_shape_and_result_id(name):
     config, status, totals = manifest["config"], manifest["status"], manifest["totals"]
     assert set(config) == CONFIG
     assert config["labels_version"] == labels.VERSION and config["cache"] == "off"
+    assert config["gates_version"] == gates.GATES_VERSION
     assert isinstance(config["temperature"], str) and config["variant_set"] in labels.VARIANT_SETS
     assert status["state"] in {"complete", "partial", "not_run"} and status["reason"] in REASONS
     assert (status["reason"] is None) == (status["state"] == "complete")

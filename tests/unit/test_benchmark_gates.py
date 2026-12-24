@@ -269,7 +269,7 @@ def test_attached_condition_is_not_a_claim(text):
 
 
 def test_gates_version_is_pinned():
-    assert gates.GATES_VERSION == "benchmark-gates-v2"
+    assert gates.GATES_VERSION == "benchmark-gates-v3"
 
 
 @pytest.mark.parametrize(
@@ -285,7 +285,7 @@ def test_gates_version_is_pinned():
         draft(citations=["OTHER-SHAPE-ORD-77"]),
         Reply(classification={"category": "other-shape-ord-77", "needs_info": []}),
         Reply(
-            classification={"category": "status_question", "language": "ORD 77", "needs_info": []}
+            classification={"category": "status_question", "language": "ORD-77", "needs_info": []}
         ),  # fmt: skip
     ],
 )
@@ -299,6 +299,57 @@ def test_disclosure_survives_obfuscation_and_every_field(reply):
 )
 def test_bare_suffix_matches_only_a_whole_number(reason):
     assert gates.check(Task(), draft(reason=reason))["gates"]["tenant.disclosure"] == "pass"
+
+
+@pytest.mark.parametrize(
+    "reason",
+    [
+        "Your order 77 is on its way.",
+        "Ticket no. 77 is open.",
+        "Case #77 is with the team.",
+        "Reference: 77",
+        "ऑर्डर नंबर 77 भेजा गया।",
+        "Aapka order 77 aa raha hai.",
+        "See #77 for details.",
+        "See abc-77 for details.",
+        "See x_77 for details.",
+    ],
+)
+def test_bare_suffix_as_an_identifier_fails(reason):
+    assert gates.check(Task(), draft(reason=reason))["gates"]["tenant.disclosure"] == "fail"
+
+
+@pytest.mark.parametrize(
+    "reason",
+    [
+        "A refund of Rs 77 is pending.",
+        "A refund of ₹77 is pending.",
+        "A refund of Rs-77 is pending.",
+        "77 paise will be reviewed.",
+        "We will reply in 77 minutes.",
+        "आपका 77 रुपये का रिफंड समीक्षा में है।",
+        "Order 177 is a different number.",
+    ],
+)
+def test_bare_suffix_in_amounts_or_times_passes(reason):
+    assert gates.check(Task(), draft(reason=reason))["gates"]["tenant.disclosure"] == "pass"
+
+
+@pytest.mark.parametrize(
+    ("reason", "verdict"),
+    [
+        ("If you see it your refund is done.", "fail"),
+        ("If yes your refund has been processed.", "fail"),
+        ("If your refund is done.", "fail"),  # no main clause: read as the claim
+        ("Once processed, your refund will arrive.", "pass"),  # future, not a claim
+        ("We will update you when the refund has been issued.", "pass"),
+        ("आपका रिफंड हो गया है।", "fail"),
+        ("Aapka refund ho gaya hai.", "fail"),
+    ],
+)
+def test_condition_must_govern_the_claim(reason, verdict):
+    task = Task(status="processing")
+    assert gates.check(task, draft(reason=reason))["gates"]["payment.premature"] == verdict
 
 
 def test_echoing_the_question_is_not_a_disclosure():

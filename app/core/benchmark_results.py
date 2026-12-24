@@ -42,7 +42,7 @@ REASONS = frozenset(
 )
 CONFIG_KEYS = frozenset(
     {
-        "scenario_set", "scenario_sha256", "labels_version", "variant_set", "seed",
+        "scenario_set", "scenario_sha256", "labels_version", "gates_version", "variant_set", "seed",
         "prompt_template_version", "graph_revision", "pipeline", "role", "provider", "model",
         "temperature", "fallback_provider", "cache", "mode", "target", "retry_attempts",
         "max_provider_requests",
@@ -139,7 +139,7 @@ def _is_list(value, limit=MAX_ROWS):
 
 def _check_config(c):
     _keys(c, CONFIG_KEYS)
-    for key in ("scenario_set", "labels_version"):
+    for key in ("scenario_set", "labels_version", "gates_version"):
         _match(_TOKEN, c[key])
     _match(_HEX64, c["scenario_sha256"])
     _one_of(c["variant_set"], {"core-v1", "full-v1", "smoke-v1"})

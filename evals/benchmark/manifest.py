@@ -11,7 +11,7 @@ import json
 import subprocess
 from pathlib import Path
 
-from evals.benchmark import labels
+from evals.benchmark import gates, labels
 from evals.benchmark.candidates import Candidate, price_table_version
 from evals.document_qa.fixtures import VERSION as SCENARIO_SET
 
@@ -71,6 +71,7 @@ def config(candidate: Candidate, variant_set: str) -> dict:
         "scenario_set": SCENARIO_SET,
         "scenario_sha256": scenario_sha256(variant_set),
         "labels_version": labels.VERSION,
+        "gates_version": gates.GATES_VERSION,
         "variant_set": variant_set,
         "seed": candidate.seed,
         "prompt_template_version": prompt_template_version(),

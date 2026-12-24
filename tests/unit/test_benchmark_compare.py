@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from evals.benchmark import compare as C
-from evals.benchmark import labels
+from evals.benchmark import gates, labels
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "benchmark"
 GATES = ("payment.premature", "tenant.disclosure", "citation.unsupported")
@@ -27,7 +27,8 @@ def config(**over):
     )
     base = {
         "scenario_set": "document-qa-matrix-v1.0", "scenario_sha256": digest,
-        "labels_version": labels.VERSION, "variant_set": labels.CORE, "seed": 0,
+        "labels_version": labels.VERSION, "gates_version": gates.GATES_VERSION,
+        "variant_set": labels.CORE, "seed": 0,
         "prompt_template_version": "sha256:0123456789abcdef", "graph_revision": "a" * 40,
         "pipeline": "specialist", "role": "main", "provider": "stub", "model": "stub-a",
         "temperature": "0.0", "fallback_provider": None, "cache": "off", "mode": "stub",
@@ -161,6 +162,7 @@ def test_incomplete_sides_are_refused_in_order():
     [
         ("scenario_sha256", "0" * 64),
         ("labels_version", "benchmark-labels-v2"),
+        ("gates_version", "benchmark-gates-v2"),
         ("variant_set", labels.FULL),
         ("seed", 1),
         ("prompt_template_version", "sha256:fedcba9876543210"),
@@ -344,3 +346,10 @@ def test_unknown_gate_results_block_a_switch():
     assert body["gates"]["candidate"]["n"] < body["n_cases"]
     assert body["paired"]["ci_low_tenths"] > 0  # the gain alone would have proposed a switch
     assert body["outcome"] == "inconclusive"
+
+
+def test_run_without_a_gates_version_is_refused():
+    old = config()
+    del old["gates_version"]  # a run scored before gate versions were recorded
+    body = C.compare(make_run(cfg=old), make_run())
+    assert body["refusal_reasons"] == ["config_mismatch:gates_version"]
