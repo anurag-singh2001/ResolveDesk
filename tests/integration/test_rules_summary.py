@@ -20,7 +20,7 @@ from app.core.models import (
     User,
     VerticalPackRow,
 )
-from app.core.money import format_inr, percent_of
+from app.core.money import format_inr, percent_of, plus_percent
 from app.core.settings_resolver import effective_settings, tenant_pack
 from app.core.tenancy import tenant_id_for
 from app.core.verticals import load_pack, rule_options
@@ -63,10 +63,20 @@ def sample(app_engine, seeded_history, tenant):
     return cfg, tid, order_id
 
 
-def _check_line(line: RuleLine, remedy, total: int, refundable: int, missing: int | None = None):
-    """The summary line's numbers vs the remedy the resolver produced."""
+def _check_line(
+    line: RuleLine,
+    remedy,
+    total: int,
+    refundable: int,
+    missing: int | None = None,
+    refund_bound: int | None = None,
+):
+    """The summary line's numbers vs the remedy the resolver produced. `refund_bound`: the most
+    a voucher in place of a refund may be in this category (None: a standalone voucher)."""
     if line.kind == "voucher":
         scaled = min(line.max_paise, percent_of(total, line.percent))
+        if refund_bound is not None:
+            scaled = min(scaled, refund_bound)
         want = scaled - scaled % 100
         if want < MIN_VOUCHER_PAISE:
             assert remedy.action is None
@@ -121,7 +131,12 @@ def test_every_category_summary_equals_what_the_rule_allows(app_engine, sample):
                     Case(category=category, transaction_id=order_id),
                     choice=line.code if several else None,
                 )
-                _check_line(line, remedy, order.total_paise, facts.refundable_paise, missing)
+                bound = None
+                if cat.voucher_uplift_pct is not None:  # the rule offers a refund too
+                    refund_cap = percent_of(order.total_paise, facts.settings["refund_max_percent"])
+                    refund_cap = max(0, refund_cap - facts.refunded_paise)
+                    bound = plus_percent(refund_cap, cat.voucher_uplift_pct)
+                _check_line(line, remedy, order.total_paise, facts.refundable_paise, missing, bound)
                 checked += 1
         assert checked, "the pack must map at least one category to a rule"
         raise _Rollback

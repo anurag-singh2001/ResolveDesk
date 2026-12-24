@@ -305,6 +305,9 @@ class AlternativeOut(BaseModel):
     step_paise: int
     needs_hq_above_paise: int | None
     you_can_approve_up_to_paise: int
+    # A voucher in place of a refund: the refund cap it is measured against. max_paise is then
+    # that refund plus the small allowed bonus; above this value a person always decides.
+    replaces_refund_paise: int | None = None
 
 
 class AlternativesOut(BaseModel):

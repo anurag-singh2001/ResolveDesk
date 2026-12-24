@@ -61,6 +61,13 @@ settings:
   voucher_percent: {kind: limit, default: 100}
   # Rs 150: the largest voucher approved without a person (decision 2026-10-26); lower only.
   voucher_auto_approve_max_paise: {kind: limit, default: 15000}
+  # A voucher in place of a refund (a switch from a refund, or a customer choosing a voucher
+  # over a refund the rule offers) is at most the refund cap plus this percent, floored to the
+  # paisa (owner decision 2026-12-24); 0 = never more than the refund. Lower only.
+  voucher_uplift_max_pct: {kind: limit, default: 10}
+  # The bonus above applies to this many vouchers per customer in 90 days; after that the
+  # voucher is capped at the refund. A voucher above the refund is never auto-approved.
+  voucher_uplift_max_per_90d: {kind: limit, default: 2}
   # Days a customer has to answer an "ask the customer" question (S8.10); then the case returns to staff.
   customer_answer_days: {kind: limit, default: 3}
   # Fair use: at this many refunds/vouchers approved for the customer in 30 days, nothing

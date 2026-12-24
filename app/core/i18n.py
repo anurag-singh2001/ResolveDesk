@@ -1183,6 +1183,29 @@ TEMPLATES: dict[str, dict[str, str]] = {
             "तो टीम का एक सदस्य निर्णय लेता है।"
         ),
     },
+    "rules.voucher.instead_of_refund": {
+        "en": (
+            "If you choose a voucher instead of a refund, it is worth at most {percent}% more "
+            "than the refund. A voucher worth more than the refund is checked by a team member, "
+            "and the extra is given at most {count} times in {days} days."
+        ),
+        "hi-Latn": (
+            "Agar aap refund ki jagah voucher chunte hain, to woh refund se adhiktam {percent}% "
+            "zyada ka hota hai. Refund se zyada ka voucher team ka ek sadasya check karta hai, "
+            "aur yeh extra {days} din mein adhiktam {count} baar milta hai."
+        ),
+        "hi": (
+            "यदि आप रिफ़ंड की जगह वाउचर चुनते हैं, तो वह रिफ़ंड से अधिकतम {percent}% ज़्यादा का होता है। "
+            "रिफ़ंड से ज़्यादा का वाउचर टीम का एक सदस्य जाँचता है, और यह अतिरिक्त राशि {days} दिनों में "
+            "अधिकतम {count} बार मिलती है।"
+        ),
+    },
+    "rules.voucher.instead_of_refund_equal": {
+        "en": "If you choose a voucher instead of a refund, it is worth no more than the refund.",
+        "hi-Latn": "Agar aap refund ki jagah voucher chunte hain, to woh refund se zyada ka nahi "
+        "hota.",
+        "hi": "यदि आप रिफ़ंड की जगह वाउचर चुनते हैं, तो वह रिफ़ंड से ज़्यादा का नहीं होता।",
+    },
     "rules.narrower": {
         "en": "Some brands or outlets set a lower limit, so your order may get less.",
         "hi-Latn": "Kuch brands ya outlets ki seema kam hai, isliye aapke order par kam mil "
@@ -1259,6 +1282,11 @@ TEMPLATES: dict[str, dict[str, str]] = {
         "en": "The voucher is capped at {cap} by the voucher limit.",
         "hi-Latn": "Voucher ki value voucher limit ke hisaab se {cap} par roki gayi hai.",
         "hi": "वाउचर की राशि वाउचर सीमा के अनुसार {cap} पर सीमित है।",
+    },
+    "basis.voucher_refund_bound": {
+        "en": "The voucher replaces a refund of up to {amount}, so it is at most {cap}.",
+        "hi-Latn": "Yeh voucher {amount} tak ke refund ki jagah hai, isliye adhiktam {cap} hai.",
+        "hi": "यह वाउचर {amount} तक के रिफ़ंड की जगह है, इसलिए अधिकतम {cap} है।",
     },
     "basis.late_tier": {
         "en": "The order was {minutes} minutes late, which reached the late-delivery tier "

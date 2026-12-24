@@ -51,6 +51,7 @@ def test_every_basis_code_renders_in_every_language_from_templates(lang):
         {"code": "refund_choice", "params": {"percent": 20, "capped": False}},
         {"code": "refund_missing", "params": {"capped": True}},
         {"code": "approver_set", "params": {}},
+        {"code": "voucher_refund_bound", "params": {"refund_paise": 3450, "cap_paise": 3700}},
     ]
     for item in items:
         lines = basis_lines(SimpleNamespace(validation={"basis": [item]}), lang)
@@ -95,3 +96,11 @@ def test_refund_choice_wording_is_neutral_for_staff_and_customer():
     for lang, text in TEMPLATES["basis.refund_choice"].items():
         assert "you" not in text.lower().split(), lang
         assert "aapne" not in text and "आपने" not in text, lang
+
+
+def test_refund_bound_line_quotes_the_refund_and_the_voucher_given():
+    item = {"code": "voucher_refund_bound", "params": {"refund_paise": 3450, "cap_paise": 3700}}
+    (line,) = basis_lines(SimpleNamespace(validation={"basis": [item]}), "en")
+    assert "₹34.50" in line and "₹37.00" in line
+    bad = {"code": "voucher_refund_bound", "params": {"refund_paise": "x", "cap_paise": 3700}}
+    assert basis_lines(SimpleNamespace(validation={"basis": [bad]}), "en") == []

@@ -74,6 +74,41 @@ describe("switch remedy", () => {
     expect(screen.getByText(/Between ₹1.00 and ₹320.00; above ₹300.00 needs HQ/)).toBeInTheDocument();
   });
 
+  it("shows a voucher in place of a refund bounded by that refund plus the small bonus", async () => {
+    const bounded: Alternatives = {
+      proposal_id: "p-1",
+      current_action: "refund",
+      current_amount_paise: 3450,
+      alternatives: [
+        { action: "free_item_voucher", min_paise: 1000, max_paise: 3795, step_paise: 1, needs_hq_above_paise: null, you_can_approve_up_to_paise: 3795, replaces_refund_paise: 3450 },
+      ],
+    };
+    const { calls } = setup({ "GET /approvals/p-1/alternatives": { body: bounded } });
+    const user = userEvent.setup();
+    await openAndFill(user, "Free item voucher", "38");
+    expect(screen.getByText(/Between ₹10.00 and ₹37.95/)).toBeInTheDocument();
+    expect(screen.getByText(/In place of a refund of up to ₹34.50, so only a small bonus is allowed/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Review switch" }));
+    expect(screen.getByText("The amount must be between ₹10.00 and ₹37.95.")).toBeInTheDocument();
+    expect(calls.some((c) => c.path.endsWith("/switch"))).toBe(false);
+  });
+
+  it("says a voucher cannot be worth more than the refund once no bonus is left", async () => {
+    const capped: Alternatives = {
+      proposal_id: "p-1",
+      current_action: "refund",
+      current_amount_paise: 3450,
+      alternatives: [
+        { action: "free_item_voucher", min_paise: 1000, max_paise: 3450, step_paise: 1, needs_hq_above_paise: null, you_can_approve_up_to_paise: 3450, replaces_refund_paise: 3450 },
+      ],
+    };
+    setup({ "GET /approvals/p-1/alternatives": { body: capped } });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Switch remedy" }));
+    expect(await screen.findByText(/Between ₹10.00 and ₹34.50/)).toBeInTheDocument();
+    expect(screen.getByText(/so it cannot be worth more than that refund/)).toBeInTheDocument();
+  });
+
   it("checks the range before the confirm step", async () => {
     const { calls } = setup();
     const user = userEvent.setup();
