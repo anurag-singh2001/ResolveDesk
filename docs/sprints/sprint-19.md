@@ -1,0 +1,100 @@
+# Sprint 19 · Find where a case stalled
+
+**Proposed for 22–23 December 2026 · E20 · 0/26 points verified · Planning only**
+
+## Owner overview
+
+A customer chose a ₹210 refund yesterday. Is the team waiting for approval, did the provider time out, or did the payment result disagree with the order? Sprint 19 should let a developer answer this for a controlled test without collecting the customer's conversation. Staff still use case history for decisions. The customer sees confirmation only after verification.
+
+Deliver a local diagnostic report and automated checks. A trace is a linked sequence of observed steps. Each step records its outcome and how long it took. Show human waiting separately from processing. Report gaps explicitly. Tracing must never approve a refund, trigger another attempt or change an answer.
+
+The [roadmap](sprint-15-plus-roadmap.md) places the staff dashboard and API in Sprint 20, controlled model comparisons in Sprint 21. This proposal adds no production collection, migration, vendor, paid calls or access rights.
+
+## What carries forward
+
+[Sprint 18](sprint-18.md#verification-on-21-december-2026) closed all five stories at 26/26. Implementation `63c0329` and closeout `55c1882` reached test and main. Its 33 cases produced 396 passing variants twice. Preserve that baseline. No unfinished implementation points roll over.
+
+| Follow-up | Owner and next action | Effect on Sprint 19 |
+| --- | --- | --- |
+| No human ratings yet | Owner nominates two reviewers. Independently score the same synthetic sample using the [rubric](../research/document-qa-rubric-v1.md), then adjudicate disagreements. | Separate from tracing. Leave unscored items Unknown. |
+| One scope test skipped | Test runner checks for an eligible multi-brand user on isolated Neon. Add only a missing test fixture there if needed and rerun the relevant scope check. | Demonstrate both business shapes before claiming isolation coverage. |
+| One expected refund-limit skip and two framework warnings | Test runner retains the tenant limit, records conditional coverage and tracks the deprecations separately. | No policy change to force a pass. |
+| Production quality and relationship impact | Business analyst defines repeat-contact and reopening evidence for later review. Live model evaluation still needs a protected target and budget. | No accuracy or satisfaction claim from synthetic checks. |
+
+## Stories
+
+### S19.1a · Define safe trace fields · 5 SP
+
+As a business owner I want diagnostics that cannot expose a private case so that the team can investigate safely.
+
+Owner — backend builder. Depends on the Sprint 18 result contract. Safety review required.
+
+- Given tracing is disabled, when any workflow runs, then no new trace is collected. Given a synthetic test opts in, only a bounded in-memory collector receives validated fields.
+- Given a normal event or exception, when encoded, then allow only schema version, generated opaque trace, step and parent links, bounded attempt, stage, result, reason code and elapsed duration. Reject unapproved fields and invalid values before buffering. Count drops without retaining the rejected payload.
+- Given a denied or absent case, when observed, then both yield the same unlinked denial shape with no protected lookup details. Never accept client-supplied linkage as authority.
+
+### S19.1b · Follow requests, evidence and model calls · 5 SP
+
+As a support lead I want to distinguish missing evidence from a failed model call so that I can investigate the correct step.
+
+Owner — request and retrieval builder. Depends on S19.1a. Safety review required.
+
+- Given an authenticated direct question, when the handler answers, then record access and any actual policy selection. A status-only question has no retrieval. A deterministic answer has no model call. Denied and unrelated questions stop before policy lookup.
+- Given a workflow invokes a model, when a stub simulates cache hit, retry, fallback or failure, then distinguish each path without duplicate usage accounting. Preserve response, citations, audit and HQ referral behavior.
+- Given concurrent requests, when background work starts, then each retains only its own trusted context. Recheck scope and policy on resume after withdrawal.
+
+### S19.1c · Connect approval, resume and payment verification · 8 SP
+
+As a customer I want my choice to survive a pause or retry so that my refund status stays accurate and I am paid once.
+
+Owner — workflow builder. Depends on S19.1a. Safety review required for approval and money paths.
+
+- Given a report, offer and pause, when the customer replies and a different authorized reviewer approves after a worker restart, then connect the validated workflow across attempts. Give each attempt a fresh step ID. Separate approval wait from active processing. A switched remedy cannot inherit the superseded approval.
+- Given concurrent or duplicate resumes, when the workflow claim is busy or the direct approval fallback runs, then distinguish the skipped attempt from execution. Assert one provider effect, unchanged idempotency and a separate verification outcome.
+- Given rejection, missing readback, timeout, wrong reference or a one-paise mismatch, when the report is generated, then none confirms payment. A matching verified success can confirm it. Inspect the original application state independently of the trace.
+
+### S19.1d · Explain failures in a synthetic report · 5 SP
+
+As a developer I want to find the first observed failing step for a test case so that I can reproduce the problem.
+
+Owner — evaluation builder with business analyst. Start with S19.1a fixtures and integrate S19.1b–c. Safety review required for output.
+
+- Given paired synthetic examples, when displayed locally, then identify the first observed failure, the last observed success and the final verified outcome separately. A recovered timeout stays visible. Pending human review is a wait. A missing observation is Unknown. An intentionally unused step is N/A.
+- Given an interrupted sequence, when a link or timing is missing, then label the gap and avoid inferring a cause or zero duration. Never combine unrelated runs.
+- Given the same checkout and fixture set, when replayed twice, then the four Sprint 18 artifacts remain byte-identical. Keep optional diagnostics outside those files. Use an in-memory map for synthetic variant lookup. Never copy a real case into an evaluation.
+
+### S19.1e · Prove outage safety and release readiness · 3 SP
+
+As a release owner I want case handling to work when tracing fails so that diagnostics cannot interrupt customer support.
+
+Owner — test-runner and coordinator. Depends on S19.1b–d. Combined safety review required.
+
+- Given disabled, full, slow, throwing and unavailable collectors, when the same workflow runs, then response, business audit, approval, referral, provider effect and verification match the disabled baseline. Use a blocked consumer to prove the caller can finish without waiting for it.
+- Given distinctive synthetic markers in prompts, PDF text, headers, identifiers, replies and exceptions, when inspecting events, local report and fallback logs, then none appear. Include malformed events, two tenants, wrong owner and wrong outlet.
+- Given the candidate on test, when automated and visible browser checks pass, then attach the evidence below and secure independent review before promotion.
+
+## Implementation and parallel work
+
+Reserve 14 of the nominal 40 points for integration, review and retests. Day one starts with the contract. After it merges, run three lanes in parallel with separate worktrees. The request builder owns route and provider hooks. The workflow builder owns graph, approval and payment hooks. The evaluation builder owns the synthetic collector and report. Agree the shared interface before editing. Day two integrates one story at a time, reruns targeted checks and handles failures. Carry over unverified work if the review window is insufficient.
+
+See the [architecture proposal](../developer/architecture.md#proposed-case-tracing). Follow [contributor checks](../EPICS.md) and [handbook maintenance](../developer/maintenance.md) for every story. Use separate isolated Neon targets for concurrent database work or serialize on the existing isolated test target. Run at most two heavy suites concurrently. Never reset the demo.
+
+## Release evidence to collect
+
+1. Run unit, web, build, lint and docs checks. Repeat offline document QA and compare outputs. Run focused workflow resume, telemetry, model usage, case, order and platform isolation suites on their appropriate targets.
+2. Exercise a new synthetic report through choice, approval and verified mock refund on isolated Neon. Include denial, timeout and mismatch branches. Record the verified outcome separately from diagnostic observations.
+3. On test, use the visible Codex browser for the same order across customer, franchisee, independent approver and customer follow-up. Check the bell, My orders, history and access denial. Existing DEMO-BELL-01 is completed and available only for read-only replay. Never approve it again. Record the actual reference, roles and replay status. Verify handbook search, work log and progress.
+4. Record revision, counts, skips, redaction checks and outage comparison here. Require test CI, safety review and scrum verification before ticking stories. Promote only the verified revision.
+
+## Planning stand-up · 21 December 2026
+
+| Participant | Done and evidence | Next | Blocked |
+| --- | --- | --- | --- |
+| Coordinator | Confirmed both remote branches at 55c1882 | Maintain proposal and release checklist | None |
+| Scrum master | Checked Sprint 18 closure and sized five stories | Verify each acceptance result | No points earned yet |
+| Business analyst | Mapped the completed demo refund to waiting, mismatch and timeout outcomes | Prepare paired review | Reviewers needed for scoring |
+| Engineering reviewer | Identified workflow, direct question and fallback paths | Agree safe fields and continuity tests | None for synthetic work |
+| Safety reviewer | Identified checkpoint identifiers and replay risk | Inspect contract before collection | Real retention and export undecided |
+| Test runner | Seven documentation tests and nine web handbook tests passed. No runtime checks yet | Prepare fault and scope fixtures | Missing multi-brand fixture in one tenant |
+| Eval runner | Existing offline baseline available | Preserve reproducibility | No live runs authorized |
+| Owner | Requested planning | Nominate reviewers when ready | No decision needed for offline planning |

@@ -2,6 +2,13 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-21 · S19.1 planning and Sprint 18 review
+
+- **Change** — Added five proposed tracing stories and documented the request, resume, payment and evaluation boundaries. No runtime change.
+- **Why** — Distinguish an approval wait from a provider timeout or verification mismatch while keeping customer and policy content private.
+- **Verification** — Checked Sprint 18 closure at 55c1882 and reviewed the proposal with business, engineering, safety and scrum agents. Sprint 18 remains at 26/26. Sprint 19 is proposed at 0/26. The documentation check, seven developer documentation tests and nine web handbook tests passed. No browser walkthrough or runtime evaluation was needed for planning.
+- **Next** — Start with the trace contract. Track human ratings and the missing multi-brand fixture separately. No real trace storage or live evaluation is enabled.
+
 ## 2026-12-21 · S18.1a–e Offline answer checks
 
 - **Change** — Added a synthetic case runner, payment and policy checks, two-reviewer scorecards, comparisons and a repeated CI run.

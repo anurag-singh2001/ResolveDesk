@@ -41,6 +41,7 @@ v1 is complete (Sprints 0-6 closed, merged to main at cf6a861, CI green). The ow
 | 12 | TBD | UI revamp completion, polish, full walkthrough, merge to main | E19 | ~30 (unsized, set at planning) |
 | 17 | 2026-12-20 → 2026-12-21 | [Trusted case answers](sprints/sprint-17.md) | E20 | 26 |
 | 18 | 2026-12-21 | [Reproducible document-QA checks](sprints/sprint-18.md) | E20 | 26 |
+| 19 | Proposed 2026-12-22 → 2026-12-23 | [Safe tracing and failure attribution](sprints/sprint-19.md) | E20 | 26 |
 
 See the [Sprint 15 onward roadmap](sprints/sprint-15-plus-roadmap.md) for the evaluation, tracing and dashboard sequence.
 

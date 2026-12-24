@@ -7,6 +7,7 @@ import uuid
 from sqlalchemy import Engine
 
 from app.config import get_settings
+from app.core.diagnostics import span
 from app.engine import graph, lifecycle
 from app.engine.baseline import build_baseline_graph
 from app.llm.providers import LLMClient, RunBudget
@@ -109,5 +110,6 @@ def after_decision(
     verdict make a second pass a no-op."""
     out = resume_after_decision(engine, tenant_id, case_id, proposal_id)
     if out.get("outcome") == "skipped" and approved:
-        return {"outcome": lifecycle.execute_and_verify(engine, tenant_id, proposal_id)}
+        with span("fallback"):
+            return {"outcome": lifecycle.execute_and_verify(engine, tenant_id, proposal_id)}
     return out

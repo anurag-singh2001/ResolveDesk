@@ -73,3 +73,21 @@ Platform routes return 404 when required configuration is absent. Inspect `PLATF
 4. Inspect startup logs for optional error recording and scheduler initialization. Either can fail while the API stays available. `MOCK_STATE_FILE` controls mock persistence. Check that setting when provider results appear to disappear after a restart.
 
 An unset `APP_ENV` selects production safeguards. Production rejects demo authentication, the development signing secret and the model response cache. Keep credentials, customer messages and raw provider output out of developer documentation and work logs.
+
+## Proposed case tracing
+
+Sprint 19 is planned. The current usage and job recorder in `app/core/telemetry.py` already isolates recording errors. Keep it intact. Proposed tracing starts disabled and uses a bounded memory collector only for controlled tests. Discard its contents after each test. No new migration, production storage, export endpoint or platform permission is planned.
+
+| Boundary | Proposed observation |
+| --- | --- |
+| Case requests and background work | Establish a fresh request link. Bind a workflow only after validating tenant and case access. Pass context explicitly to background tasks and clear it on exit. |
+| Direct case questions | Follow `app/api/routes_case_questions.py`. Record access before any permitted lookup. Distinguish policy selection from model invocation. |
+| Workflow and approval | In `app/engine/graph.py`, use the validated workflow run internally after the resume claim. Capture pause, fresh attempt, duplicate and busy outcomes separately. Cover the direct execution fallback in `app/engine/agent_runner.py`. |
+| Provider, execution and verification | Distinguish cache, retry and fallback without consuming usage twice. Record provider result and verifier verdict separately. Never use diagnostics to decide payment status. |
+| Evaluation | Link synthetic variants inside the test harness. Keep timing and generated IDs out of deterministic Sprint 18 artifacts. |
+
+For the restart test, let the test harness hold a temporary mapping from a validated tenant and workflow run to a random opaque link across worker lifetimes. Never emit the mapping, raw workflow IDs or the checkpoint thread. A missing binding produces an explicit gap. The test proves worker continuity within a test run. Durable recovery after collector loss is outside this proposal.
+
+Use fixed codes and bounded numeric fields. Exclude identifiers from business records, amounts, headers, URLs, SQL, credentials, messages, model inputs and outputs, PDF text, embeddings, document identifiers, retrieval scores and exception details. Do not perform network or storage work during a business transaction. Drop an event if the collector is unavailable. Never log its payload.
+
+See `docs/sprints/sprint-19.md` for acceptance scenarios and remaining decisions.

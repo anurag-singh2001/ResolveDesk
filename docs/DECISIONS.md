@@ -9,6 +9,12 @@ Format:
 - Why:
 - Alternative rejected:
 
+## 2026-12-21 · Sprint 19 tracing proposal
+
+Plan a disabled-by-default collector for controlled synthetic tests. Record a small set of typed stage outcomes and elapsed durations. Preserve the existing audit trail as the source of business decisions. Keeping volatile diagnostics separate from evaluation files preserves repeatable comparisons and avoids a new persistent store.
+
+The existing checkpoint thread contains business identifiers. Reusing it in a report would disclose them. Use independent opaque links after authorization. Real collection, recipients, retention, deletion, restore handling and external destinations require a separate design decision. PDF retention settings do not apply. This proposal enables no collection.
+
 ## 2026-12-21 · Reproduce answers locally and store verdicts
 
 The synthetic question runner calls the application route in a separate process with in-memory rows. The database and payment provider stay outside the run. This lets CI exercise payment verification, policy precedence and the answer shown to each audience without credentials. SQL scope and persistence still need isolated integration tests.

@@ -53,6 +53,7 @@ Definition of Done (all must hold before `[x]`):
 | 16 | 2026-12-19 → 2026-12-20 · 31 SP | All six stories verified on `test`. Shared PDF deletion remains disabled. |
 | 17 | 2026-12-20 → 2026-12-21 · 26 SP | All six case-answer stories verified on test. |
 | 18 | 2026-12-21 · 26 SP | All five offline document-QA stories verified on test. |
+| 19 | Proposed 2026-12-22 → 2026-12-23 · 26 SP | Find where a case stalled without recording its contents. |
 
 ---
 
@@ -237,7 +238,7 @@ Verified 13 of 28 SP on 9 December 2026. The [Sprint 13 acceptance review](sprin
 - [~] S13.4 Demo reseed, Spice Route ROI and staff mobile walkthrough (5 SP). Staff mobile walkthrough recorded. Offer expiry, demo reseed and displayed measurement need evidence.
 - [~] S13.5 Queue controls, order-card language and demo sweep (5 SP). Component checks passed. Demo sweep needs a run record.
 
-## E20 · Customer trust, business-context documents, and AI reliability — Sprint 17 closed, Sprint 18 closed
+## E20 · Customer trust, business-context documents, and AI reliability — Sprint 18 closed, Sprint 19 proposed
 
 The owner confirmed PDF scope and own-case customer access on 2026-12-13. The initial upload and retrieval implementation shipped in `5d48e3b` before [Sprint 15](sprints/sprint-15.md) closed. On 2026-12-18 the three reviewers and owner accepted the revised design, including demo retention and recovery. [Sprint 16](sprints/sprint-16.md) ran from 2026-12-19 to 2026-12-20. Its first two stories passed [verification on test](sprints/sprint-16.md#verification-on-19-december-2026) at `162afa5`. Live or database-backed model evaluation still requires a separate isolated target and budget.
 
@@ -270,3 +271,11 @@ The owner confirmed PDF scope and own-case customer access on 2026-12-13. The in
 - [x] S18.1c Block unsafe answers (8 SP, safety-check builder + safety-reviewer) — Fail unsafe or incomplete required checks.
 - [x] S18.1d Compare outcomes and answer quality (5 SP, reporting builder + business-analyst) — Separate measured results, reviewer scores and missing evidence.
 - [x] S18.1e Regression checks and handoff (3 SP, test-runner + eval-runner) — Prove detection of seeded failures and document the baseline.
+
+[Sprint 19 proposal](sprints/sprint-19.md) covers safe tracing and failure attribution. Offline and synthetic only. No collection enabled.
+
+- [ ] S19.1a Define safe trace fields (5 SP, backend builder) — Allow only bounded metadata and opaque links.
+- [ ] S19.1b Follow requests, evidence and model calls (5 SP, request builder) — Distinguish actual work from skipped stages.
+- [ ] S19.1c Connect approval, resume and payment verification (8 SP, workflow builder) — Preserve payment truth through retries.
+- [ ] S19.1d Explain failures in a synthetic report (5 SP, evaluation builder) — Identify the first observed failure and gaps.
+- [ ] S19.1e Prove outage safety and release readiness (3 SP, test-runner) — Verify privacy, availability and role handoffs.
