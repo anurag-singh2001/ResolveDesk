@@ -63,6 +63,9 @@ def _render(code: str, p: dict, lang: str) -> list[str]:
         return [t("basis.voucher_order_percent", lang, percent=int(percent))]
     if code == "voucher_cap":
         return [t("basis.voucher_cap", lang, cap=format_inr(int(p["cap_paise"])))]
+    if code == "voucher_refund_bound":
+        refund, cap = format_inr(int(p["refund_paise"])), format_inr(int(p["cap_paise"]))
+        return [t("basis.voucher_refund_bound", lang, amount=refund, cap=cap)]
     if code == "late_tier":
         return [t("basis.late_tier", lang, minutes=int(p["minutes"]), tier=int(p["tier_minutes"]))]
     if code in ("refund_percent", "refund_choice"):

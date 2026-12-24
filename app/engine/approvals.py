@@ -33,6 +33,7 @@ from app.core.tenancy import TenantContext, load_context
 from app.engine.eligibility import fair_use, order_facts
 from app.engine.offer_state import open_offer
 from app.engine.proposals import policy_current, proposal_hash_is_intact
+from app.engine.voucher_bound import bound_facts
 
 # A decision moves the case on only from these (an escalated or closed case stays put).
 DECIDABLE_CASE_STATUSES = ("awaiting_approval", "executing")
@@ -217,12 +218,19 @@ def evaluate_proposal(session, ctx, proposal, now: datetime):
         _, facts = order_facts(session, order_id, exclude_proposal=proposal.id)
     else:
         facts = Facts(settings=effective_settings(session))
+    case = session.get(Case, proposal.case_id)
+    if action.bounded_by_refund and order_id is not None and case is not None:
+        # In place of a refund the voucher is bounded by it (app/engine/voucher_bound.py),
+        # derived from the case and its switch chain, never from the params.
+        facts = bound_facts(
+            session, facts, category=case.category, customer_id=case.customer_id, now=now,
+            after=proposal.id, exclude_proposal=proposal.id,
+        )  # fmt: skip
     inp = action.Input.model_validate_json(json.dumps(proposal.params))
     result = action.validate(ctx, inp, facts)
     if not policy_current(session, proposal):
         result = replace(result, ok=False, errors=[*result.errors, "case_policy_changed"])
     if action.counts_as_grant:
-        case = session.get(Case, proposal.case_id)
         usage = fair_use(session, case.customer_id, facts.settings, now, proposal.id)
         result = replace(result, checks={**result.checks, **usage.checks()})
     return action, inp, facts, result

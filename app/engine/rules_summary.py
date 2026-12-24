@@ -2,7 +2,8 @@
 
 Generated in code from the same sources the executor path uses: the tenant's pack rules
 (`remedies`, `late_delivery_tiers`) and the effective settings. The amounts are the ones
-`resolver` applies (`voucher_ceiling_paise`, `refund_max_percent`), "instant" vs "a team member
+`resolver` applies (`voucher_ceiling_paise`, `refund_max_percent`, the voucher-in-place-of-a-
+refund bonus `voucher_uplift_max_pct`), "instant" vs "a team member
 decides" comes from the action's own `can_auto_approve`, money goes through `format_inr`, and
 every sentence is an i18n template: no model text, so the words cannot drift from the rule.
 tests/integration/test_rules_summary.py pins the figures to `decide_remedy`.
@@ -25,6 +26,7 @@ from app.core.settings_resolver import effective_settings, tenant_pack_row
 from app.core.verticals import RefundPercentOption, VerticalPack, option_code, rule_options
 from app.engine.privacy import PRIVACY_CATEGORY
 from app.engine.resolver import voucher_ceiling_paise
+from app.engine.voucher_bound import UPLIFT_WINDOW
 
 # Categories the customer picks only to ask a question: no remedy to describe.
 _NO_RULE_CATEGORIES = {"status_question"}
@@ -33,6 +35,7 @@ _VOUCHER_KEYS = ["voucher_max_paise", "voucher_auto_approve_max_paise", "voucher
 _FAIR_USE_KEY = "fair_use_max_grants_30d"
 _REFUND_KEYS = ["refund_max_percent"]
 _LATE_KEYS = ["late_delivery_tiers", "late_delivery_excluded_causes"]
+_UPLIFT_KEYS = ["voucher_uplift_max_pct", "voucher_uplift_max_per_90d"]
 
 
 @dataclass
@@ -60,6 +63,9 @@ class CategoryRule:
     notes: list[str] = field(default_factory=list)
     decided_by: str = "team"  # instant | team | mixed
     setting_keys: list[str] = field(default_factory=list)
+    # Set when the rule offers a refund and a voucher: the voucher is then at most the refund
+    # cap plus this percent (app/engine/voucher_bound.py). None: no such bound in this rule.
+    voucher_uplift_pct: int | None = None
 
 
 @dataclass
@@ -207,6 +213,23 @@ def _category(
             row.setting_keys += _VOUCHER_KEYS if line.kind == "voucher" else _REFUND_KEYS
     lines = row.options + row.tiers
     row.decided_by = _decided_by(lines)
+    offers_refund = settings.get("refund_channel") == "tenant_gateway" and any(
+        isinstance(o, RefundPercentOption) or o == "refund_missing" for o in rule_options(rule)
+    )
+    if offers_refund and any(line.kind == "voucher" for line in lines):
+        # The same rule voucher_bound applies; .get: a pack stored before these keys existed
+        # gives no bonus, which is what the code does too.
+        pct = settings.get("voucher_uplift_max_pct", 0)
+        count = settings.get("voucher_uplift_max_per_90d", 0)
+        row.voucher_uplift_pct = pct if count > 0 else 0
+        if row.voucher_uplift_pct > 0:
+            days = UPLIFT_WINDOW.days
+            row.notes.append(
+                t("rules.voucher.instead_of_refund", language, percent=pct, count=count, days=days)
+            )
+        else:
+            row.notes.append(t("rules.voucher.instead_of_refund_equal", language))
+        row.setting_keys += _UPLIFT_KEYS
     if any(line.kind == "voucher" and line.approval == "instant" for line in lines):
         row.notes.append(t("rules.fair_use", language, count=settings[_FAIR_USE_KEY]))
         row.setting_keys.append(_FAIR_USE_KEY)

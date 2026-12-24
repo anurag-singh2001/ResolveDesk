@@ -36,6 +36,12 @@ class Facts:
     refundable_paise: int | None = None  # captured payments minus held/succeeded refunds
     refunded_paise: int = 0  # held or paid by other proposals on this order
     vouchers_on_order: int = 0  # issued or in flight, from other proposals on this order
+    # Set only when a voucher would replace a refund (a switch from a refund, or a rule that
+    # offers the customer a refund): the most that refund may be. None: a standalone voucher.
+    # Filled by app/engine/voucher_bound.py from the case, never from input.
+    voucher_refund_cap_paise: int | None = None
+    # Vouchers above the refund they replaced, approved for this customer in the last 90 days.
+    voucher_uplifts_90d: int = 0
 
 
 @dataclass(frozen=True)
@@ -48,6 +54,8 @@ class AmountRange:
     step_paise: int = 1
     # Above this amount the action needs an hq_owner to approve (None: no such limit).
     hq_above_paise: int | None = None
+    # A voucher in place of a refund: the most that refund may be (None: not a replacement).
+    replaces_refund_paise: int | None = None
 
 
 @dataclass(frozen=True)
@@ -81,6 +89,9 @@ class Action(ABC):
     # Whether an approved proposal of this action counts as compensation granted to the
     # customer for the fair-use check (app/engine/eligibility.py, fair_use).
     counts_as_grant: ClassVar[bool] = False
+    # Whether, in place of a refund, the amount is bounded by that refund (the engine then
+    # fills Facts.voucher_refund_cap_paise; see app/engine/voucher_bound.py).
+    bounded_by_refund: ClassVar[bool] = False
 
     @abstractmethod
     def validate(self, ctx: TenantContext, inp: ActionInput, facts: "Facts") -> ValidationResult:

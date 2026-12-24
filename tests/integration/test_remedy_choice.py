@@ -22,7 +22,7 @@ from app.core.models import (
     Transaction,
     User,
 )
-from app.core.money import percent_of
+from app.core.money import percent_of, plus_percent
 from app.core.settings_resolver import tenant_pack
 from app.core.tenancy import tenant_id_for
 from app.core.verticals import RemedyOptions, load_pack
@@ -119,8 +119,14 @@ def test_options_are_computed_by_code_with_timing_from_settings(api, ctx, app_en
     assert by_kind["refund"]["approval"] == "team"  # refunds are never auto-approved
     assert by_kind["voucher"]["amount_paise"] <= ctx["total"]  # S7.8: never above what was paid
     cap = facts.settings["voucher_auto_approve_max_paise"]
+    # The rule offers a refund, so the voucher is bounded by the refund cap plus a small bonus,
+    # and a voucher above the refund cap always waits for a person (owner decision 2026-12-24).
+    refund_cap = percent_of(ctx["total"], facts.settings["refund_max_percent"])
+    refund_cap = max(0, refund_cap - facts.refunded_paise)
+    bonus = plus_percent(refund_cap, facts.settings.get("voucher_uplift_max_pct", 0))
+    assert by_kind["voucher"]["amount_paise"] <= bonus
     assert (by_kind["voucher"]["approval"] == "instant") == (
-        by_kind["voucher"]["amount_paise"] <= cap
+        by_kind["voucher"]["amount_paise"] <= min(cap, refund_cap)
     )
     assert "₹" in by_kind["refund"]["summary"]
 

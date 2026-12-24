@@ -540,6 +540,8 @@ export interface SwitchAlternative {
   step_paise: number;
   needs_hq_above_paise: number | null;
   you_can_approve_up_to_paise: number;
+  /** A voucher in place of a refund: the refund cap it is measured against (max is that plus a small bonus). */
+  replaces_refund_paise?: number | null;
 }
 
 export interface Alternatives {

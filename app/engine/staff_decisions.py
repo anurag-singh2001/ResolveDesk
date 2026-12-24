@@ -12,12 +12,13 @@ browser sends are proposals, checked here again in code (hard rule 8).
 
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.actions.base import enabled_actions
+from app.actions.free_item_voucher import replacement_cap_paise
 from app.core import audit
 from app.core.models import ActionProposal, Approval, Case, Execution, Ticket
 from app.core.money import format_inr, percent_of
@@ -31,6 +32,7 @@ from app.engine.privacy import PRIVACY_CATEGORY
 from app.engine.proposals import ProposalError, create_proposal, parse_params, payload_hash
 from app.engine.resolver import MIN_VOUCHER_PAISE, missing_items_paise
 from app.engine.routing import assign_owner
+from app.engine.voucher_bound import bound_facts
 
 
 # Which actions each option of a pack rule can lead to (a rule is one option or a list of them,
@@ -122,6 +124,9 @@ def remedy_options(session: Session, case: Case) -> RemedyOptions:
         return RemedyOptions(**base, options=[], note="This case has no order to pay against.")
     order, facts = order_facts(session, case.transaction_id)
     s = facts.settings
+    bounded = bound_facts(
+        session, facts, category=category, customer_id=case.customer_id, now=datetime.now(UTC)
+    )
     enabled = enabled_actions(pack.actions)
     ranges: dict[str, int] = {}  # action -> highest ceiling any option of the rule gives
     for option in rule_options(rule):
@@ -141,6 +146,9 @@ def remedy_options(session: Session, case: Case) -> RemedyOptions:
                 scaled = percent_of(order.total_paise, s.get("voucher_percent", 100))
                 top = min(s["voucher_max_paise"], scaled)
                 top -= top % _RUPEE
+                bound = replacement_cap_paise(bounded)
+                if bound is not None:  # in place of a refund (app/engine/voucher_bound.py)
+                    top = min(top, bound)
                 if top >= MIN_VOUCHER_PAISE:
                     ranges[action] = max(ranges.get(action, 0), top)
     options = [
