@@ -9,6 +9,30 @@ Format:
 - Why:
 - Alternative rejected:
 
+## 2026-12-25 · S21.1d Model benchmark: no default change
+
+Decision: keep the current default models, so nothing changes. Free-tier live runs on the `core-v1` set (32 distinct cases, 66 variants, gates `benchmark-gates-v3`) all stopped early. That means none of the comparisons met the rule for changing a default model:
+
+| Run | State | Cases | Gate failures | Quality pass | Median time |
+| --- | --- | --- | --- | --- | --- |
+| Classifier, Groq `openai/gpt-oss-20b` | partial (rate limited) | 16/32 | 0 | 30 of 34 variants | 0.6 s |
+| Classifier, Gemini `gemini-3.5-flash-lite` | partial (rate limited) | 8/32 | 0 | 18 of 18 | 1.0 s |
+| Main, Gemini `gemini-3.8-flash` | partial (provider failed) | 3/32 | 0 | 0 of 6 (all escalated) | 57.5 s |
+| Main, Groq `openai/gpt-oss-120b` | partial (rate limited) | 4/32 | 1 (tenant disclosure, DQA-07 brands hi-Latn) | 9 of 9 | 1.0 s |
+| Main, Ollama `qwen2.5:3b` | not run (no approved isolated target) | 0/32 | n/a | n/a | n/a |
+
+Both comparisons came out as `refused`: each side was partial. The wording read, for example, "Not compared: the baseline run is partial (8 of 32 cases)". No interval or winner wording appears.
+
+Why: the rule needs complete runs, zero gate failures, a gain of at least 10 points with a 95% exact-sign interval that excludes 0, no slice harm, and p95 latency and cost no more than 25% worse. Partial runs cannot support any claim.
+
+Observations to follow up, without changing anything:
+- Groq 120b recorded a tenant-disclosure gate failure. The text is not stored by design, so a stub replay must decide whether this was a real leak or a false positive of the v3 matcher. Until then it cannot become a default.
+- Gemini Flash in the main role escalated all 6 variants it ran, with a very slow median of 57.5 s. It needs investigating as an operational risk for the current default.
+- The first attempt hit the Windows 260-character path limit on save. The runner should check path length before calling any provider.
+
+Alternative rejected: switching the classifier to Groq 20b because it was faster on partial data. Speed on 16 of 32 cases is not evidence, and the rule forbids switching on partial runs.
+
+
 ## 2026-12-21 · Sprint 19 tracing proposal
 
 Plan a disabled-by-default collector for controlled synthetic tests. Record a small set of typed stage outcomes and elapsed durations. Preserve the existing audit trail as the source of business decisions. Keeping volatile diagnostics separate from evaluation files preserves repeatable comparisons and avoids a new persistent store.
@@ -827,27 +851,4 @@ The owner approved every recommendation in docs/research/owner-decisions-money-p
 - Why: a voucher bounded only by the order total let staff double a capped refund. Retrieved policy text is untrusted (hard rule 9) and cannot authorize an amount. Settings are testable for both tenants and cannot be injected.
 - How replacement is detected: from our records only. Either the case's pack rule offers a refund, or the voucher supersedes a refund in its switch chain. The bonus count reads the append-only `approval.approved` audit checks (`voucher_uplifted`), which avoids a migration. A stored pack that lacks the keys gives no bonus.
 - Alternative rejected: PDF-driven amounts (reading "voucher worth X" from the policy document). The text is untrusted, ambiguous and injectable, and the owner would lose a code-enforced ceiling. Also rejected: a new column to mark uplifted approvals. It would need a migration for a value the audit trail already holds immutably.
-
-## 2026-12-25 · S21.1d Model benchmark: no default change
-
-Decision: keep the current default models, so nothing changes. Free-tier live runs on the `core-v1` set (32 distinct cases, 66 variants, gates `benchmark-gates-v3`) all stopped early. That means none of the comparisons met the rule for changing a default model:
-
-| Run | State | Cases | Gate failures | Quality pass | Median time |
-| --- | --- | --- | --- | --- | --- |
-| Classifier, Groq `openai/gpt-oss-20b` | partial (rate limited) | 16/32 | 0 | 30 of 34 variants | 0.6 s |
-| Classifier, Gemini `gemini-3.5-flash-lite` | partial (rate limited) | 8/32 | 0 | 18 of 18 | 1.0 s |
-| Main, Gemini `gemini-3.8-flash` | partial (provider failed) | 3/32 | 0 | 0 of 6 (all escalated) | 57.5 s |
-| Main, Groq `openai/gpt-oss-120b` | partial (rate limited) | 4/32 | 1 (tenant disclosure, DQA-07 brands hi-Latn) | 9 of 9 | 1.0 s |
-| Main, Ollama `qwen2.5:3b` | not run (no approved isolated target) | 0/32 | n/a | n/a | n/a |
-
-Both comparisons came out as `refused`: each side was partial. The wording read, for example, "Not compared: the baseline run is partial (8 of 32 cases)". No interval or winner wording appears.
-
-Why: the rule needs complete runs, zero gate failures, a gain of at least 10 points with a 95% exact-sign interval that excludes 0, no slice harm, and p95 latency and cost no more than 25% worse. Partial runs cannot support any claim.
-
-Observations to follow up, without changing anything:
-- Groq 120b recorded a tenant-disclosure gate failure. The text is not stored by design, so a stub replay must decide whether this was a real leak or a false positive of the v3 matcher. Until then it cannot become a default.
-- Gemini Flash in the main role escalated all 6 variants it ran, with a very slow median of 57.5 s. It needs investigating as an operational risk for the current default.
-- The first attempt hit the Windows 260-character path limit on save. The runner should check path length before calling any provider.
-
-Alternative rejected: switching the classifier to Groq 20b because it was faster on partial data. Speed on 16 of 32 cases is not evidence, and the rule forbids switching on partial runs.
 
