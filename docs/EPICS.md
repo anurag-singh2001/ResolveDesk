@@ -54,7 +54,7 @@ Definition of Done (all must hold before `[x]`):
 | 17 | 2026-12-20 → 2026-12-21 · 26 SP | All six case-answer stories verified on test. |
 | 18 | 2026-12-21 · 26 SP | All five offline document-QA stories verified on test. |
 | 19 | 2026-12-24 (closed early; planned 25-26) · 26 SP | Partially closed, 18/26 SP verified (S19.1a-c). S19.1d (5 SP, learner function) and S19.1e (3 SP, B6/B10, review) carried to Sprint 20. |
-| 20 | Planned 2026-12-27 → 2026-12-28 · 26 SP | Show evaluation history, retrieval quality, cost and latency to staff. |
+| 20 | Active 2026-12-25 → 2026-12-26 · 26 SP (+5 S20.0b, +8 carryover) | Show evaluation history, retrieval quality, cost and latency to staff. Defaults D1-D4 decided 24 Dec (synthetic files, no migration, n>=30, per-business rows). |
 | 21 | Planned 2026-12-29 → 2026-12-30 · 26 SP | Compare models on identical synthetic cases with a safety gate. |
 
 ---
@@ -276,8 +276,10 @@ The owner confirmed PDF scope and own-case customer access on 2026-12-13. The in
 
 [Sprint 19 plan (closed 24 December, 18/26 SP)](sprints/sprint-19.md) covers safe tracing and failure attribution. Offline and synthetic only. No collection enabled.
 
-[Sprint 20](sprints/sprint-20.md) (27-28 December, proposed, 26 SP) adds evaluation visibility to the platform AI page.
+[Sprint 20](sprints/sprint-20.md) (25-26 December, active, 26 SP) adds evaluation visibility to the platform AI page.
 
+- [x] S20.0a Each role lands on its own home after sign-in (2 SP, web builder) — Verified: 8 web tests exist in SignInLanding.test.tsx and roles.test.ts; commit 8fa19eb.
+- [~] S20.0b Voucher sizing limits (5 SP, builder) — In progress, builder running; safety review required before tick.
 - [ ] S20.1a Evaluation history API (5 SP, API builder) — Paginated, tenant-safe run list with explicit empty and Unknown states.
 - [ ] S20.1b Document and retrieval quality view (5 SP, API + web builder) — Per-business quality with sample size and Low sample labels.
 - [ ] S20.1c Relationship outcomes and human ratings (3 SP, web builder + business-analyst) — Advisory, synthetic labelling; business-analyst input pending.

@@ -42,7 +42,7 @@ v1 is complete (Sprints 0-6 closed, merged to main at cf6a861, CI green). The ow
 | 17 | 2026-12-20 → 2026-12-21 | [Trusted case answers](sprints/sprint-17.md) | E20 | 26 |
 | 18 | 2026-12-21 | [Reproducible document-QA checks](sprints/sprint-18.md) | E20 | 26 |
 | 19 | Closed 2026-12-24 (18/26 SP) | [Safe tracing and failure attribution](sprints/sprint-19.md) | E20 | 26 |
-| 20 | Proposed 2026-12-27 → 2026-12-28 | [Evaluation API and staff visibility](sprints/sprint-20.md) | E20 | 26 |
+| 20 | Active 2026-12-25 → 2026-12-26 | [Evaluation API and staff visibility](sprints/sprint-20.md) | E20 | 26 |
 | 21 | Proposed 2026-12-29 → 2026-12-30 | [Controlled benchmark and optimization](sprints/sprint-21.md) | E20 | 26 |
 | 22 | 2026-12-31 | Carryovers and v3 release merge test to main | E20 | Unsized |
 

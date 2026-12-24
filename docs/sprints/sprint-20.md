@@ -1,6 +1,6 @@
 # Sprint 20 · Evaluation API and staff visibility
 
-**Proposed · 27–28 December 2026 · E20 · 0/26 points verified · Proposed — business-analyst input pending for metric wording**
+**Active · 25–26 December 2026 (re-dated from 27–28) · E20 · 2/26 planned points verified (+2 SP pre-work S20.0a verified; carryovers 8 SP and S20.0b 5 SP tracked separately)**
 
 **Goal** — Let platform staff see, in the existing AI performance page, whether answers are getting better or worse, what they cost and how long they take, without exposing any business's private data.
 
@@ -28,7 +28,7 @@ Owner — API builder. Depends on Sprint 18 result contract. Safety review requi
 - Given no runs exist or a manifest is unreadable, when called, then return an explicit empty or Unknown state, never zeros.
 - Given a non-platform token, when called, then respond 401 or 403 and write no data.
 
-Open decision: where run manifests are stored for the API (database table needing a migration, or a read-only artifact directory). See owner decisions.
+Storage (decision D1): read-only result files produced by `evals/document_qa`; no new table, no migration. Data is synthetic and offline only (D2).
 
 ### S20.1b · Document and retrieval quality view · 5 SP
 
@@ -37,15 +37,15 @@ As a support lead I want document and retrieval quality shown per business so th
 Owner — API and web builder with business analyst. Depends on S20.1a. Safety review required.
 
 - Given a run, when the quality route is called, then return per-business and per-family counts for citation validity, scope refusal, unsafe-answer blocks and conflict handling, with sample size on every ratio.
-- Given a ratio with fewer than the disclosed minimum samples, when displayed, then label it "Low sample" and show no percentage.
+- Given a ratio with fewer than 30 samples (D3), when displayed, then show "n=X, too few" and no percentage.
 - Given a metric no run measured, when displayed, then show Unknown, not 0 percent.
-- Given two businesses, when one is requested, then the response contains only that business's rows and no cross-business aggregate that reveals the other.
+- Given two businesses, when one is requested, then the response contains only that business's rows and no cross-business aggregate that reveals the other. Platform staff see per-business aggregate rows only, never prompts, replies or customer records (D4).
 
 ### S20.1c · Relationship outcomes and human ratings · 3 SP
 
 As an owner I want relationship measures kept separate from safety gates so that synthetic results are not read as customer satisfaction.
 
-Owner — web builder with business analyst. Proposed — business-analyst input pending (repeat-contact and reopening definitions, rubric version).
+Owner — web builder. Metric wording resolved by D2: only synthetic results exist, so repeat-contact and reopening measures show Unknown ("not measured") until a later sprint defines them from real data. Rubric version is shown when a result file carries one.
 
 - Given synthetic results, when displayed, then label them "Synthetic, advisory" and never as customer satisfaction.
 - Given no human ratings were recorded, when displayed, then show "No independent ratings" and Unknown scores.
@@ -57,7 +57,7 @@ As platform staff I want every cost and time figure labelled by origin so that e
 
 Owner — API and web builder. Depends on S9.2 `llm_usage`. Safety review required (money display).
 
-- Given llm_usage rows, when shown, then label cost "Estimated from the price table" with the table version, and latency as measured with call count. Money is displayed from integer micro-paise, never floats.
+- Given llm_usage rows and platform staff, when shown, then label cost "Estimated from the price table" with the table version, and latency as measured with call count. Money is displayed from integer micro-paise, never floats. Franchisees never see cost (D4); only platform staff do.
 - Given a run with no price entry, when shown, then cost is Unknown rather than zero.
 - Given the existing ai-usage route, when pagination is added, then keep the current response shape working for the current page or version the route; do not break the existing page test.
 - Given a provider with only failed calls, when shown, then latency says n/a, not 0 ms.
@@ -74,16 +74,42 @@ Owner — test-runner and coordinator. Depends on S20.1a–d. Combined safety re
 - Given the candidate on test, when the visible browser walks AI performance with data, empty and error states, then record screenshots and the route audit rows. Follow [browser scenarios](../testing/browser-scenarios.md).
 - Run the handbook maintenance steps: `make docs`, `make docs-check`, work-log entry, local `/docs` review.
 
+## Pre-work and carryovers (outside the 26 SP)
+
+| Id | SP | Status | Notes |
+| --- | --- | --- | --- |
+| S20.0a Each role lands on its own home after sign-in | 2 | Done, verified | Commit 8fa19eb. 8 web tests (3 in `web/src/SignInLanding.test.tsx`, 5 in `web/src/lib/roles.test.ts`) plus browser check recorded in the work log. |
+| S20.0b Voucher sizing limits | 5 | In progress `[~]` | Builder running; research in `docs/research/voucher-policy.md`. Money story: safety review required before tick. |
+| S19.1d learner `label_stage` (carryover) | 5 | Open | Owner writes `label_stage` in `evals/diagnostics/model.py`; then `python -m evals.diagnostics` must exit 0 and 10 xfails pass, Sprint 18 artifacts byte-identical. |
+| S19.1e remainder (carryover) | 3 | Open | B6 on a disposable test business, B10 at phone width (un-maximized or emulated), independent review before promotion. Depends on S19.1d. |
+
 ## Capacity
 
-26 SP planned, reserve about 14 of the nominal 40 for integration and retests. Lanes: A = S20.1a then S20.1b (10 SP), B = S20.1d then S20.1c (8 SP), coordinator = S20.1e. No story exceeds 8 SP.
+Planned 26 SP in-sprint plus 5 (S20.0b) plus 8 (carryovers) = 39 SP, at the nominal 40 with almost no reserve for retests. Flag: S19.1d is owner-blocked (human writes the function) and S19.1e depends on it; if not done by 26 December they move to the 31 December carryover day, not dropped. Lanes: A = S20.1a then S20.1d backend; B = S20.1b, S20.1c, S20.1d views on the platform AI page; C = result-file reader and sample-size rules (feeds A); S20.1e last (access and role tests, browser walkthrough). No story exceeds 8 SP.
 
-## Owner decisions needed
+## Decisions taken under the owner's "proceed" instruction (24 December 2026, revisable)
 
-1. Storage for evaluation run manifests (migration versus read-only files). A migration needs safety review and the owner owning the Neon owner role run.
-2. Minimum sample size before a percentage is shown.
-3. Whether platform staff see per-business rows or only aggregates for businesses they do not operate.
+1. D1 Run records are read-only result files from `evals/document_qa` outputs. No new DB table, no migration. Rejected: a database table (needs migration and Neon owner run).
+2. D2 Data source is synthetic and offline evaluation runs only. No production collection.
+3. D3 Minimum sample size before a percentage is shown is 30. Below that show "n=X, too few".
+4. D4 Platform owner sees per-business aggregate rows only. Franchisees do not see cost.
 
-## Kickoff stand-up
+These replace the earlier open owner decisions and the business-analyst-pending note. Any can be changed by the owner; stories would be re-planned.
 
-To be held at sprint start (27 December 2026) per the working agreement.
+## Kickoff stand-up · 24 December 2026
+
+Lanes: A = API (S20.1a, S20.1d backend). B = web UI (S20.1b/c/d views on the platform AI page). C = eval-data and report (result-file reader, sample-size rules). Then S20.1e access and role tests plus browser walkthrough. At most 2 heavy processes at once; builders in worktrees with their own scratch database.
+
+| Participant | Done (evidence) | Next | Blocked |
+| --- | --- | --- | --- |
+| Coordinator (Opus) | 8fa19eb role landing (8 web tests); Sprint 19 merge fdb2dca | Hand out lanes; merge one story at a time; S20.1e | None |
+| Lane A builder (S20.1a, S20.1d backend) | No activity | History route over result files, cursor pagination, provenance fields | Needs Lane C reader contract |
+| Lane B builder (S20.1b/c/d views) | No activity | Platform AI page views: history, quality, relationship, cost and latency | Needs Lane A response shapes (use fixtures first) |
+| Lane C builder (reader, sample rules) | No activity | Result-file reader, n<30 rule, Unknown states | None |
+| S20.0b builder (voucher limits) | Running, no commit yet | Finish and report for safety review | None |
+| Safety reviewer | No activity | Review S20.1a, S20.1d, S20.0b, then combined S20.1e | Needs code |
+| Test runner | No activity | Fixtures for two tenants with markers; S20.1e role matrix | Isolated Neon target per lane |
+| Eval runner | No activity | Confirm result files and baseline (396) unchanged | None |
+| Business analyst | No activity | None required (metric wording resolved by D2) | None |
+| Scrum master | Finalized this plan, EPICS and ROADMAP | Verify each criterion before any tick | No points earned yet |
+| Owner | Said "proceed"; defaults D1-D4 taken | Write `label_stage` (S19.1d); nominate independent reviewer; B6 disposable business approval | Human-only items |
