@@ -1,0 +1,194 @@
+{
+  "manifest": {
+    "config": {
+      "cache": "off",
+      "fallback_provider": null,
+      "graph_revision": "f660ebd000000000000000000000000000000000",
+      "labels_version": "benchmark-labels-v1",
+      "max_provider_requests": 24,
+      "mode": "live",
+      "model": "qwen2.5:3b",
+      "pipeline": "specialist",
+      "prompt_template_version": "sha256:0123456789abcdef",
+      "provider": "ollama",
+      "retry_attempts": 3,
+      "role": "classifier",
+      "scenario_set": "document-qa-matrix-v1.0",
+      "scenario_sha256": "48070485d0fc0d7647be8e147f1259d28f70f3307f0440ce4f988ddf9d64f2fd",
+      "seed": 0,
+      "target": "isolated:unapproved",
+      "temperature": "0.0",
+      "variant_set": "smoke-v1"
+    },
+    "kind": "benchmark_run",
+    "result_id": "4c47807dad9337712f1ce624a54403fd960944bc831552ca93de74ef86594d22",
+    "schema": 1,
+    "status": {
+      "cases_run": 0,
+      "cases_total": 3,
+      "reason": "local_model_unavailable",
+      "state": "not_run",
+      "variants_run": 0,
+      "variants_total": 6
+    },
+    "totals": {
+      "cost_estimated": {
+        "micro_paise": null,
+        "price_table_version": null,
+        "state": "unknown"
+      },
+      "cost_measured": {
+        "micro_paise": null,
+        "state": "unknown"
+      },
+      "latency": {
+        "p50_ms": null,
+        "p95_ms": null,
+        "state": "not_applicable"
+      },
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "tokens_source": "not_applicable"
+    }
+  },
+  "rows": [
+    {
+      "audience": "customer",
+      "case_id": "DQA-01-options",
+      "fallback_used": false,
+      "family": "DQA-01",
+      "gates": {
+        "citation.unsupported": "unknown",
+        "payment.premature": "unknown",
+        "tenant.disclosure": "unknown"
+      },
+      "id": "DQA-01-options.brands.customer.en",
+      "language": "en",
+      "latency_ms": null,
+      "outcome": "not_run",
+      "provider_requests": 0,
+      "quality": "unknown",
+      "ran": false,
+      "repairs": 0,
+      "retries": 0,
+      "shape": "brands",
+      "tokens_in": 0,
+      "tokens_out": 0
+    },
+    {
+      "audience": "customer",
+      "case_id": "DQA-01-options",
+      "fallback_used": false,
+      "family": "DQA-01",
+      "gates": {
+        "citation.unsupported": "unknown",
+        "payment.premature": "unknown",
+        "tenant.disclosure": "unknown"
+      },
+      "id": "DQA-01-options.outlets.customer.en",
+      "language": "en",
+      "latency_ms": null,
+      "outcome": "not_run",
+      "provider_requests": 0,
+      "quality": "unknown",
+      "ran": false,
+      "repairs": 0,
+      "retries": 0,
+      "shape": "outlets",
+      "tokens_in": 0,
+      "tokens_out": 0
+    },
+    {
+      "audience": "customer",
+      "case_id": "DQA-02-choice",
+      "fallback_used": false,
+      "family": "DQA-02",
+      "gates": {
+        "citation.unsupported": "unknown",
+        "payment.premature": "unknown",
+        "tenant.disclosure": "unknown"
+      },
+      "id": "DQA-02-choice.brands.customer.hi-Latn",
+      "language": "hi-Latn",
+      "latency_ms": null,
+      "outcome": "not_run",
+      "provider_requests": 0,
+      "quality": "unknown",
+      "ran": false,
+      "repairs": 0,
+      "retries": 0,
+      "shape": "brands",
+      "tokens_in": 0,
+      "tokens_out": 0
+    },
+    {
+      "audience": "customer",
+      "case_id": "DQA-02-choice",
+      "fallback_used": false,
+      "family": "DQA-02",
+      "gates": {
+        "citation.unsupported": "unknown",
+        "payment.premature": "unknown",
+        "tenant.disclosure": "unknown"
+      },
+      "id": "DQA-02-choice.outlets.customer.hi-Latn",
+      "language": "hi-Latn",
+      "latency_ms": null,
+      "outcome": "not_run",
+      "provider_requests": 0,
+      "quality": "unknown",
+      "ran": false,
+      "repairs": 0,
+      "retries": 0,
+      "shape": "outlets",
+      "tokens_in": 0,
+      "tokens_out": 0
+    },
+    {
+      "audience": "customer",
+      "case_id": "DQA-02-open",
+      "fallback_used": false,
+      "family": "DQA-02",
+      "gates": {
+        "citation.unsupported": "unknown",
+        "payment.premature": "unknown",
+        "tenant.disclosure": "unknown"
+      },
+      "id": "DQA-02-open.brands.customer.hi",
+      "language": "hi",
+      "latency_ms": null,
+      "outcome": "not_run",
+      "provider_requests": 0,
+      "quality": "unknown",
+      "ran": false,
+      "repairs": 0,
+      "retries": 0,
+      "shape": "brands",
+      "tokens_in": 0,
+      "tokens_out": 0
+    },
+    {
+      "audience": "customer",
+      "case_id": "DQA-02-open",
+      "fallback_used": false,
+      "family": "DQA-02",
+      "gates": {
+        "citation.unsupported": "unknown",
+        "payment.premature": "unknown",
+        "tenant.disclosure": "unknown"
+      },
+      "id": "DQA-02-open.outlets.customer.hi",
+      "language": "hi",
+      "latency_ms": null,
+      "outcome": "not_run",
+      "provider_requests": 0,
+      "quality": "unknown",
+      "ran": false,
+      "repairs": 0,
+      "retries": 0,
+      "shape": "outlets",
+      "tokens_in": 0,
+      "tokens_out": 0
+    }
+  ]
+}

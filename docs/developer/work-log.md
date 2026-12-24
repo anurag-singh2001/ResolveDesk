@@ -2,6 +2,14 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-25 · Sprint 21 benchmark contract and golden fixtures
+
+- **Change** — Froze the lane contract in `docs/sprints/sprint-21-contract.md`. It covers the run folder, manifest, rows, comparison, BMetric, the byte rules and the `evals.benchmark.gates.check` signature. Added `evals/benchmark/labels.py`, which pins `benchmark-labels-v1` and the variant sets `core-v1` (66 variants), `full-v1` (396) and `smoke-v1` (6). Added five golden fixtures in `tests/fixtures/benchmark/` and the optional `benchmark_results_dir` setting.
+- **Why** — Lanes A, B and C build against one shape. Benchmark output stays out of the Sprint 20 reader's folder.
+- **Finding** — `core-v1` has 32 distinct cases, not 33. `DQA-04-scope` is staff-only, and upset and direct share a case. Comparisons on `core-v1` therefore report `n_cases = 32`.
+- **Verification** — `tests/unit/test_benchmark_contract.py` passed (14 tests). The unit suite passed with 2012 passed, 2 skipped and 10 xfailed. `ruff` and `docs-check` are clean.
+- **Next** — Lanes A and B implement against the fixtures. The coordinator adds parity and access-isolation tests after the lanes merge.
+
 ## 2026-12-25 · Voucher sizing: measure against the refund actually replaced
 
 - **Change** — The voucher bound's base is now the refund being replaced, not the order's refund cap. For a switch, ask-the-customer request or approval it is the nearest refund proposal in the switch chain. For a customer choice or staff remedy it is the largest refund the rule offers on this order, priced like the resolver prices it. In both cases the base never exceeds the refund cap. The cap is the base only when no concrete refund exists. `Facts.voucher_replaces_refund_paise`, the API's `replaces_refund_paise` and the validation check key `replaces_refund_paise` carry that base. The switch hint now reads "In place of a refund of ₹230.00, so it can be worth up to ₹264.50".

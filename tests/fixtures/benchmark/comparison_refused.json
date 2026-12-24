@@ -1,0 +1,21 @@
+{
+  "baseline_run_id": "47f1e68db05f172cd153da78f2a075558852490e140adafe3fc54bee0d713cc9",
+  "candidate_run_id": "75483578b792e6d7fd2b782404095d6dfd653679b4b1aa7bc888827332fe3891",
+  "cells": [],
+  "comparable": false,
+  "comparison_id": "8d79280c2dd5800679353a18326326ce39d1eeb37a1837258bfcad1544343251",
+  "cost": null,
+  "gates": null,
+  "kind": "benchmark_comparison",
+  "latency": null,
+  "n_cases": null,
+  "outcome": "refused",
+  "paired": null,
+  "refusal_reasons": [
+    "candidate_not_complete"
+  ],
+  "schema": 1,
+  "slice_harm": [],
+  "unit": "case",
+  "wording": "Not compared: the candidate run is partial (1 of 3 cases)."
+}
