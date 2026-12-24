@@ -24,6 +24,22 @@ from simulator.load import load_history
 from tests.helpers import HISTORY_SCALE, clear_login_failures
 
 
+def pytest_terminal_summary(terminalreporter):
+    """On GitHub Actions only, report each failing test as an annotation, so a failure can be
+    read from the public check-run API without downloading logs. Shows only the assertion
+    summary pytest already prints."""
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        return
+    for report in terminalreporter.stats.get("failed", []) + terminalreporter.stats.get(
+        "error", []
+    ):
+        path = report.nodeid.split("::", 1)[0]
+        lines = str(report.longrepr).strip().splitlines()
+        summary = " | ".join(line.strip() for line in lines[-6:])[:900]
+        summary = summary.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+        terminalreporter.write_line(f"::error file={path},title={report.nodeid[:200]}::{summary}")
+
+
 @pytest.fixture
 def client() -> TestClient:
     return TestClient(create_app())

@@ -2,6 +2,13 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-25 · Linux CI fix for the benchmark path test and failure annotations
+
+- **Change** — The benchmark path check reads the platform through `current_os_name()`, and its test patches that hook. The test used to set the global `os.name`, which breaks `pathlib` on Linux. CI now also writes each failing test as a GitHub annotation, from `tests/conftest.py` and only on GitHub Actions.
+- **Why** — The unit job failed on Linux after the Sprint 20–21 merge, but every test passed on Windows. Annotations let anyone read the failing test from the public check-run API.
+- **Verification** — The path tests pass locally (8). CI on this branch is the Linux check.
+- **Next** — Fix any other Linux-only failures the annotations show, then promote `test` to `main`.
+
 ## 2026-12-25 · S22.1a Clean-clone check and README fixes
 
 - **Change** — Fixed `make down` under Git Bash (a `;` in the echo split the command). README setup now begins with `uv sync --frozen` and lists the checks that run without a database.

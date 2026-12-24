@@ -33,10 +33,16 @@ def longest_output_path(out: Path) -> int:
     return len(str(Path(out).absolute() / "runs" / ("0" * _HEX64_LEN) / f"{'0' * _HEX64_LEN}.json"))
 
 
+def current_os_name() -> str:
+    """The platform name used by the path check. Tests patch this function, never the global
+    `os.name`: setting `os.name = "nt"` on Linux makes pathlib build Windows paths and fail."""
+    return os.name
+
+
 def output_path_error(out: Path, os_name: str | None = None) -> str | None:
     """A message when the run's files would not fit on Windows, else None. Checked before any
     provider call, so a long OUT never spends a request and then fails to save its result."""
-    if (os_name or os.name) != "nt":
+    if (os_name or current_os_name()) != "nt":
         return None
     length = longest_output_path(out)
     if length <= MAX_WINDOWS_PATH:

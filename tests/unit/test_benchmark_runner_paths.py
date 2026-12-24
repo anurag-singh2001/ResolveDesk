@@ -41,7 +41,8 @@ def test_short_output_folder_passes_on_windows(tmp_path):
 
 
 def test_cli_stops_before_any_provider_call_and_writes_nothing(tmp_path, monkeypatch, capsys):
-    monkeypatch.setattr(cli.os, "name", "nt")
+    # Patch the module hook, not the global os.name (that breaks pathlib on Linux CI).
+    monkeypatch.setattr(cli, "current_os_name", lambda: "nt")
     calls: list[str] = []
 
     def _no_run(*a, **k):
