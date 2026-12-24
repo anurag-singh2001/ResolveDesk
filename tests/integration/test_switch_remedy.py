@@ -27,6 +27,7 @@ from app.core.money import percent_of, plus_percent
 from app.core.tenancy import load_context, tenant_id_for
 from app.engine.approvals import (
     AlreadyDecided,
+    NotEligible,
     check_usable,
     decide,
     head_proposal_id,
@@ -784,6 +785,10 @@ def test_a_voucher_switched_from_a_refund_is_bounded_by_that_refund(sw):
     assert any("in place of a refund" in e for e in over.json()["detail"]), over.text
     with tenant_session(sw["tid"], sw["engine"]) as s:
         assert not is_superseded(s, pid)  # a refused switch leaves nothing
+        links = s.scalars(
+            select(ProposalSupersession.id).where(ProposalSupersession.old_proposal_id == pid)
+        ).all()
+        assert links == []
 
 
 def test_an_equal_value_voucher_for_a_refund_is_a_downgrade_with_paise(sw):
@@ -839,3 +844,75 @@ def test_a_standalone_voucher_switch_keeps_todays_range(sw):
     v = _alts(sw, sw["mgr"], pid)["free_item_voucher"]
     assert v["replaces_refund_paise"] is None and v["step_paise"] == 100
     assert v["max_paise"] == min(sw["settings"]["voucher_max_paise"], SMALL_ORDER_PAISE)
+
+
+def _uplifted_pending(sw, settings):
+    """A refund case switched by the manager to the largest voucher (a bonus over the refund),
+    waiting for another person. Returns (refund_cap, new_proposal_id)."""
+    cap, pid = _pending_refund(sw, settings)
+    top = _alts(sw, sw["mgr"], pid)["free_item_voucher"]["max_paise"]
+    assert top > cap
+    new = _switch(sw, sw["mgr"], pid, action="free_item_voucher", amount_paise=top).json()
+    return cap, uuid.UUID(new["proposal_id"])
+
+
+def _needs_bonus(settings):
+    cap = percent_of(SMALL_ORDER_PAISE, settings["refund_max_percent"])
+    if _bound(settings, cap) <= cap or settings.get("voucher_uplift_max_per_90d", 0) < 1:
+        pytest.skip("this pack gives no bonus above the refund on this order")
+
+
+def test_an_approved_uplifted_voucher_is_counted_once(sw):
+    from app.engine.voucher_bound import uplifts_90d
+
+    settings = _shrink_order(sw)
+    _needs_bonus(settings)
+    now = datetime.now(UTC)
+    with tenant_session(sw["tid"], sw["engine"]) as s:
+        customer = s.get(Transaction, sw["order_id"]).customer_id
+        before = uplifts_90d(s, customer, now)
+    _, new = _uplifted_pending(sw, settings)
+    with tenant_session(sw["tid"], sw["engine"]) as s:
+        decide(s, sw["hq_ctx"], new, "approved", datetime.now(UTC))
+    with tenant_session(sw["tid"], sw["engine"]) as s:
+        assert uplifts_90d(s, customer, datetime.now(UTC)) == before + 1
+        assert uplifts_90d(s, customer, datetime.now(UTC), exclude_proposal=new) == before
+
+
+def test_an_owner_override_never_approves_a_bonus_over_the_refund(sw):
+    settings = _shrink_order(sw)
+    _needs_bonus(settings)
+    cap, pid = _pending_refund(sw, settings)
+    top = _alts(sw, sw["hq"], pid)["free_item_voucher"]["max_paise"]
+    assert top <= settings["switch_self_approve_max_paise"], "inside the override limit"
+    r = _switch(
+        sw, sw["hq"], pid, action="free_item_voucher", amount_paise=top, approve=True,
+        self_approve_reason="nobody else is in today",
+    )  # fmt: skip
+    assert r.status_code == 200, r.text
+    out = r.json()
+    assert out["decision"] is None and out["self_approved"] is None
+    assert out["waiting_for"] == "second_person"
+
+
+def test_race_two_cases_of_one_customer_cannot_both_take_the_last_bonus(sw):
+    """The customer row lock serialises the bonus count across that customer's cases."""
+    settings = _shrink_order(sw)
+    _needs_bonus(settings)
+    limit = settings["voucher_uplift_max_per_90d"]
+    for _ in range(limit - 1):  # leave exactly one bonus
+        _, new = _uplifted_pending(sw, settings)
+        with tenant_session(sw["tid"], sw["engine"]) as s:
+            decide(s, sw["hq_ctx"], new, "approved", datetime.now(UTC))
+    _, first = _uplifted_pending(sw, settings)
+    _, second = _uplifted_pending(sw, settings)
+    now = datetime.now(UTC)
+    loser = _race(
+        sw,
+        lambda s: decide(s, sw["hq_ctx"], first, "approved", now),
+        lambda s: decide(s, sw["hq_ctx"], second, "approved", now),
+    )
+    assert isinstance(loser, NotEligible), loser
+    with tenant_session(sw["tid"], sw["engine"]) as s:
+        assert s.scalar(select(Approval.id).where(Approval.proposal_id == first)) is not None
+        assert s.scalar(select(Approval.id).where(Approval.proposal_id == second)) is None

@@ -28,6 +28,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.actions.base import Facts, registered_actions
+from app.actions.free_item_voucher import VOUCHER_UPLIFTED
 from app.core.models import ActionProposal, Approval, AuditEvent, Case, ProposalSupersession
 from app.core.money import percent_of
 from app.core.settings_resolver import tenant_pack
@@ -103,7 +104,7 @@ def uplifts_90d(
             Approval.decided_at <= now,
             AuditEvent.entity_type == "proposal",
             AuditEvent.event == "approval.approved",
-            AuditEvent.payload.contains({"checks": {"voucher_uplifted": True}}),
+            AuditEvent.payload.contains({"checks": {VOUCHER_UPLIFTED: True}}),
         )
     )
     if exclude_proposal is not None:

@@ -121,6 +121,14 @@ def lock_case(session: Session, case_id: uuid.UUID) -> Case | None:
     ).scalar_one_or_none()
 
 
+def lock_customer_of_case(session: Session, case_id: uuid.UUID) -> None:
+    """SELECT ... FOR UPDATE on the case's customer row, held until the transaction ends.
+    Serialises per-customer counts (fair use, voucher bonus) across that customer's cases."""
+    customer_id = session.scalar(select(Case.customer_id).where(Case.id == case_id))
+    if customer_id is not None:
+        session.scalar(select(Customer.id).where(Customer.id == customer_id).with_for_update())
+
+
 def check_usable(approval: Approval | None, proposal: ActionProposal, now: datetime) -> Usability:
     if approval is None:
         return Usability(False, "no_approval")
@@ -278,6 +286,11 @@ def decide(
     # Same lock as switching the remedy: if an approver switched this proposal first, it is
     # superseded and nobody may decide it any more (the new proposal has its own decision).
     lock_case(session, proposal.case_id)
+    if decision == "approved" and get_action(proposal.action).bounded_by_refund:
+        # The voucher bonus is limited per customer (voucher_uplift_max_per_90d), counted from
+        # earlier approvals. Two cases of the same customer hold different case locks, so lock
+        # the customer too, before the count: always case -> customer, as auto_decide does.
+        lock_customer_of_case(session, proposal.case_id)
     live, authority = _authority(session, proposal, ctx.user_id)
     if live.membership_id != ctx.membership_id or live.role != ctx.role:
         raise NotFound("proposal not found")
@@ -355,8 +368,7 @@ def auto_decide(
         return None
     # Serialise auto-approvals per customer, so two concurrent ones can't both read the same
     # fair-use count and both pass (the lock is held until this transaction commits).
-    customer_id = session.scalar(select(Case.customer_id).where(Case.id == proposal.case_id))
-    session.scalar(select(Customer.id).where(Customer.id == customer_id).with_for_update())
+    lock_customer_of_case(session, proposal.case_id)
     system = TenantContext(
         tenant_id, uuid.UUID(int=0), uuid.UUID(int=0), "hq_owner", frozenset(), frozenset()
     )

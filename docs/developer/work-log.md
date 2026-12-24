@@ -2,6 +2,13 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-25 · Voucher sizing: safety review follow-up
+
+- **Change** — Approving a voucher now locks the customer row after the case lock and before the checks (`lock_customer_of_case`, the same case → customer order `auto_decide` uses). This stops two cases of one customer from both taking the last bonus. An hq_owner override no longer self-approves a voucher worth more than the refund it replaces, which now waits for a second person. The checks key is now one shared constant (`VOUCHER_UPLIFTED`), and choice pricing uses the request time.
+- **Why** — Review of `066741d`. The bonus count could be passed twice under concurrency, and the bonus should never be one person's decision.
+- **Verification** — `uv run pytest -q tests/unit` passed with 1817 passed, 1 skipped and 10 xfailed. New unit tests cover lock order, the shared key and audit redaction. `ruff check app tests` is clean. New integration tests cover a two-case race, the refused override, zero supersession rows after a refused uplift, and counting an approved uplift once. They were skipped because this worktree has no test database.
+- **Next** — Run the integration tests on Neon. `audit_events.entity_id` has no index, so the bonus count filters by tenant and joins from the customer's approvals. Add an index in a later safety-reviewed migration if audit volume grows.
+
 ## 2026-12-25 · Voucher sizing limits: a voucher in place of a refund
 
 - **Change** — New `kind: limit` settings: `voucher_uplift_max_pct` (cloud kitchen 10, coffee chain 15; 0 means no bonus) and `voucher_uplift_max_per_90d` (2). A voucher that replaces a refund, whether switched from a refund (S7.10 or S8.10) or offered by a rule that also offers a refund (S7.9 or `refund_missing`), is capped at floor(refund cap × (100 + pct) / 100). It also stays within `voucher_max_paise` and the order total. After the customer's 90-day bonus count is used up, the cap is the refund cap. A voucher above the refund cap is never auto-approved. The bound lives in `app/engine/voucher_bound.py` and `FreeItemVoucher` (`replacement_cap_paise`), and `evaluate_proposal` applies it from the case and the switch chain. The switch API returns `replaces_refund_paise`. The switch form shows "In place of a refund of up to ₹34.50…", for a range of ₹10.00 to ₹37.95. The "Why this amount" line has a new basis code, `voucher_refund_bound`, and the rules summary adds a note. Standalone vouchers keep their current sizing.
