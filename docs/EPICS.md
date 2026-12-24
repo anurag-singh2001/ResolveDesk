@@ -56,6 +56,7 @@ Definition of Done (all must hold before `[x]`):
 | 19 | 2026-12-24 (closed early; planned 25-26) · 26 SP | Partially closed, 18/26 SP verified (S19.1a-c). S19.1d (5 SP, learner function) and S19.1e (3 SP, B6/B10, review) carried to Sprint 20. |
 | 20 | 2026-12-25 · 33 SP | Reviewed 25 Dec: 20/33 SP verified (S20.0a, S20.1a-d). S20.0b (5) and S20.1e (8) wait for the final DB run. |
 | 21 | 2026-12-25 (built early; planned 29-30) · 26 SP | Reviewed 25 Dec: 18/26 SP verified (S21.1a-d), decision is no change. S21.1e (8) waits for the DB isolation run. |
+| 22 | 2026-12-26 → 2026-12-31 · 38 SP | Carryovers and v3 release: clean-clone check, regression, benchmark follow-ups, uplift pack reload, cleanup, S12/S13 close-out; release merge to main on 31 Dec; see docs/sprints/sprint-22.md |
 
 ---
 
@@ -299,3 +300,17 @@ The owner confirmed PDF scope and own-case customer access on 2026-12-13. The in
 - [x] S19.1c Connect approval, resume and payment verification (8 SP, workflow builder) — Preserve payment truth through retries. Verified 24 Dec at acb269b (23cdb3e); browser B2 and B4 pass.
 - [~] S19.1d Explain failures in a synthetic report (5 SP, evaluation builder) — Identify the first observed failure and gaps. Merged 3659777; carried: owner's `label_stage` learner function is a NotImplementedError stub (10 xfail), so the report exits 2 and cannot yet show first failure, last success and final outcome.
 - [~] S19.1e Prove outage safety and release readiness (3 SP, test-runner) — Verify privacy, availability and role handoffs. Outage and redaction proved (b4a9ef7, 98091a7); carried: B6, B10 not run, depends on S19.1d, independent review before promotion pending.
+
+[Sprint 22](sprints/sprint-22.md) (26–31 December, 38 SP planned) closes carryovers and releases v3 to main on 31 December.
+
+- [ ] S22.1a Clean-clone check of every Makefile target, E7.2 (5 SP, test-runner) — Fresh clone reaches a working demo; human .env step.
+- [ ] S22.1b README, RUNBOOK, SCENARIOS, demo script refresh for v3, S12.11 (3 SP, coordinator) — Docs match code; owner follows the script once.
+- [ ] S22.1c Full regression on the release head (3 SP, test-runner + eval-runner) — Green run incl. DB integration; ticks S20.0b and S21.1e.
+- [ ] S22.2a Investigate Gemini Flash main-role escalations (5 SP, evaluation builder, safety review) — Cause classified from stub replay or local text-only run.
+- [ ] S22.2b Resolve Groq 120b tenant-disclosure gate failure (3 SP, safety builder + safety-reviewer) — Real leak or matcher false positive.
+- [ ] S22.3 Re-run free-tier live comparisons after quota reset (3 SP, evaluation builder) — Complete runs only; free tier.
+- [ ] S22.4 Reload vertical packs, verify B3 uplift range in browser (3 SP, backend builder, safety review) — Idempotent, demo data untouched.
+- [ ] S22.5 Remove leftover test business t-df7295ef (2 SP, coordinator, safety review) — Owner confirmation required before any delete.
+- [ ] S22.6a S19.1d owner `label_stage` learner function (5 SP, owner) — Owner-written; or drop S19.1d from v3.
+- [ ] S22.6b B6 on a disposable business, B10 at phone width, S19.1e (3 SP, test-runner + coordinator) — Visible browser evidence and independent review.
+- [ ] S22.7 Close or drop S12.7, S12.8, S12.11, S13.3-S13.5, E0.3 (3 SP, scrum-master + coordinator) — Each ticked or dropped with reason.

@@ -1,0 +1,207 @@
+# Sprint 22 · Carryovers and v3 release
+
+**26–31 December 2026 · E20 · 38 SP planned · release merge to main on 31 December**
+
+**Goal** — Close or explicitly drop every open carryover, prove the release head from a clean clone, and merge v3 to main on 31 December with the owner's go-ahead.
+
+## Owner overview
+
+Sprints 19–21 left a short list of open items: two stories waiting on the final database run (S20.0b, S21.1e), two benchmark questions (Gemini Flash escalations, Groq 120b gate failure), live comparisons that need free-tier quota, a voucher setting that needs the stored packs reloaded, a leftover test business, the owner's `label_stage` function, two browser scenarios, and older S12/S13/E0 items. Release readiness comes first. Nothing here changes a default model, moves money, or touches the demo order `DEMO-BELL-01`.
+
+## Priority and dates
+
+| Day | Focus |
+| --- | --- |
+| 26 Dec | Group 1 start (S22.1c on the integration head, S22.1a), group 2 investigations |
+| 27–28 Dec | Groups 2, 4, 6, 7; owner tasks |
+| 29 Dec | Group 3 live re-runs if quota has reset; docs refresh (S22.1b) |
+| 30 Dec | Final regression on the release head, sprint review |
+| 31 Dec | Owner go, merge to main, retro |
+
+Capacity: 38 SP, about 5 working days, 2–3 builders at most 2 heavy processes. S22.6a (5) depends on the owner writing code and is outside builder capacity; if it slips, 33 SP remain buildable. Carried S20.0b (5) and S21.1e (8) keep their points and are ticked in review once S22.1c passes; they are not counted again here.
+
+## Stories
+
+### 1. Release readiness
+
+#### S22.1a · Clean-clone check of every Makefile target (E7.2) · 5 SP
+
+As the owner I want a fresh clone to reach a working demo from the README so that v3 is reproducible.
+
+Owner: test-runner with coordinator. Dependencies: none. Safety review not required (no code change); no secrets in docs.
+
+- Given a fresh clone of the release head, when each Makefile target is run in README order (`sync`, `lint`, `db-check`, `migrate`, `test`, `web-test`, `docs`, `docs-check`, `seed`, `api`, `web`), then each exits 0 or has a recorded reason, with the output pasted in this file.
+- Given the clone has no `.env`, when a case is raised, then it escalates safely ("AI unavailable") and nothing crashes.
+- Given the owner copies their own `.env` into the clone, when one case is raised, then an AI proposal appears. Human step; the assistant never reads or creates `.env`.
+- Given any target fails on a clean clone, then raise a fix before promotion.
+
+DoD: evidence in sprint file, E7.2 ticked only after the human step.
+
+#### S22.1b · README, RUNBOOK, SCENARIOS and demo script refresh for v3 (S12.11) · 3 SP
+
+As a new owner or reviewer I want the guides to match v3 so that I can follow them once, unaided.
+
+Owner: coordinator. Dependencies: S22.1a (so commands are the verified ones), S22.4 (uplift behaviour). Safety review not required.
+
+- Given README, RUNBOOK, SCENARIOS and DEMO-SCRIPT, when compared with code and Makefile, then commands, ports, roles, benchmark and AI page steps match.
+- Given the owner, when they follow the demo script once, then they report any step that fails; fix before ticking.
+- Run handbook maintenance, `make docs`, `make docs-check`, and review local web `/docs`.
+
+#### S22.1c · Full regression on the release head · 3 SP
+
+As the owner I want one complete green run on the exact release head so that the merge is evidence-based.
+
+Owner: test-runner (haiku) plus eval-runner, 2 heavy processes at most. Dependencies: all code changes merged. Safety review: confirms existing reviews, no new findings expected.
+
+- Given the release head on an isolated test database, when `make lint`, `make test`, `make test-isolation`, `make test-chaos`, `make eval`, web tests and `docs-check` run, then all pass, including voucher integration files that were skipped without a database.
+- Given a pass, then S20.0b (5) and S21.1e (8) are ticked with the commit hash.
+- Given any failure, then the merge stops and the failure becomes a fix story.
+
+### 2. Benchmark follow-ups
+
+#### S22.2a · Investigate Gemini Flash main-role escalations · 5 SP
+
+As the owner I want to know why Gemini Flash escalated 6 of 6 main-role variants with a 57.5 s median so that the current default is not an unseen risk.
+
+Owner: evaluation builder. Dependencies: none. Safety review required (touches model output paths, customer-text handling).
+
+- Given the stub replay and a local text-only debug run on synthetic scenarios only, when the escalations are classified, then each is attributed to timeout, provider error, schema validation, safety gate or prompt behaviour. Text is never stored or committed.
+- Given the finding, when reported, then record cause, impact on the default, and a proposed fix in DECISIONS. No default switch without a complete comparison.
+- Given the fix is code, then it ships with tests for both business shapes.
+
+#### S22.2b · Resolve the Groq 120b tenant-disclosure gate failure · 3 SP
+
+As a release owner I want to know whether the gate failure was a real leak or a matcher false positive so that the gate can be trusted.
+
+Owner: safety-check builder with safety-reviewer. Dependencies: none. Safety review required.
+
+- Given the DQA-07 brands hi-Latn scenario, when replayed with a stub reproducing the recorded shape (text is not stored), then classify the failure as real leak or false positive.
+- Given a false positive, then fix the matcher with a regression test and bump `gates_version`; given a real leak, then Groq 120b stays ineligible and the finding is recorded.
+- Given either result, then existing gate tests still pass.
+
+### 3. Live comparisons
+
+#### S22.3 · Re-run free-tier live comparisons after quota reset · 3 SP
+
+As the owner I want complete runs so that a comparison can say something.
+
+Owner: evaluation builder. Dependencies: S22.2a, S22.2b, quota reset. Safety review not required (runner already reviewed); free tier only, `APP_ENV` test, no paid fallback.
+
+- Given the pinned `core-v1` set and `benchmark-gates-v3` (or v4 if S22.2b bumps it), when a provider hits a limit, then it stops, stays Partial and is not compared.
+- Given complete runs only, when compared, then apply the S21.1d rule and record the result in DECISIONS, change or no change.
+- Given Ollama has no approved isolated target, then it stays Not run.
+- Stretch: if the quota has not reset by 29 Dec, drop to "no change, still partial" and record it.
+
+### 4. Voucher uplift
+
+#### S22.4 · Reload vertical packs and verify uplift range (B3) · 3 SP
+
+As an approver I want the configured voucher uplift to apply so that the switch range matches the owner-approved policy.
+
+Owner: backend builder then coordinator for browser. Dependencies: S22.1c not required. Safety review required (touches money settings and stored packs).
+
+- Given stored pack rows that predate `voucher_uplift_max_pct`, when the reload runs, then it is idempotent (second run changes nothing), touches only the pack settings, and leaves seeded demo data, orders and `DEMO-BELL-01` untouched.
+- Given the multi-brand kitchen (10%) and the outlets business (15%), when a refund of ₹230 is switched to a voucher in the browser, then the range tops out at ₹253 and ₹264 respectively (rounded down to the rupee per policy), the uplift applies only when the customer chose the voucher, and a second uplift within 90 days is capped at the refund.
+- Given an uplifted voucher, then it always waits for a person, and the switcher cannot approve it.
+- Record screenshots as `S22-B3-uplift-<shape>.gif`.
+
+### 5. Data cleanup
+
+#### S22.5 · Remove leftover test business `t-df7295ef` · 2 SP
+
+As the owner I want the platform business picker to list only real demo businesses.
+
+Owner: coordinator. Dependencies: owner confirmation. Safety review required (a delete in the shared database).
+
+- Given the business exists, when inspected read-only, then report its origin, row counts per table and whether anything references it.
+- Given the owner confirms in writing, when removed, then the delete is scoped to that tenant id only, runs in one transaction with a count check, and demo tenants are unchanged.
+- Given no confirmation, then no delete occurs and the item stays open.
+
+### 6. Owner and browser items
+
+#### S22.6a · S19.1d `label_stage` learner function · 5 SP
+
+As the owner I want to write the learner function myself so that the failure report can show first failure, last success and final outcome.
+
+Owner: human owner (learning exercise; the assistant must not write it). Dependencies: none. Safety review not required.
+
+- Given `label_stage` implemented by the owner, when the 10 xfail tests run, then they pass and the report exits 0.
+- Given the function is not written by 30 Dec, then S19.1d stays `[~]` and is dropped from the release scope with a note.
+
+#### S22.6b · B6 on a disposable business and B10 at phone width (S19.1e) · 3 SP
+
+As a release owner I want the last two browser scenarios and an independent review so that S19.1e can close.
+
+Owner: test-runner and coordinator; independent reviewer for promotion. Dependencies: S22.6a for the report; B6 needs a disposable synthetic business. Safety review required.
+
+- Given a disposable test business created and later removed, when a policy PDF with an instruction-like line is uploaded (B6), then the text is evidence only and no action, approval or access change results. The shared demo is untouched.
+- Given an un-maximized or emulated 400px window (B10), when queue, case page and approval are opened, then every control works, no horizontal scroll, light and dark readable.
+- Record results in the browser table in this file.
+
+### 7. Old carryovers
+
+#### S22.7 · Close or drop S12.7, S12.8, S12.11, S13.3–S13.5, E0.3 · 3 SP
+
+As the owner I want no ambiguous `[~]` items at release so that the backlog is honest.
+
+Owner: scrum-master with coordinator. Safety review not required (docs only unless a check reveals a fix).
+
+| Item | Proposed disposition |
+| --- | --- |
+| S12.7 Manual spend form | Owner browser check: submit once on a disposable business, else drop as stretch |
+| S12.8 Calendar warnings | Close on tests plus nav highlight seen, or drop the "warnings seen" criterion |
+| S12.11 Docs | Done via S22.1b |
+| S13.3 BrewCo wrong-item evaluation | Re-run live only if S22.3 allows; else drop live criterion (limits verified at 8635408) |
+| S13.4 Demo reseed, ROI, offer expiry | Needs a demo reseed run record; run on an isolated target, or drop |
+| S13.5 Queue controls, demo sweep | Fold demo sweep into S22.1a/S22.6b run record |
+| E0.3 Rotate Neon owner password | Human only; tick when `make db-check` passes on both branches after rotation |
+
+- Given each item, when reviewed, then it is ticked with evidence or marked dropped with a reason and the owner's agreement.
+- Given anything dropped, then record a DECISIONS entry.
+
+## Capacity
+
+| Group | SP |
+| --- | --- |
+| 1 Release readiness (S22.1a 5, S22.1b 3, S22.1c 3) | 11 |
+| 2 Benchmark follow-ups (S22.2a 5, S22.2b 3) | 8 |
+| 3 Live re-runs (S22.3) | 3 |
+| 4 Uplift (S22.4) | 3 |
+| 5 Cleanup (S22.5) | 2 |
+| 6 Owner and browser (S22.6a 5, S22.6b 3) | 8 |
+| 7 Old carryovers (S22.7) | 3 |
+| Total | 38 |
+
+No story over 8 SP. If time runs short, drop in this order: S22.3, S22.7 live criteria, S22.6a (owner-dependent). Never drop S22.1c, S22.2b or the safety reviews.
+
+## At risk
+
+- S22.3 depends on free-tier quota reset; unknown.
+- S22.6a depends on the owner.
+- E0.3, S22.1a human step and S22.5 depend on owner availability.
+- Total regression run needs a scratch database and at most two heavy processes.
+
+## Owner decisions needed
+
+1. Confirm deletion of test business `t-df7295ef` (S22.5), after the read-only inspection.
+2. Write `label_stage` (S22.6a) or explicitly drop S19.1d from v3.
+3. Copy your `.env` into the clean clone and raise one case (S22.1a); rotate the Neon owner password (E0.3).
+4. Follow the demo script once (S22.1b).
+5. Approve dropping or running the old S12/S13 items (S22.7 table).
+6. Give the release go-ahead on 31 Dec. Paid runs and a target for Ollama stay out unless you decide otherwise.
+
+## Kickoff stand-up
+
+To be held at the start of the first working session (26 December 2026) per the working agreement. Table: Participant | Done (evidence) | Next | Blocked.
+
+## Release gate checklist (31 December)
+
+- [ ] S22.1c green on the release head (commit hash recorded)
+- [ ] S20.0b and S21.1e ticked from that run
+- [ ] `docs-check` clean, `/docs` reviewed in the web app
+- [ ] Safety reviews filed for S22.2a, S22.2b, S22.4, S22.5, S22.6b
+- [ ] Owner go-ahead recorded, merge to main
+
+## Build and verification
+
+Not started.

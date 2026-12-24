@@ -44,7 +44,7 @@ v1 is complete (Sprints 0-6 closed, merged to main at cf6a861, CI green). The ow
 | 19 | Closed 2026-12-24 (18/26 SP) | [Safe tracing and failure attribution](sprints/sprint-19.md) | E20 | 26 |
 | 20 | Reviewed 2026-12-25 | [Evaluation API and staff visibility](sprints/sprint-20.md) | E20 | 33 |
 | 21 | Built 2026-12-25 (planned 29-30) | [Controlled benchmark and optimization](sprints/sprint-21.md) | E20 | 26 |
-| 22 | 2026-12-31 | Carryovers and v3 release merge test to main | E20 | Unsized |
+| 22 | 2026-12-26 → 2026-12-31 | [Carryovers and v3 release](sprints/sprint-22.md); merge to main 31 Dec | E20 | 38 |
 
 See the [Sprint 15 onward roadmap](sprints/sprint-15-plus-roadmap.md) for the evaluation, tracing and dashboard sequence.
 
@@ -67,6 +67,7 @@ See the [Sprint 15 onward roadmap](sprints/sprint-15-plus-roadmap.md) for the ev
 | 19 | 26 | 18 | S19.1a-c ticked at acb269b. S19.1d (5 SP, `label_stage` learner stub) and S19.1e (3 SP, B6/B10 and independent review) carried. |
 | 20 | 33 | 20 | Reviewed 25 Dec: S20.0a, S20.1a-d ticked. S20.0b (5) and S20.1e (8) wait for the final DB run. |
 | 21 | 26 | 18 | Reviewed 25 Dec: S21.1a-d ticked, decision no change. S21.1e (8) waits for the DB isolation run. |
+| 22 | 38 | | Planned 25 Dec; S20.0b (5) and S21.1e (8) are ticked in review once S22.1c passes and are not counted again. |
 
 Capacity assumption: about 40 SP per 2-day sprint with 2-3 parallel builders. Revise from actual velocity after Sprint 7.
 
