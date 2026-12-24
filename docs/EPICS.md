@@ -54,7 +54,7 @@ Definition of Done (all must hold before `[x]`):
 | 17 | 2026-12-20 → 2026-12-21 · 26 SP | All six case-answer stories verified on test. |
 | 18 | 2026-12-21 · 26 SP | All five offline document-QA stories verified on test. |
 | 19 | 2026-12-24 (closed early; planned 25-26) · 26 SP | Partially closed, 18/26 SP verified (S19.1a-c). S19.1d (5 SP, learner function) and S19.1e (3 SP, B6/B10, review) carried to Sprint 20. |
-| 20 | Active 2026-12-25 → 2026-12-26 · 26 SP (+5 S20.0b, +8 carryover) | Show evaluation history, retrieval quality, cost and latency to staff. Defaults D1-D4 decided 24 Dec (synthetic files, no migration, n>=30, per-business rows). |
+| 20 | Active 2026-12-25 → 2026-12-26 · 33 SP | Includes S20.0a (2) and S20.0b (5); Sprint 19 carryover (8 SP) stays counted in Sprint 19. | Show evaluation history, retrieval quality, cost and latency to staff. Defaults D1-D4 decided 24 Dec (synthetic files, no migration, n>=30, per-business rows). |
 | 21 | Planned 2026-12-29 → 2026-12-30 · 26 SP | Compare models on identical synthetic cases with a safety gate. |
 
 ---
