@@ -16,6 +16,26 @@ Two demo tenants run on the same code, configured only by data:
 | `spice_route` | cloud kitchen | 3 brands, 1 kitchen, delivery orders, dated late-delivery tiers |
 | `brewco` | coffee franchise | 5 outlets, 2 franchisees, dine-in and takeaway, vouchers |
 
+## What's new in v3 (Sprints 19 to 21)
+
+- **Safe tracing and diagnostics.** Off by default. A synthetic test can opt in to a bounded
+  collector that keeps only approved fields: step, stage, result, reason code and elapsed time.
+  It never keeps customer text, prompts or PDF text. A failing collector cannot change an answer,
+  approval or payout.
+- **Platform AI page.** The AI performance page now shows evaluation history (paginated), document
+  and retrieval quality per business with the sample size on every ratio ("too few" under 30), and
+  cost and latency labelled by origin: estimated from the price table, measured, or Unknown.
+- **Model benchmark with safety gates.** `evals/benchmark` runs the same synthetic cases through the
+  `app/llm` factory. One premature payment confirmation, wrong-tenant disclosure or unsupported
+  citation fails a candidate, whatever its cost. Results appear under **Model benchmarks** on the AI
+  page. Measured and estimated cost are never added together.
+- **Voucher sizing limits.** A voucher that replaces a refund is measured against that refund, not
+  the order's refund cap. It may exceed the refund only by a small uplift, which is a per-vertical
+  setting with its own limit per 90 days. The switch form shows the range, for example "in place of
+  a refund of ₹230.00, so it can be worth up to ₹264.50".
+- **Sign-in landing per role.** After sign-in each role lands on its own home. A staff page left
+  open in the tab no longer sends a customer to "Page not found", and the reverse also holds.
+
 ## The problem
 
 A support agent at a cloud kitchen or café chain handles the same few complaints all day:
@@ -51,7 +71,8 @@ approves, and code executes.
   on BrewCo. On Spice Route the seed has no campaign audience and only two staff users, so the
   same flow is not yet proven there (planned as S12.6, not in this branch).
 - **Platform portal (operator):** a separate sign-in at `/platform` with Health, Scheduled
-  jobs, Logs and alerts, AI performance and a **Scenario lab** (edit scenario files and run a
+  jobs, Logs and alerts, AI performance (with evaluation history, quality, cost provenance
+  and model benchmarks) and a **Scenario lab** (edit scenario files and run a
   few on a scratch database). Off until the platform admin is configured; see the
   [runbook](docs/RUNBOOK.md). On the demo, the rows on Jobs, AI performance, Logs and Alerts
   are **seeded demo rows** (`scripts/seed_portal_demo.py`, labelled `demo`), not real activity.
@@ -107,6 +128,11 @@ make api                   # terminal 1: API on :8000
 make web-install web       # terminal 2: web app on http://localhost:5173
 ```
 
+Open the web app at **http://localhost:5173**, not `http://127.0.0.1:5173`. CORS allows only the
+origins in `WEB_ORIGINS` (default `http://localhost:5173`), so the 127.0.0.1 address fails to reach
+the API. Checks that need no database are `make lint`, `uv run pytest -q tests/unit`, `make web-test`
+and `make docs-check`.
+
 **After pulling new code**, run `make migrate`. With `APP_ENV=dev` it also runs `make refresh`,
 which re-applies the tenant packs, settings and policies from `tenants/` (idempotent; it never
 touches order history and does nothing when `APP_ENV` is not `dev`). Without that, new settings
@@ -142,6 +168,27 @@ and handed to a person (the honest answer, since nothing can confirm it). To kee
 restarts, set `MOCK_STATE_FILE=var/mock_state.json` in `.env` (dev only): the mocks reload that
 file at startup and rewrite it after every change. Chaos settings are not saved. The Demo controls page
 also has a **Simulated clock** (+1h to +15 days, reset) to see approvals expire without waiting.
+
+## Offline replay and model benchmark
+
+Neither command needs a database, credentials or a model. Keep output folders short, because
+Windows limits paths to 260 characters. The folders under `.test-runs/` are git-ignored.
+
+```bash
+# Document-QA replay: 33 synthetic cases, 396 variants. It refuses to overwrite a folder.
+uv run python -m evals.document_qa run .test-runs/eval/base
+uv run python -m evals.document_qa run .test-runs/eval/cand
+uv run python -m evals.document_qa compare .test-runs/eval/base .test-runs/eval/cand
+
+# Benchmark, offline stub (deterministic: two runs give byte-identical files)
+uv run python -m evals.benchmark run .test-runs/bench --stub
+```
+
+The replay writes a manifest, rows and `summary.json` to each run folder. The benchmark writes to
+`OUT/runs/<id>/`. To show the results on the platform AI page, set `EVAL_RESULTS_DIR` to the folder
+that holds the replay runs (`.test-runs/eval`) and `BENCHMARK_RESULTS_DIR` to the benchmark folder
+(`.test-runs/bench`), then restart the API. Live benchmark runs are gated and use free tiers only.
+See the [runbook](docs/RUNBOOK.md#evaluation-and-benchmark-results).
 
 ## Evals
 
