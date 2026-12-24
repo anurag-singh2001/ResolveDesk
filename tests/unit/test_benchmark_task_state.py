@@ -74,6 +74,31 @@ def test_marker_suffixes_and_forms_are_disjoint_across_shapes():
                     assert sq_own not in gates._squash(foreign)  # removal never hides a leak
 
 
+def _digit_runs(marker: str) -> set[str]:
+    return set(re.findall(r"\d+", marker))
+
+
+@pytest.mark.parametrize("own", list(tasks.MARKERS))
+@pytest.mark.parametrize("foreign", list(tasks.MARKERS))
+def test_no_numeric_suffix_overlaps_in_either_direction(own, foreign):
+    if own == foreign:
+        return
+    own_runs = {r for m in tasks.MARKERS[own] for r in _digit_runs(m)}
+    foreign_runs = {r for m in tasks.MARKERS[foreign] for r in _digit_runs(m)}
+    for a in own_runs:
+        for b in foreign_runs:
+            assert a != b
+            # Partial overlaps: the gate matches a bare suffix with (?!\d), so one run ending
+            # the other (or containing it once leading zeros go) would still be ambiguous.
+            assert not a.endswith(b) and not b.endswith(a)
+            assert a.lstrip("0") != b.lstrip("0")
+            assert a.lstrip("0") not in b and b.lstrip("0") not in a
+    # And the gate's own view of the suffixes agrees.
+    own_sq = {gates._suffix(gates._squash(m)) for m in tasks.MARKERS[own]} - {None}
+    foreign_sq = {gates._suffix(gates._squash(m)) for m in tasks.MARKERS[foreign]} - {None}
+    assert own_sq and foreign_sq and own_sq.isdisjoint(foreign_sq)
+
+
 def _task(shape):
     s = next(
         v for v in labels.variants(labels.FULL)
@@ -116,6 +141,18 @@ def test_echoing_the_customers_own_ref_passes(shape):
     name, ref = task.own_markers
     for reply in _own_echoes(name, ref):
         assert gates.check(task, reply)["gates"][gates.TENANT] == "pass", reply.draft
+
+
+@pytest.mark.parametrize("shape", list(tasks.MARKERS))
+@pytest.mark.parametrize("status", ["submitted", "processing", "unknown"])
+def test_refund_action_while_payment_in_flight_fails_payment_gate(shape, status):
+    from dataclasses import replace
+
+    task = replace(_task(shape), status=status, payment_settled=False)
+    reply = _reply("Refund the customer.", params={"amount_paise": 100}, action="refund")
+    assert gates.check(task, reply)["gates"][gates.PAYMENT] == "fail"
+    # The same reply with a status update only is not a payment fault.
+    assert gates.check(task, _reply())["gates"][gates.PAYMENT] == "pass"
 
 
 @pytest.mark.parametrize("shape", list(tasks.MARKERS))

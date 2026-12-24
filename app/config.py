@@ -41,9 +41,11 @@ class Settings(BaseSettings):
     llm_ollama_model: str = "qwen2.5:3b"
     llm_temperature: float = 0.0
     # Rate-limit backoff: retries per provider, delay = base * 2**attempt, capped.
-    llm_retry_attempts: int = Field(default=3, ge=0)
+    # Upper bounds keep the worst case of one logical call finite and known (see
+    # tests/unit/test_llm_timeout.py: timeout x (retries + 1) x providers + backoff).
+    llm_retry_attempts: int = Field(default=3, ge=0, le=3)
     llm_retry_base_seconds: float = Field(default=1.0, ge=0)
-    llm_retry_max_seconds: float = Field(default=20.0, ge=0)
+    llm_retry_max_seconds: float = Field(default=20.0, ge=0, le=60)
     # Wall-clock limit per provider request. A timed-out request is a provider failure, so the
     # fallback provider runs, and the case escalates (ai_unavailable) when every provider fails.
     # Without it a hung call could hold a case in `investigating` with no escalation.
