@@ -361,6 +361,11 @@ def decide(n, gates, paired, harm, latency, cost) -> tuple[str, str]:
         if harm:
             parts.append(f"harm in {len(harm)} slices")
         return "rejected", f"Rejected: {', '.join(parts)} {tail}"
+    if gates["candidate"]["n"] < n or gates["baseline"]["n"] < n:
+        # Some gate results are unknown: an unobserved case can never support a switch.
+        if paired["c"] > paired["b"]:
+            return "inconclusive", f"Candidate ahead, not conclusive {tail}"
+        return "inconclusive", f"No detectable difference at this sample {tail}"
     if paired["b"] == 0 and paired["c"] == 0:
         return "no_change", f"No detectable difference at this sample {tail}"
     if (
