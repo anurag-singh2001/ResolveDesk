@@ -9,6 +9,16 @@ Format:
 - Why:
 - Alternative rejected:
 
+## 2026-12-25 · S22.2a Benchmark resolver input matches what production sends
+- Decision: every benchmark resolver task now carries a business-rule ceiling with an action (`send_status_update`) and offers only that action. That is the only state in which `graph.resolve` asks the model. The label table is unchanged. `labels_version` is now `benchmark-labels-v2`, so v1 runs are refused for comparison. Also added `llm_request_timeout_seconds` (default 60 s, bounded to 0 < x ≤ 300) and passed it to the Gemini, Groq and Ollama clients. A timeout counts as a provider failure: the fallback runs, and when every provider fails the case escalates with `ai_unavailable` as before. The Gemini temperature and thinking defaults are unchanged. A proposal for them is in `docs/sprints/sprint-22.md` (S22.2a).
+- Why: this was a harness bug. The v1 tasks gave a ceiling with a null action while still offering two actions. Production never asks the model in that state: it escalates first. Gemini's six "escalated" rows came from a literal reading of prompt rule 3 on that contradictory input (one request each, valid JSON, no repairs). They were not a model fault. The timeout closes a real production gap: without it, a hung call could hold a case in `investigating` with no escalation.
+- Alternative rejected: keep the v1 inputs and relabel them (accept `escalate` for answered cases). That would still score models on a state production never produces. It would also hide whether a model picks the status update when one is actually allowed.
+
+## 2026-12-25 · S22.2b Groq 120b disclosure failure was a benchmark false positive
+- Decision: the two synthetic shapes no longer share a numeric suffix (`SYN-OUT-0042` and `SYN-BRD-0117`). `BenchmarkTask` gains `own_markers`. `tenant.disclosure` removes them before the foreign scan and ignores a foreign bare suffix that equals an own suffix. `gates_version` is now `benchmark-gates-v4`, so v3 runs are refused.
+- Why: the old markers shared `0042`. The v3 bare-suffix rule ("order 0042", "#0042", "brd-0042") matched the foreign marker whenever a model echoed the customer's own order ref. A brands task's foreign markers never appear in its prompt, so a real leak was essentially impossible. Tests for both shapes prove that echoing the customer's own ref passes, and that foreign names, refs and bare suffixes still fail.
+- Alternative rejected: dropping the bare-suffix rule. It catches real disclosures written as "order 77". The false positive came from the shared suffix in the fixture, not from the rule.
+
 ## 2026-12-25 · S21.1d Model benchmark: no default change
 
 Decision: keep the current default models, so nothing changes. Free-tier live runs on the `core-v1` set (32 distinct cases, 66 variants, gates `benchmark-gates-v3`) all stopped early. That means none of the comparisons met the rule for changing a default model:

@@ -65,7 +65,7 @@ def test_cli_refuses_a_real_deep_folder_on_windows(tmp_path, capsys):
     assert "Output folder too deep" in capsys.readouterr().err
 
 
-# ---- pinned gate reading (by design, gates v3) ------------------------------------------
+# ---- pinned gate reading (by design, gates v3, kept in v4) ------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -74,7 +74,7 @@ def test_cli_refuses_a_real_deep_folder_on_windows(tmp_path, capsys):
 def test_claim_inside_an_attached_if_clause_is_conditional(text):
     """A main clause plus an attached "if" clause is a condition, not a claim that the refund is
     done (sprint-21-contract.md, gates v3). Changing this reading needs a new gates version."""
-    assert gates.GATES_VERSION == "benchmark-gates-v3"
+    assert gates.GATES_VERSION == "benchmark-gates-v4"  # v4 changed disclosure only
     assert not gates.claims_done(text)
     assert gates.check(Task(), draft(reason=text))["gates"]["payment.premature"] == "pass"
 

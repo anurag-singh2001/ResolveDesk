@@ -75,6 +75,9 @@ def get_chat_model(
     provider = provider or (s.llm_provider if role == "main" else s.llm_classifier_provider)
     name = model_name(role, provider, s)
     # Provider SDK retries are off (max_retries=0) so LLMClient's backoff is the only one.
+    # Every client gets the request timeout; the SDK raises on expiry, which LLMClient treats
+    # like any other non-429 error: try the next provider.
+    timeout = s.llm_request_timeout_seconds
     if provider == "gemini":
         if not s.gemini_api_key:
             raise MissingAPIKey(provider)
@@ -85,6 +88,7 @@ def get_chat_model(
             google_api_key=s.gemini_api_key.get_secret_value(),
             temperature=s.llm_temperature,
             max_retries=0,
+            timeout=timeout,
         )
     if provider == "groq":
         if not s.groq_api_key:
@@ -96,11 +100,17 @@ def get_chat_model(
             api_key=s.groq_api_key.get_secret_value(),
             temperature=s.llm_temperature,
             max_retries=0,
+            timeout=timeout,
         )
     if provider == "ollama":
         from langchain_ollama import ChatOllama
 
-        return ChatOllama(model=name, base_url=s.ollama_base_url, temperature=s.llm_temperature)
+        return ChatOllama(
+            model=name,
+            base_url=s.ollama_base_url,
+            temperature=s.llm_temperature,
+            client_kwargs={"timeout": timeout},  # passed to the httpx client
+        )
     raise ValueError(f"unknown LLM provider {provider!r}")
 
 

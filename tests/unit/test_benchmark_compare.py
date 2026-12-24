@@ -161,8 +161,8 @@ def test_incomplete_sides_are_refused_in_order():
     ("key", "value"),
     [
         ("scenario_sha256", "0" * 64),
-        ("labels_version", "benchmark-labels-v2"),
-        ("gates_version", "benchmark-gates-v2"),
+        ("labels_version", "benchmark-labels-v1"),
+        ("gates_version", "benchmark-gates-v3"),
         ("variant_set", labels.FULL),
         ("seed", 1),
         ("prompt_template_version", "sha256:fedcba9876543210"),

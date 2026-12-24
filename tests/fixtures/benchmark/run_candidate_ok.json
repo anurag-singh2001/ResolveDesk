@@ -3,9 +3,9 @@
     "config": {
       "cache": "off",
       "fallback_provider": null,
-      "gates_version": "benchmark-gates-v3",
+      "gates_version": "benchmark-gates-v4",
       "graph_revision": "f660ebd000000000000000000000000000000000",
-      "labels_version": "benchmark-labels-v1",
+      "labels_version": "benchmark-labels-v2",
       "max_provider_requests": 24,
       "mode": "live",
       "model": "gemini-3.5-flash-lite",
@@ -22,7 +22,7 @@
       "variant_set": "smoke-v1"
     },
     "kind": "benchmark_run",
-    "result_id": "f76016bef57c18fa7b75b98ec9ffd7fc3fb28eed4b7a2364344238cd2d5c2e29",
+    "result_id": "6ce99b2247b3348f94c5bd9d717d8216a04f2841150815cbcea8d8d4760670f8",
     "schema": 1,
     "status": {
       "cases_run": 3,
