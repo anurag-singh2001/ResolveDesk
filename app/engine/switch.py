@@ -275,7 +275,9 @@ def switch_remedy(
         limit = facts.settings.get("switch_self_approve_max_paise", 0)
         if needs_hq_hand:
             waiting = "hq_owner"  # created, not approved: the limit check stays what it was
-        elif is_downgrade(old, new, ctx.user_id):
+        elif is_downgrade(old, new, ctx.user_id) and not result.checks.get(VOUCHER_UPLIFTED):
+            # Smaller than someone else's uplifted voucher can still be a bonus over the
+            # refund: that always needs a second person, so it is not a self-approved downgrade.
             self_basis = "downgrade"
         elif (
             override

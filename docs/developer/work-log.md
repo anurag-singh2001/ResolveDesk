@@ -2,6 +2,13 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-25 · Voucher sizing: lock order and downgrade re-review
+
+- **Change** — `open_case` now finds the open case without a lock, locks that case, then locks the customer. It re-checks that the case is still open, so a case closed meanwhile is not reused. Every path now locks the case before the customer. The order row lock still prevents duplicate opens. A smaller voucher that is still above the refund cap no longer counts as a self-approved downgrade. No other path locks the customer before a case: erasure locks the customer but only reads cases. `now` stays optional in `decide_remedy` and `remedy_options` because several callers have no request time (baseline, graph, `check_choice`, evals). Those callers fall back to the current time.
+- **Why** — Re-review of `a41366d`. `open_case` locked customer then case, while `decide`, `auto_decide`, `add_reply` and the graph lock case then customer, so the two could deadlock.
+- **Verification** — The unit suite passed with 1820 passed, 1 skipped and 10 xfailed. New tests in `test_open_case_lock_order.py` (3) use a recording session. `ruff` is clean. Two new integration tests, the downgrade guard and the open-case vs approval race, were skipped because there is no test database.
+- **Next** — Run the integration suite on Neon.
+
 ## 2026-12-25 · Voucher sizing: safety review follow-up
 
 - **Change** — Approving a voucher now locks the customer row after the case lock and before the checks (`lock_customer_of_case`, the same case → customer order `auto_decide` uses). This stops two cases of one customer from both taking the last bonus. An hq_owner override no longer self-approves a voucher worth more than the refund it replaces, which now waits for a second person. The checks key is now one shared constant (`VOUCHER_UPLIFTED`), and choice pricing uses the request time.
