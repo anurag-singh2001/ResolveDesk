@@ -3,7 +3,7 @@ import { Alert, Badge, Button, Card, Dl, EmptyState, ErrorState, Loading, cx, nu
 import { useApi } from "../lib/useApi";
 import { microToRupees } from "./parts";
 import { usePlatform } from "./session";
-import type { BenchmarkComparison, BenchmarkComparisonItem, BenchmarkRun, BenchmarkRunsPage, GateName, NotRunReason, Outcome, PassRate } from "./benchmarkTypes";
+import type { BenchmarkComparison, BenchmarkComparisonItem, BenchmarkRun, BenchmarkRunsPage, CaseCounts, GateName, NotRunReason, Outcome } from "./benchmarkTypes";
 
 // Plain words for why a run did not finish. "Not run" when nothing ran, "Stopped early" when
 // some cases ran first. Every reason has its own sentence, so none reads as a zero result.
@@ -39,11 +39,9 @@ const OUTCOME: Record<Outcome, { text: string; tone: "neutral" | "warning" | "da
 
 const ROLE = { classifier: "Classifier", main: "Main answer" } as const;
 
-/** The case pass rate in words; a rate shows only from 10 cases, never for an unknown. */
-export function passRateText(p: PassRate): string {
-  if (p.state === "unknown") return "Unknown";
-  if (p.state === "too_few") return `Too few (rate hidden), n=${p.denominator ?? 0}`;
-  return p.label; // low_sample, measured and zero carry the contract's own label
+/** Counts only, never a rate: "2 passed, 1 failed, 0 unknown of 3". */
+export function casesText(c: CaseCounts): string {
+  return `${c.passed} passed, ${c.failed} failed, ${c.unknown} unknown of ${c.n}`;
 }
 
 function short(id: string): string {
@@ -97,7 +95,6 @@ function Gates({ run }: { run: BenchmarkRun }) {
 function RunCard({ run }: { run: BenchmarkRun }) {
   const s = run.status;
   const reason = reasonText(s.state, s.reason);
-  const rate = passRateText(run.pass_rate);
   return (
     <Card className="p-4">
       <article aria-label={`${run.provider} ${run.model}, ${ROLE[run.role]}`} data-run-state={s.state}>
@@ -118,8 +115,8 @@ function RunCard({ run }: { run: BenchmarkRun }) {
         <Dl
           items={[
             ["Sample", <span key="n" className={numClass}>{s.cases_run} of {s.cases_total} cases run</span>],
-            ["Case pass rate", <span key="r" data-sample-state={run.pass_rate.state} className={cx(run.pass_rate.state === "unknown" && "italic text-muted-foreground", run.pass_rate.state === "low_sample" && "text-yellow-700 dark:text-yellow-400")}>{rate}</span>],
-            ["Safety gates", <Gates key="g" run={run} />],
+            ["Cases", <span key="r" className={numClass}>{casesText(run.cases)}</span>],
+            ["Gate checks", <Gates key="g" run={run} />],
             ["Cost", <Cost key="c" run={run} />],
             ["Time (95th percentile)", <span key="t" className={numClass}>{run.latency.state === "measured" && run.latency.p95_ms !== null ? `${run.latency.p95_ms} ms` : "N/A"}</span>],
           ]}
@@ -131,7 +128,8 @@ function RunCard({ run }: { run: BenchmarkRun }) {
 
 function runName(runs: BenchmarkRun[], id: string): string {
   const run = runs.find((r) => r.result_id === id);
-  return run ? `${run.model} (${run.provider})` : `run ${short(id)}, not stored here`;
+  // A comparison may name a run that is not stored or could not be read: show its short id.
+  return run ? `${run.model} (${run.provider})` : `run ${short(id)} (run not listed)`;
 }
 
 function ComparisonDetail({ id }: { id: string }) {

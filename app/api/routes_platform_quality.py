@@ -483,12 +483,13 @@ class BenchmarkGate(_Out):
     label: str
 
 
-class BenchmarkPassRate(_Out):
-    state: SampleState
-    numerator: int | None
-    denominator: int | None
-    percent_tenths: int | None
-    label: str
+class BenchmarkCases(_Out):
+    """Case counts only; no rate (a rate needs the comparison's sample and interval rules)."""
+
+    n: int
+    passed: int
+    failed: int
+    unknown: int
 
 
 class MeasuredCost(_Out):
@@ -519,7 +520,7 @@ class BenchmarkRunItem(_Out):
     labels_version: str
     status: BenchmarkStatus
     gates: list[BenchmarkGate]
-    pass_rate: BenchmarkPassRate
+    cases: BenchmarkCases
     tokens_in: int
     tokens_out: int
     tokens_source: Literal["provider_usage", "not_applicable", "unknown"]
