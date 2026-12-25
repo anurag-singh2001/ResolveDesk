@@ -943,6 +943,37 @@ export interface BrandSignal {
   diagnosis: { findings?: string[]; hypotheses?: string[] } | null;
 }
 
+// GET /channels (S23.C1). Status is computed on the server; "connected" never appears in demo.
+export type ChannelStatus = "connected" | "demo_data" | "needs_approval" | "ready_to_set_up" | "available_on_request";
+
+export interface Channel {
+  key: string;
+  name: string;
+  kind: string;
+  status: ChannelStatus;
+  reads: string[];
+  can_do: string[];
+  cannot_do: string[];
+  business_provides: string[];
+  platform_approval: boolean;
+  partner_app_note: string | null;
+  last_received_at: string | null;
+  requested_at: string | null;
+}
+
+export interface ChannelsResponse {
+  demo: boolean;
+  channels: Channel[];
+}
+
+// POST /channels/{key}/requests (S23.C2). HQ only; no other field is accepted.
+export interface ChannelRequestBody {
+  contact_name: string;
+  contact_email?: string;
+  contact_phone?: string;
+  note?: string;
+}
+
 export interface BrandSignalsResponse {
   as_of: string;
   recent_start: string;

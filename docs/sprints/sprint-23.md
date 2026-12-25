@@ -52,3 +52,16 @@ Step 1 home build started early on branch `feature/S23-home` (owner instruction,
 | ID | Result | Evidence |
 |---|---|---|
 | B11 HQ home (preview on 25 Dec, S23 code on a side port against the demo data, read only) | Passed | Spice Route HQ and BrewCo HQ land on Home; franchisee A sees only Baner and Viman Nagar, including the total; BrewCo HQ sees the overdue DMISS-003 refund with a link to that approval ("Past decision target"); the location manager lands on the queue; a quiet business says "Nothing needs you right now"; actual counts shown with "Too few to judge" only on comparisons; deductions say "No payout data yet"; "Demo data" label shown; 390 px with no sideways scroll in light and dark. Rows are per outlet for the kitchen because the stored packs are not reloaded yet (expected until after v3). |
+
+Not started. Waits for the v3 release.
+
+### Channels lane (S23.C1–C3), branch `feature/S23-channels`, 25 December 2026
+
+Built early on its own branch per the owner's instruction; not merged into `test` or `main` until v3 is released.
+
+- **C1** — Catalogue in both packs (`channels:` in `verticals/*.yaml`, nine cards) and the `channels_hidden` setting. Status rules in `app/core/channels.py`; `Connector.real` flag (False on every mock); `GET /channels` for HQ and franchisee owners (others 403, as on Insights). "Connected" needs a real, selected connector with a last-received time and a production deployment without demo sign-in; a final guard raises otherwise.
+- **C2** — `channel_requests` model and migration `0041_channel_requests.py` (forced RLS, app role select and insert only, platform role reads only `platform_channel_requests_v`). `POST /channels/{key}/requests` (HQ only, catalogue key, `extra="forbid"`, audit payload redacted, nothing sent). `GET /platform/channel-requests` with the platform audit entry. **Migration not run on any database** (the shared Neon DB is reserved for v3); checked as offline SQL in a unit test.
+- **C3** — `web/src/pages/ChannelsPage.tsx` (badges in plain words, partner-app note, HQ-only request form with no password input, one column on a phone) in the side nav for HQ and franchisee owners; platform portal **Channel requests** page.
+- **Verified** — unit and web tests only (see the work log). Written, not run: `tests/integration/test_channels_api.py`, `tests/isolation/test_channels_scope.py`, and the new `ChannelRequest` row in the isolation seed (`tests/isolation/conftest.py`, which feeds the generic `test_rls.py` matrix).
+- **Before ticking** — after v3: apply 0041 on the test DB, reload the packs, run the two DB files and the RLS matrix, safety review (migration and roles), browser check B12 at 390 px light and dark.
+- **Review fixes (same day)** — Safety review found no blocker. Fixed: ONDC added to the aggregator sources default (refund rule matches the card); integration test reads the audit payload inside the session; one request per channel per local day (`request_day` plus a unique key in 0041; a repeat returns 200 and stores nothing); platform list capped at 100 per tenant; platform view without the note; "Request saved." copy; malformed `channels_hidden` ignored with a warning; control characters refused; operations note on removing a user who sent a request; hidden-card 404 unit test.

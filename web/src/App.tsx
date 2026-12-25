@@ -16,6 +16,7 @@ const GrowthCalendarPage = lazy(() => import("./pages/GrowthCalendarPage").then(
 const DashboardPage = lazy(() => import("./pages/DashboardPage").then((m) => ({ default: m.DashboardPage })));
 const SegmentsPage = lazy(() => import("./pages/SegmentsPage").then((m) => ({ default: m.SegmentsPage })));
 const HomePage = lazy(() => import("./pages/HomePage").then((m) => ({ default: m.HomePage })));
+const ChannelsPage = lazy(() => import("./pages/ChannelsPage").then((m) => ({ default: m.ChannelsPage })));
 const InsightsPage = lazy(() => import("./pages/InsightsPage").then((m) => ({ default: m.InsightsPage })));
 const ApprovalDetailPage = lazy(() => import("./pages/ApprovalDetailPage").then((m) => ({ default: m.ApprovalDetailPage })));
 const CasePage = lazy(() => import("./pages/CasePage").then((m) => ({ default: m.CasePage })));
@@ -105,6 +106,7 @@ function TenantApp() {
         <Route path="/approvals/:proposalId" element={<Only when={staff}><ApprovalDetailPage /></Only>} />
         <Route path="/home" element={<Only when={canSeeHome(me.role)}><HomePage /></Only>} />
         <Route path="/insights" element={<Only when={canSeeInsights(me.role)}><InsightsPage /></Only>} />
+        <Route path="/channels" element={<Only when={canSeeInsights(me.role)}><ChannelsPage /></Only>} />
         <Route path="/dashboard" element={<Only when={staff}><DashboardPage /></Only>} />
         <Route path="/segments" element={<Only when={staff}><SegmentsPage /></Only>} />
         <Route path="/growth/calendar" element={<Only when={canSeeGrowth(me.role, me.growth_enabled)}><GrowthCalendarPage /></Only>} />

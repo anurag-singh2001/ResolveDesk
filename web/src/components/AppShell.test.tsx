@@ -31,8 +31,8 @@ describe("role-based navigation", () => {
     expect(await screen.findByRole("heading", { name: "Cases to handle" })).toBeInTheDocument();
   });
 
-  it("franchisee owners also see insights, and land on the home page", async () => {
-    expect(await navLabels("franchisee_owner")).toEqual(["Home", "Cases to handle", "Cases", "Dashboard", "Segments", "Insights", "Policies", "Help"]);
+  it("franchisee owners also see insights and channels, and land on the home page", async () => {
+    expect(await navLabels("franchisee_owner")).toEqual(["Home", "Cases to handle", "Cases", "Dashboard", "Segments", "Insights", "Channels", "Policies", "Help"]);
     expect(await screen.findByRole("heading", { name: "Home", level: 1 })).toBeInTheDocument();
   });
 
@@ -44,6 +44,7 @@ describe("role-based navigation", () => {
       "Dashboard",
       "Segments",
       "Insights",
+      "Channels",
       "Privacy requests",
       "Policies",
       "Help",

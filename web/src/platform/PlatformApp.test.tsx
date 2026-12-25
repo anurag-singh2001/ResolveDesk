@@ -181,13 +181,13 @@ describe("platform portal", () => {
     expect(screen.getAllByText("100.0%").length).toBeGreaterThan(0);
   });
 
-  it("has no business navigation and a nav of the five portal pages", async () => {
+  it("has no business navigation and a nav of the six portal pages", async () => {
     sessionStorage.setItem(PLATFORM_KEY, JSON.stringify({ token: "plat-tok", expiresAt: null }));
     mockFetch(data);
     renderApp("/platform");
     const nav = await screen.findByRole("navigation", { name: "Platform" });
     expect(within(nav).getAllByRole("link").map((a) => a.textContent)).toEqual([
-      "Health", "Scheduled jobs", "Logs and alerts", "AI performance", "Scenario lab",
+      "Health", "Scheduled jobs", "Logs and alerts", "AI performance", "Scenario lab", "Channel requests",
     ]);
     expect(screen.queryByRole("link", { name: "Cases" })).not.toBeInTheDocument();
   });

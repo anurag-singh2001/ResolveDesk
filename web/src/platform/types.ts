@@ -41,3 +41,10 @@ export interface LabRun {
   pipeline: string; started_at: string | null; finished_at: string | null; message: string;
   comparison: LabComparison | null;
 }
+
+// GET /platform/channel-requests (S23.C2): the one list here that is not an aggregate. It holds
+// the business contact an HQ owner typed in for the platform team; no note, no ids.
+export interface ChannelRequestRow {
+  tenant_slug: string; tenant_name: string; channel_key: string; contact_name: string;
+  contact_email: string | null; contact_phone: string | null; requested_at: string;
+}

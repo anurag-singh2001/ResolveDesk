@@ -57,12 +57,15 @@ Start with `web/src/lib/roles.ts` for navigation and `web/src/App.tsx` for route
 | Support | `/cases`, `/queue`, `/dashboard` | Staff work by assigned scope. Customers see their own cases only. |
 | Business performance | `/insights`, `/segments` | HQ and franchisee owners can open insights. Staff can view segment aggregates independently of growth. `routes_segments.py` suppresses small groups below `small_cell_min` for non-HQ users. |
 | Campaigns | `/growth`, `/growth/calendar`, `/growth/brands` | Require staff and the business feature flag. The brand view also requires HQ. |
+| Channels | `/channels` | HQ and franchisee owners. `routes_channels.py` reads the catalogue from the vertical pack and computes each status in `app/core/channels.py`. Only HQ may post a request. |
 | Policies | `/policies` | `routes_policies.py` scopes document visibility and restricts PDF changes to HQ. |
 | Demo tools | `/demo` | HQ browser view. Check the environment guard around the admin router before debugging an unavailable operation. |
 
 ## Separate the operator from tenant staff
 
 An `hq_owner` manages one business, including its PDF lifecycle and privacy queue. The platform operator has a separate login, signing key, token audience and restricted database access to aggregate views. `app/core/platform_auth.py` rejects tenant tokens on operator routes. Platform tokens omit tenant identity and cannot authorize tenant calls.
+
+The portal's **Channel requests** page (`GET /platform/channel-requests`) is the one platform read that is not an aggregate: it lists the business contact an HQ owner typed into a "we use this" request, through the `platform_channel_requests_v` view.
 
 Platform routes return 404 when required configuration is absent. Inspect `PLATFORM_ADMIN_EMAIL`, `PLATFORM_ADMIN_PASSWORD_HASH`, `PLATFORM_DATABASE_URL` and the separate `PLATFORM_JWT_SECRET` configuration by name only. Scenario execution also requires a distinct writable scratch database. Keep these settings server-side.
 

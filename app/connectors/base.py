@@ -34,6 +34,9 @@ class SendOutcome:
 class Connector(ABC):
     name: ClassVar[str]
     kind: ClassVar[Kind]
+    # True only for a connector that talks to a real provider. Every connector today is a mock,
+    # so nothing can show "Connected" on the Channels page (S23.C1).
+    real: ClassVar[bool] = False
 
 
 class PaymentConnector(Connector):

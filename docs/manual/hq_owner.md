@@ -155,6 +155,26 @@ It also has an **Order** card (items ordered vs received, total, times, outlet, 
 opened, refunds confirmed (count and total), vouchers issued (count and total), median time to
 decision, and the repeat-customer rate (with the number of orders it is based on; under 30 orders it reads **Too few cases to judge**). Money is shown in rupees; **-** means no data yet.
 
+## Channels
+
+**Channels** (menu) shows one card for each system a business like yours may already use:
+delivery apps, your own ordering app, the till (POS), payments, riders, WhatsApp and Google
+reviews. Each card says what ResolveDesk would read there, what it could do, what it cannot do
+and what you would provide. Every card has one status:
+
+| Status | Meaning |
+| --- | --- |
+| Demo data | Sample orders or messages only. No real connection. |
+| Needs approval | The app's owner must also agree before live orders can be read. |
+| Available on request | Not set up. Ask for it with **We use this**. |
+| Connected | Real data is arriving, with the time of the last update. Never shown on demo data. |
+
+Delivery-app cards say that refunds and complaints for those orders stay in the partner app.
+**We use this** opens a short form: a contact name, an email or a phone number, and an optional
+note. It saves the request for the ResolveDesk team; nothing is sent to the app, and the page
+never asks for a password. Afterwards the card shows **Requested on** and the date. Sending
+again on the same day keeps the first request.
+
 ## Growth
 
 Where the business has Growth switched on, a **Growth** menu item appears. It lists outlets whose

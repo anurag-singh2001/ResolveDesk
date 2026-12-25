@@ -3,7 +3,8 @@
 Everything here answers 404 unless the platform admin is configured in the environment. Data
 comes only from the aggregate views through the dedicated DB role (resolvedesk_platform): no
 raw table, no tenant setting, no customer row. Every read writes a platform audit entry
-(actor and route only).
+(actor and route only). One view is not an aggregate: platform_channel_requests_v lists the
+"we use this" requests (S23.C2), with the business contact an HQ owner typed in for the platform.
 """
 
 import re
@@ -137,6 +138,19 @@ class SchedulerRunRow(BaseModel):
     finished_count: int
     duration_ms_total: int
     last_started_at: datetime | None
+
+
+CHANNEL_REQUESTS_PER_TENANT = 100  # newest requests shown per tenant on the platform list
+
+
+class ChannelRequestRow(BaseModel):
+    tenant_slug: str
+    tenant_name: str
+    channel_key: str
+    contact_name: str
+    contact_email: str | None
+    contact_phone: str | None
+    requested_at: datetime
 
 
 def get_platform_engine() -> Engine:
@@ -322,6 +336,26 @@ def scheduler_runs(
         "FROM platform_scheduler_runs_v ORDER BY day, job, status",
     )
     return [SchedulerRunRow(**r) for r in rows]
+
+
+@router.get("/channel-requests")
+def channel_requests(
+    actor: str = Depends(require_platform), engine: Engine = Depends(get_platform_engine)
+) -> list[ChannelRequestRow]:
+    """S23.C2: "we use this" requests from every tenant, newest first. Only the platform owner
+    reads these (tenant users never see the list); nothing is sent anywhere. At most
+    CHANNEL_REQUESTS_PER_TENANT per tenant, so one tenant cannot push the others out."""
+    rows = _read(
+        engine,
+        actor,
+        "GET /platform/channel-requests",
+        "SELECT tenant_slug, tenant_name, channel_key, contact_name, contact_email, "
+        "contact_phone, requested_at FROM ("
+        "SELECT *, row_number() OVER (PARTITION BY tenant_slug ORDER BY requested_at DESC) AS n "
+        "FROM platform_channel_requests_v) latest "
+        f"WHERE n <= {CHANNEL_REQUESTS_PER_TENANT} ORDER BY requested_at DESC",
+    )
+    return [ChannelRequestRow(**r) for r in rows]
 
 
 # --- Scenario lab (S10.1) -----------------------------------------------------------------

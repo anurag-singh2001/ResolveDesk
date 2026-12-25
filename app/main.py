@@ -12,6 +12,7 @@ from app.api import (
     routes_brand_signals,
     routes_case_questions,
     routes_cases,
+    routes_channels,
     routes_data_rights,
     routes_growth,
     routes_growth_calendar,
@@ -102,6 +103,7 @@ def create_app() -> FastAPI:
     app.include_router(routes_offers.router)
     app.include_router(routes_growth.router)
     app.include_router(routes_brand_signals.router)
+    app.include_router(routes_channels.router)
     app.include_router(routes_growth_calendar.router)
     app.include_router(routes_growth_roi.router)
     app.include_router(routes_insights.router)

@@ -42,6 +42,10 @@ The upload path relies on local model files. For a 503 during indexing, check ca
 
 Vertical-pack settings are read from the `vertical_packs` table, so a new pack setting such as `home_group_by` or `privacy_due_soon_days` takes effect after the packs are loaded again with `make seed`. Until then the code falls back to per-outlet rows and a 7-day privacy window.
 
+### Channel requests block removing a user
+
+A "we use this" channel request (`channel_requests`, S23.C2) keeps a foreign key to the HQ user who sent it, and the app role cannot delete requests. A user who sent one therefore cannot be removed from the tenant folder (the loader's delete fails on the key) until the maintenance role clears that user's request rows for the tenant. The audit events stay. Clear only rows the platform owner has already handled.
+
 ## Background work and retention
 
 The in-process scheduler is opt-in through `SCHEDULER_ENABLED`. `app/core/scheduler.py` checks due times after a startup delay. It uses worker threads and renewable leases in `job_leases`. A sleeping host skips ticks, then catches up once. Lease expiry can permit duplicate starts, so preserve idempotency in every job.
