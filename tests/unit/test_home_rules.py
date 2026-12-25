@@ -8,12 +8,14 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 
 from app.api.routes_home import (
+    _Y_CASES,
     NO_PAYOUT_DATA,
     Deductions,
     HomeResponse,
     MoneyWindow,
     NeedsItem,
     _group,
+    _opened_within_week,
     _rank_key,
 )
 from app.core import home as rules
@@ -127,7 +129,7 @@ def test_counts_stay_visible_while_comparisons_say_too_few():
     base = rules.baseline_days(day)
     per_day = {day: {"orders": 6, "late": 2, "complaints": 1, "refunds": 1}}
     per_day |= {d: {"orders": 5} for d in base}  # 20 baseline orders: under the floor
-    row = _group(None, "Small outlet", per_day, day, base)
+    row = _group(None, "Small outlet", per_day, day, base, base[-1])
     assert (row.orders.actual, row.late.actual, row.complaints.actual, row.refunds.actual) == (
         6,
         2,
@@ -143,9 +145,55 @@ def test_counts_stay_visible_while_comparisons_say_too_few():
 def test_a_quiet_day_is_zero_not_missing():
     day = date(2026, 12, 24)
     base = rules.baseline_days(day)
-    row = _group(None, "Quiet", {d: {"orders": 40} for d in base}, day, base)
+    row = _group(None, "Quiet", {d: {"orders": 40} for d in base}, day, base, base[-1])
     assert row.orders.actual == 0 and row.orders.usual.state == "measured"
     assert row.late_share.state == "unknown"  # no orders yesterday: no rate, never 0%
+
+
+def test_weeks_before_the_history_began_are_unknown_not_zero():
+    """Two weeks of history: the two older baseline weeks have no data at all. They must not
+    count as zero days (the median would halve), so the comparison says too few to judge,
+    while the counts stay visible."""
+    day = date(2026, 12, 24)
+    base = rules.baseline_days(day)  # newest first
+    first_day = base[1]  # orders exist from two weeks back only
+    per_day = {day: {"orders": 50}, base[0]: {"orders": 50}, base[1]: {"orders": 50}}
+    assert not rules.history_complete(base, first_day)
+    row = _group(None, "New outlet", per_day, day, base, first_day)
+    assert row.orders.actual == 50 and row.baseline_orders == 100  # above the floor
+    assert row.orders.usual.state == "low_sample" and row.orders.usual.usual_tenths is None
+    assert row.orders.usual.label == rules.TOO_FEW
+    full = _group(
+        None, "Old outlet", per_day | {d: {"orders": 50} for d in base}, day, base, base[-1]
+    )
+    assert full.orders.usual.state == "measured" and full.orders.usual.usual_tenths == 500
+
+
+def test_history_is_complete_only_when_every_baseline_week_is_inside_it():
+    base = rules.baseline_days(date(2026, 12, 24))
+    assert rules.history_complete(base, base[-1])
+    assert rules.history_complete(base, base[-1] - timedelta(days=30))
+    assert not rules.history_complete(base, base[-1] + timedelta(days=1))
+    assert not rules.history_complete(base, None)  # no orders ever: nothing to compare with
+    assert rules.compare(5, [5, 5, 5, 5], 100, complete=False)["state"] == "low_sample"
+
+
+def test_status_questions_are_not_complaints(tenant):
+    pack, _ = _org_settings(tenant)
+    for category in rules.NOT_COMPLAINTS:
+        assert category in pack.issue_categories  # a real pack category, not a guess
+    assert "<> ALL(CAST(:not_complaints AS text[]))" in _Y_CASES
+
+
+def test_fix_this_week_takes_only_signals_opened_in_the_last_seven_days():
+    class S:
+        def __init__(self, days_ago):
+            self.created_at = NOW - timedelta(days=days_ago)
+
+    assert _opened_within_week(S(0), NOW)
+    assert _opened_within_week(S(rules.FIX_WINDOW_DAYS), NOW)
+    assert not _opened_within_week(S(rules.FIX_WINDOW_DAYS + 0.01), NOW)
+    assert _opened_within_week(S(-1), NOW)  # stored in real time, dev clock behind it
 
 
 # --- late rule -----------------------------------------------------------------------------

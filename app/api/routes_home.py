@@ -293,6 +293,12 @@ def _privacy_items(db: Session, now: datetime, within_days: int) -> list[NeedsIt
     return out
 
 
+def _opened_within_week(signal: Signal, now: datetime) -> bool:
+    """A signal opened in the last FIX_WINDOW_DAYS. created_at is stored in real time; one
+    "from the future" under a dev clock behind real time still counts as recent."""
+    return signal.created_at >= now - timedelta(days=rules.FIX_WINDOW_DAYS)
+
+
 def _rank_key(item: NeedsItem) -> rules.NeedsKey:
     return rules.NeedsKey(
         kind=item.kind,
@@ -323,7 +329,15 @@ _Y_ORDERS = (
 _Y_CASES = (
     "SELECT {g} AS grp, " + _LOCAL_DAY.format(col="c.opened_at") + " AS day, count(*) AS n "
     "FROM cases c JOIN transactions t ON t.tenant_id = c.tenant_id AND t.id = c.transaction_id "
-    "WHERE " + _SCOPE + " AND c.opened_at >= :lo AND c.opened_at < :hi GROUP BY 1, 2"
+    "WHERE " + _SCOPE + " AND COALESCE(c.category, '') <> ALL(CAST(:not_complaints AS text[])) "
+    "AND c.opened_at >= :lo AND c.opened_at < :hi GROUP BY 1, 2"
+)
+# The first local day each group (and channel) has any order: baseline weeks before it are
+# unknown, not zero.
+_FIRST_DAY = (
+    "SELECT {g} AS grp, min(" + _LOCAL_DAY.format(col="t.placed_at") + ") AS first "
+    "FROM transactions t WHERE " + _SCOPE + " AND t.status <> 'cancelled' "
+    "AND t.placed_at < :hi GROUP BY 1"
 )
 # Same approximation as /insights: a confirmed refund or voucher is dated by updated_at.
 _REFUNDS = (
@@ -400,15 +414,18 @@ def _group(
     per_day: dict[date, dict[str, int]],
     day: date,
     base: list[date],
+    first_day: date | None = None,
 ) -> YesterdayGroup:
     today = per_day.get(day, {})
     baseline_orders = sum(per_day.get(d, {}).get("orders", 0) for d in base)
+    complete = rules.history_complete(base, first_day)
 
     def count(key: str) -> DayCount:
         values = [per_day.get(d, {}).get(key, 0) for d in base]
         actual = today.get(key, 0)
         return DayCount(
-            actual=actual, usual=Comparison(**rules.compare(actual, values, baseline_orders))
+            actual=actual,
+            usual=Comparison(**rules.compare(actual, values, baseline_orders, complete)),
         )
 
     orders = today.get("orders", 0)
@@ -457,7 +474,7 @@ def _yesterday(
     ):
         add(r.grp, r.day, "orders", r.orders)
         add(r.grp, r.day, "late", r.late)
-    for r in scope.run(db, _Y_CASES, **args):
+    for r in scope.run(db, _Y_CASES, **args, not_complaints=list(rules.NOT_COMPLAINTS)):
         add(r.grp, r.day, "complaints", r.n)
     for r in scope.run(db, _REFUNDS, **args):
         add(r.grp, r.day, "refunds", r.n)
@@ -467,6 +484,12 @@ def _yesterday(
         for d, counts in per_day.items():
             for k, v in counts.items():
                 total.setdefault(d, {})[k] = total.get(d, {}).get(k, 0) + v
+
+    first = {r.grp: r.first for r in scope.run(db, _FIRST_DAY, hi=hi, tz=tz_name)}
+    # The total's history starts with its earliest group: a newer outlet's earlier weeks were
+    # real zero days for the business as a whole.
+    known = [d for d in first.values() if d is not None]
+    total_first = min(known) if known else None
 
     channels = [r.source for r in scope.run(db, _CHANNELS, channel=False, lo=lo, hi=hi)]
     return Yesterday(
@@ -478,8 +501,10 @@ def _yesterday(
         baseline_days=base,
         late_after_minutes=late_mins[0],
         min_sample=MIN_SAMPLE,
-        groups=[_group(gid, name, acc[gid], day, base) for gid, name in scope.groups],
-        total=_group(None, "Total", total, day, base),
+        groups=[
+            _group(gid, name, acc[gid], day, base, first.get(gid)) for gid, name in scope.groups
+        ],
+        total=_group(None, "Total", total, day, base, total_first),
     )
 
 
@@ -556,10 +581,10 @@ def home(
 
     if not growth:
         fix = FixThisWeek(state="module_off")
-    elif not signals:
+    elif not (recent := [s for s in signals if _opened_within_week(s, now)]):
         fix = FixThisWeek(state="none")
     else:
-        top = signals[0]
+        top = recent[0]
         fix = FixThisWeek(
             state="signal",
             signal=FixSignal(

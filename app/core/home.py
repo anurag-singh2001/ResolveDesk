@@ -21,6 +21,12 @@ DEFAULT_GROUP_BY = "location"
 DEFAULT_DUE_SOON_DAYS = 7
 MAX_DUE_SOON_DAYS = 90  # sanity bound on the setting, like the privacy target itself
 # Within the same deadline, the order kinds are listed in: a person's money decision first.
+# Case categories that are questions, not complaints: "Complaints" leaves them out. A generic
+# category every pack lists, never a tenant name.
+NOT_COMPLAINTS = ("status_question",)
+# "Fix this week" shows only a signal opened within this many days; an older one is no longer
+# this week's news (owner answer, 25 December 2026).
+FIX_WINDOW_DAYS = 7
 KIND_ORDER = {"privacy_request": 0, "campaign_approval": 1, "approval": 2, "signal": 3}
 
 
@@ -93,14 +99,24 @@ def format_tenths(tenths: int) -> str:
     return f"{sign}{whole}" if frac == 0 else f"{sign}{whole}.{frac}"
 
 
-def compare(actual: int, baseline: Sequence[int], baseline_orders: int) -> dict[str, Any]:
+def history_complete(base: Sequence[date], first_day: date | None) -> bool:
+    """True only when every baseline day is on or after the first day with data. A week before
+    the group (or channel) had any orders is unknown, not zero, so it must never pull the median
+    down (rule 7): with any such week the comparison says "too few to judge"."""
+    return first_day is not None and all(d >= first_day for d in base)
+
+
+def compare(
+    actual: int, baseline: Sequence[int], baseline_orders: int, complete: bool = True
+) -> dict[str, Any]:
     """Yesterday's count against the median of the baseline days.
 
     The count itself is always shown by the caller. Only this comparison says "too few to
-    judge", when the baseline days together had fewer than MIN_SAMPLE orders: a small outlet
-    still sees what happened, but no "up 50%" from a handful of orders."""
+    judge": when the baseline days together had fewer than MIN_SAMPLE orders, or when some of
+    them fall before the data's history began (`complete` False). A small or new outlet still
+    sees what happened, but no "up 50%" from a handful of orders or from weeks with no data."""
     usual = median_tenths(baseline)
-    if baseline_orders < MIN_SAMPLE or usual is None:
+    if not complete or baseline_orders < MIN_SAMPLE or usual is None:
         return {
             "state": "low_sample",
             "usual_tenths": None,
