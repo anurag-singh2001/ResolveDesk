@@ -8,7 +8,9 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_tenant_context, not_found, tenant_db
 from app.core.models import Brand, Fulfilment, LineItem, Location, Transaction
+from app.core.settings_resolver import effective_settings
 from app.core.tenancy import TenantContext
+from app.engine.eligibility import is_aggregator_order
 
 router = APIRouter(tags=["orders"])
 
@@ -23,6 +25,10 @@ class OrderOut(BaseModel):
     placed_at: datetime
     total_paise: int
     status: str
+    # Read-only channel: where the order was placed (transactions.source), and whether that is
+    # a third-party delivery app, which refunds the order itself (eligibility.is_aggregator_order).
+    source: str
+    via_delivery_app: bool
 
 
 class LineItemOut(BaseModel):
@@ -40,7 +46,22 @@ class OrderDetailOut(OrderOut):
     completed_at: datetime | None = None
 
 
-def _order_out(t: Transaction, brand_name: str, location_name: str) -> dict:
+class _Channels:
+    """is_aggregator_order per order, resolving effective settings once per brand/location."""
+
+    def __init__(self, db: Session):
+        self.db, self.cache = db, {}
+
+    def via_delivery_app(self, t: Transaction) -> bool:
+        key = (t.brand_id, t.location_id)
+        if key not in self.cache:
+            self.cache[key] = effective_settings(
+                self.db, brand_id=t.brand_id, location_id=t.location_id
+            )
+        return is_aggregator_order(t, self.cache[key])
+
+
+def _order_out(t: Transaction, brand_name: str, location_name: str, channels: _Channels) -> dict:
     return {
         "id": t.id,
         "external_ref": t.external_ref,
@@ -51,6 +72,8 @@ def _order_out(t: Transaction, brand_name: str, location_name: str) -> dict:
         "placed_at": t.placed_at,
         "total_paise": t.total_paise,
         "status": t.status,
+        "source": t.source,
+        "via_delivery_app": channels.via_delivery_app(t),
     }
 
 
@@ -75,7 +98,8 @@ def list_orders(
         .order_by(Transaction.placed_at.desc(), Transaction.id)
         .limit(limit)
     )
-    return [OrderOut(**_order_out(*r)) for r in rows]
+    channels = _Channels(db)
+    return [OrderOut(**_order_out(*r, channels)) for r in rows]
 
 
 @router.get("/orders/{order_id}")
@@ -93,7 +117,7 @@ def get_order(
     )
     fulfilment = db.scalar(select(Fulfilment).where(Fulfilment.transaction_id == order.id))
     return OrderDetailOut(
-        **_order_out(*row),
+        **_order_out(*row, _Channels(db)),
         promised_at=fulfilment.promised_at if fulfilment else None,
         completed_at=fulfilment.completed_at if fulfilment else None,
         items=[

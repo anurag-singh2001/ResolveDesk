@@ -125,6 +125,8 @@ cp env.example .env        # fill in the Neon URLs, GEMINI_API_KEY / GROQ_API_KE
 make db-check              # connects, and checks the app role cannot bypass RLS
 make migrate
 make seed TENANT=all       # both tenants + a synthetic order history (SEED=42)
+make demo-refresh          # before a demo: adds orders up to today + a few delivery-app orders
+                           # (dev only, additive, safe to repeat; never reseeds)
 make api                   # terminal 1: API on :8000
 make web-install web       # terminal 2: web app on http://localhost:5173
 ```

@@ -44,6 +44,7 @@ afterwards.
 | Finish or reconcile interrupted payouts | `make sweep` (or Demo controls → Run sweeper) |
 | Clear mock provider records | delete `var/mock_state.json` and restart the API |
 | Reload tenant settings/policies only | `make refresh` (dev) |
+| Bring demo orders up to today (additive, dev only) | `make demo-refresh` |
 | Reload all demo data (destructive) | `make seed TENANT=all` |
 | Simulated clock back to now | Demo controls → Reset clock (Reset demo there is disabled on purpose; use `make seed`) |
 | Retention job | `make retention` (dry run, counts only); `make retention APPLY=1` redacts |
@@ -55,6 +56,22 @@ orders instead. Add them with `APP_ENV=dev uv run python -m scripts.seed_missing
 with external references starting `DMISS-`, for every tenant folder. It creates no cases,
 proposals or money movement, and running it again skips rows that already exist. Never approve
 the completed read-only demo order `DEMO-BELL-01`.
+
+**Before a demo, run `make demo-refresh`.** The seeded history ends on a fixed date, so the 30-day
+views (Insights, the default Dashboard period) would otherwise be empty. The script
+(`scripts/seed_recent_activity.py`, dev only, refuses with `CI` set) only adds rows:
+
+- Recent orders from the day after the newest history order up to now, at most 45 days, made by
+  the simulator for existing customers with the same volumes and planted problems. Order numbers
+  start `RCT<yymmdd>-`. The planted repeat drop covers the last 21 days, so the growth signal
+  still fires; the script prints the repeat-rate reading for each planted location.
+- Six delivery-app orders (`AGG-001` to `AGG-006`) for the demo customers through the sources in
+  the `aggregator_order_sources` setting (Swiggy, Zomato): late, missing item and wrong item. A
+  report on one gives a voucher or goes to a person, never a refund.
+
+A second run the same day inserts nothing; a run on a later day adds only the new days. It
+creates no cases, proposals or money movement and never updates or deletes a row. Run it after
+`seed_missing_item_orders` or before, in any order: `DMISS-` and `AGG-` orders never move the window.
 
 ## Tests
 

@@ -28,6 +28,8 @@ Selecting a bell entry or **Mark all as read** stores opaque update IDs in brows
 
 In `web/src/pages/ReportProblemPage.tsx` a customer selects an issue on `/orders/:orderId/report`. A category triggers `GET /orders/{order_id}/remedy-options`. The server calculates eligible options, amounts and timing. The form sends the selected remedy, category and message to `POST /cases`. Free text sends a null category.
 
+`GET /orders` and `GET /orders/{id}` also return the read-only channel: `source` (the order's `transactions.source`) and `via_delivery_app`, which is `is_aggregator_order` from `app/engine/eligibility.py` with the order's effective settings, so the label can never disagree with the refund rule. The customer's order cards (`ChannelBadge`) and the staff case page's Order card show it.
+
 `app/api/routes_cases.py` checks identity and mode. `app/engine/cases.py` locks the customer and checks for an active case on that order. Active states are `open`, `investigating`, `awaiting_info`, `awaiting_approval` and `executing`. A repeat report reuses the case, recording messages up to the 50-message limit. A reply during `awaiting_info` schedules a resume.
 
 - **Categorized report.** `resolver.py` uses business rules directly, including when agent mode is enabled. `ENGINE_MODE=deterministic` is the default and returns 422 for a missing category.

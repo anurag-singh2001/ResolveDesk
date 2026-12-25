@@ -27,7 +27,7 @@ gone or expired: clear it and go to the login page with "Your session has ended"
 `privacy_request` is a normal category slug in `/meta/categories`. A case opened with it is `escalated` at once, has no proposal, and its `message` is a template naming the privacy contact and an internal response date (never described as statutory). Staff `/cases/{id}/events` gain `grievance.due_soon` (payload `{target_days, internal_target_on}`) once the case is open past 75% of the target; customer text is unchanged.
 
 ## Orders (customers: their own; staff: in scope)
-| GET | `/orders?limit=` | any | – | `[{id, external_ref, brand_id, location_id, brand_name, location_name, placed_at, total_paise, status}]` (`brand_name`, `location_name` NEW) |
+| GET | `/orders?limit=` | any | – | `[{id, external_ref, brand_id, location_id, brand_name, location_name, placed_at, total_paise, status, source, via_delivery_app}]` (`brand_name`, `location_name` NEW; `source` is the order channel, `via_delivery_app` true when that channel is a third-party delivery app that refunds the order itself, S22) |
 | GET | `/orders/{id}` | any | – | the above + `items: [{sku, name, quantity, quantity_fulfilled, total_paise}]`, `promised_at`, `completed_at`. 404 if not visible |
 
 ## Cases

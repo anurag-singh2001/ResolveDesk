@@ -34,6 +34,12 @@ sweep:
 seed:
 	uv run python -m scripts.seed $(TENANT) --seed $(SEED)
 
+# Dev only, additive: bring demo orders up to today and add a few delivery-app orders. Never
+# rewrites or deletes data; a rerun the same day adds nothing (scripts/seed_recent_activity.py).
+.PHONY: demo-refresh
+demo-refresh:
+	uv run python -m scripts.seed_recent_activity --seed $(SEED)
+
 .PHONY: pdf-retention
 pdf-retention:
 	uv run python -m scripts.pdf_retention

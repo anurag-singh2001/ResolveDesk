@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { api } from "../api/endpoints";
 import type { Order } from "../api/types";
-import { OrderStatusBadge } from "../components/badges";
+import { ChannelBadge, OrderStatusBadge } from "../components/badges";
 import { OrderCaseUpdates, OrderUpdatesNotice } from "../components/OrderCaseUpdates";
 import { Card, EmptyState, ErrorState, Loading, PageHeader } from "../components/ui";
 import { formatDateTime } from "../lib/format";
@@ -39,6 +39,11 @@ export function OrdersPage() {
                     </div>
                     <OrderStatusBadge status={o.status} />
                   </div>
+                  {o.source && (
+                    <div className="mt-2">
+                      <ChannelBadge source={o.source} viaDeliveryApp={o.via_delivery_app} />
+                    </div>
+                  )}
                   <div className="mt-4 flex flex-wrap items-end justify-between gap-2">
                     <span className="font-mono text-xs tabular-nums text-muted-foreground">{formatDateTime(o.placed_at)}</span>
                     <span className="font-mono text-base tabular-nums text-foreground">{formatPaise(o.total_paise)}</span>

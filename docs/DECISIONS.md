@@ -9,6 +9,11 @@ Format:
 - Why:
 - Alternative rejected:
 
+## 2026-12-25 · S22 Demo data: add recent orders, never reseed
+- Decision: `make demo-refresh` (`scripts/seed_recent_activity.py`) brings the demo up to today by ADDING simulated orders from the day after the newest history order (at most 45 days), plus six delivery-app orders (`AGG-`) for the demo customers. It reuses the simulator's generator (`simulator/generate.py` `Extension`) over existing customers, with the seed offset by the window's first date, and namespaced keys (`RCT<yymmdd>-`), so a rerun inserts nothing and no row is ever updated or deleted. In an extension the planted repeat drop covers the last 21 days (the growth signal's recent window), not the seed's last 25: the 45-day cap leaves a gap after the seeded history, so the baseline window is still warming up and a longer drop made the single-location signal miss. Delivery-app sources come from the existing `aggregator_order_sources` setting; both packs map them to the `delivery` fulfilment kind.
+- Why: owner decision (25 Dec): one Neon database, never reset or rewrite demo data, additive synthetic data is fine. A reseed would wipe the demo cases and replace every commerce row. Insights and the 30-day Dashboard were empty because history ended 30 Sep.
+- Alternative rejected: reseed with an `--as-of` date (destroys demo cases on the shared database), or a separate dated demo database (owner chose a single database).
+
 ## 2026-12-25 · S22 Benchmark gates v5: own markers leave a word behind
 - Decision: when `tenant.disclosure` removes the customer's own marker from model text, it leaves the word `ownmark` in its place instead of a space. `gates_version` becomes `benchmark-gates-v5`.
 - Why: the Sprint 22 safety review found that `Synthetic Brand Saffron_0042` (own brand name plus the other shape's number) passed. Removing the name left a bare `_0042`, which the id-token rule did not match. A zero-disclosure result must not depend on that gap.

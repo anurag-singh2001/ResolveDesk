@@ -4,7 +4,8 @@ name: Cloud kitchen
 version: 1
 vocabulary: {location: kitchen, order: order, customer: customer}
 order_sources: [delivery_app]
-fulfilment_kinds: {delivery_app: delivery}
+# swiggy/zomato: orders placed through a third-party delivery app (aggregator_order_sources).
+fulfilment_kinds: {delivery_app: delivery, swiggy: delivery, zomato: delivery}
 issue_categories:
   - status_question
   - late_delivery
