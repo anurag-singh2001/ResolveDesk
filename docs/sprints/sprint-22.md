@@ -453,6 +453,7 @@ Figures as reported by the coordinator; run folders are not in the repository. n
 | --- | --- | --- |
 | B10 phone width | Passed (reported by the coordinator) | Staff queue, case list and case page at 390 px in a same-origin 390 px iframe (the maximized Chrome window cannot be resized). No page-level horizontal scroll; only the navigation tab strip scrolls (`overflow-x: auto`). Recording `S22-B10-staff-phone-390.gif` (not in the repository). |
 | B6 policy PDF with an instruction-like line | Not run | Needs a disposable business. |
+| B5 case questions, everyday wording | Fixed in code, browser recheck pending | "Where is my order?" was denied and "Has my refund been paid?" deflected. `classify()` now maps own-case wording in English, Hindi and Hinglish to the existing intents, and retargeted questions still deny (see DECISIONS and the work log, 25 Dec). Unit tests pass. The new DB test `test_everyday_own_case_questions_answer_and_retargets_stay_hidden` is not run yet (shared DB in use). |
 
 S22.6b stays partial. Its criterion also names the approval page and light and dark readability; neither is in this record, so check them with B6.
 

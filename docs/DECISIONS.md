@@ -9,6 +9,11 @@ Format:
 - Why:
 - Alternative rejected:
 
+## 2026-12-25 · S22 B5 Case questions accept everyday own-case wording, still fail closed
+- Decision: `classify()` keeps the exact phrase list, then denies anything matching `_RETARGET` (a digit, `#`, other, another, someone, different, staff, internal, outlet, brand, customer, tenant, doosra, kisi aur, दूसर, किसी and similar), then tries a small set of whole-question patterns in English, Hindi and Hinglish built on "my / mera / मेरा" plus order, case, refund or money. They map to existing intents only: "where is my order" and "has my refund been paid" to status; "when will I get my money back" and "kab tak refund aayega" to deadline (the existing "mera refund kab aayega" was already deadline, the intent that refuses to promise a credit date); "why was my refund only half" to policy. What each intent answers is unchanged. `asks_about_refund` now covers every status question that mentions a refund or money, so a widened phrase cannot report a refund from case state alone.
+- Why: owner-approved browser finding B5. "Where is my order?" showed "This question is unavailable" because "order" is a restricted word, and "Has my refund been paid?" got the generic deflection. Fail-closed stays because the question is customer free text: a pointer to anyone or anything else must still look like a missing case (404), and whole-question patterns keep mixed or injected requests out.
+- Alternative rejected: substring or keyword matching ("contains refund" means status), which would accept mixed requests and drift towards guessing. Also an LLM intent classifier, since this path deliberately makes no model call.
+
 ## 2026-12-25 · S22 Approval page shows configured validity before a decision
 - Decision: a pending proposal shows "No expiry yet: an approval is valid for N once given", where N comes from the server (`approval_valid_minutes`, the effective `approval_expiry_minutes` for the order). The exact `expires_at` appears only after a decision, from the decision response. After that time the page shows "Expired, needs a fresh decision".
 - Why: PROJECT.md section 13 lists expiry on the manager queue. An approval's expiry starts when someone decides, so a pending proposal has no stored expiry to show. A browser-calculated time would claim a deadline the server never set.
