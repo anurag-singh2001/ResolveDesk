@@ -2,6 +2,13 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-25 · S22 Demo-check growth signal and more free benchmark models
+
+- **Change** — `make demo-check` adds a `growth signal` row per tenant whose `growth` feature flag row is on (read from `feature_flags`, as the Growth API does): PASS with "n of m location(s) flagged", WARN "no growth signal" with `make demo-refresh` as the fix, N/A when the flag is off (N/A never fails the run). It reuses `data_as_of` and `readings` from `app/modules/growth/signals.py` inside the same read-only tenant session; nothing is stored. The unused late and missing-item counts now leave out delivery-app orders, using the refund rule's own `is_aggregator_order` on the order's effective settings; they are reported in a separate `unused delivery-app orders` info row. The benchmark-only OpenRouter allowlist adds `prime-intellect/intellect-4:free` (PrimeIntellect), `nvidia/nemotron-3.5-super-vl:free` (Nvidia) and `liquid/lfm-3-1.7b:free` (Liquid, classifier only), re-verified on the public models API.
+- **Why** — The Growth demo starts from a flagged location, so the preflight should say when none is. Delivery-app orders can never be refunded by us, so they are not ready for the refund flows. All three earlier free ids were rate-limited upstream all day, and two share one upstream.
+- **Verification** — `tests/unit/test_demo_check.py` (growth PASS/WARN/N/A, reads skipped when the flag is off or missing, same session, delivery-app exclusion per vertical pack including a source added by setting) and the updated allowlist test in `tests/unit/test_llm_openrouter.py`. The static no-writes test still passes. Unit suite and ruff clean. No DB suites or live model calls were run.
+- **Next** — Run `make demo-check` against the demo DB to see the growth row live. Try one smoke-v1 run on a new OpenRouter id when the free quota allows.
+
 ## 2026-12-25 · S22 Review fixes for the demo builds
 
 - **Change** — The approval card reads the case status with `GET /cases/{id}?contact=false`, which leaves out the customer block, so opening an approval no longer records a contact view. `make demo-check` stops before any tenant read if the database role can bypass RLS. The ops panel says when the per-location breakdown is loading or failed, instead of showing an empty table. `read_only_tenant_session` documents that callers must not commit. The read-only DB test now matches the read-only error.

@@ -895,3 +895,9 @@ The owner approved every recommendation in docs/research/owner-decisions-money-p
 - Decision: the uplifted cap is `max(replaced refund, floor_to_rupee(replaced × (100 + pct) // 100))`, integer paise only, computed in one function (`app/core/money.py` `uplift_cap_paise`, called by `replacement_cap_paise`). A ₹230 refund at 15% gives ₹264.00 (not ₹264.50); a ₹34.50 refund at 10% gives ₹37.00; a ₹10.50 refund at 1% floors to ₹10.00, below the refund, so the cap is the refund itself, ₹10.50. The replacement range keeps 1-paisa steps so the exact refund stays selectable. Validation, the switch range, the "above the refund needs a second approver" check and the resolver's sizing all read this one function.
 - Why: owner decision. A whole-rupee top is a simpler number for customers and staff, and rounding down never exceeds the exact approved uplift. The floor at the refund keeps an equal-value switch possible for small refunds.
 - Alternative rejected: the exact paise value (₹264.50), which matched the percentage but gave customers an odd amount and disagreed with the S22.4 criterion.
+
+## 2026-12-25 — Three more OpenRouter `:free` benchmark models from other upstream providers
+
+- Decision: the benchmark-only OpenRouter allowlist (`evals/benchmark/candidates.py`) adds `prime-intellect/intellect-4:free` (upstream PrimeIntellect), `nvidia/nemotron-3.5-super-vl:free` (Nvidia) and `liquid/lfm-3-1.7b:free` (Liquid, classifier only). All accept `structured_outputs`, verified on the public models API the same day.
+- Why: the three earlier ids returned 429 "rate-limited upstream" all day on 25 Dec, and two of them share one upstream. Ids from different upstreams give a run something to try when one is congested. The guard is unchanged: OpenRouter is never an app provider and only allowlisted `:free` ids run.
+- Alternative rejected: `openrouter/free` (the router picks the model, so runs are not reproducible), and buying credits (no paid budget approved).

@@ -27,7 +27,14 @@ from evals.benchmark import __main__ as cli
 from evals.benchmark import candidates, labels, runner
 
 KEY = "or-test-key-not-real"
-SHORTLIST = {"z-ai/glm-5.3:free", "google/gemma-4-31b-it:free", "google/gemma-4-26b-a4b-it:free"}
+SHORTLIST = {
+    "z-ai/glm-5.3:free",
+    "google/gemma-4-31b-it:free",
+    "google/gemma-4-26b-a4b-it:free",
+    "prime-intellect/intellect-4:free",
+    "nvidia/nemotron-3.5-super-vl:free",
+    "liquid/lfm-3-1.7b:free",
+}
 
 
 def settings(**kw) -> Settings:
@@ -165,6 +172,8 @@ def test_free_tier_allowlist_is_exactly_the_shortlist():
     allowed = candidates.FREE_TIER_MODELS["openrouter"]
     assert allowed == SHORTLIST
     assert all(m.endswith(":free") for m in allowed)
+    # Spread over upstream vendors (id prefix), so one rate-limited upstream is not all of them.
+    assert len({m.split("/", 1)[0] for m in allowed}) >= 5
     assert "openrouter" in candidates.LIVE_PROVIDERS
     assert {"stub", *candidates.LIVE_PROVIDERS} == benchmark_results.PROVIDERS
 
@@ -199,7 +208,7 @@ def test_missing_key_is_provider_not_configured():
     [
         "z-ai/glm-5.3",  # the paid variant of a shortlisted model
         "openai/gpt-4o",
-        "liquid/lfm-3-1.7b:free",  # free but not shortlisted
+        "particle-ai/particle-1:free",  # free but not shortlisted
         "openrouter/free",  # router: not reproducible
         "z-ai/glm-5.3:free:extended",
     ],

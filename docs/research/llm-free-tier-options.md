@@ -82,3 +82,20 @@ This list comes from the public `GET https://openrouter.ai/api/v1/models`: 489 m
 | openrouter/free | 200,000 | yes | yes | not usable: the router picks a model, so runs are not reproducible |
 
 Shortlist for S22.3: `glm-5.3:free` and `gemma-4-31b-it:free` for main, and `gemma-4-26b-a4b-it:free` for the classifier. Use the `smoke-v1` set or split `core-v1` across days, because the free tier allows 50 requests a day without credits. Synthetic data only: free endpoints may log prompts.
+
+## Re-check and allowlist additions (25 December 2026, later the same day)
+
+All three allowlisted ids (`z-ai/glm-5.3:free`, `google/gemma-4-31b-it:free`, `google/gemma-4-26b-a4b-it:free`) answered 429 "rate-limited upstream" all day. Two of them share one upstream (Google AI Studio), so one congested upstream blocked most of the list.
+
+Re-verified against the public `GET https://openrouter.ai/api/v1/models` (no key) and each model's `GET /api/v1/models/<id>/endpoints`: 14 ids end in `:free`. Those with `structured_outputs` in `supported_parameters` and their single upstream provider:
+
+| Model id | Upstream provider | `structured_outputs` / `response_format` | Endpoint status | Added | Role |
+| --- | --- | --- | --- | --- | --- |
+| prime-intellect/intellect-4:free | PrimeIntellect | yes / yes | 0 (normal), 30 min uptime ~96% | yes | main |
+| nvidia/nemotron-3.5-super-vl:free | Nvidia | yes / yes | -2 (degraded at check time), uptime 100% | yes | main |
+| liquid/lfm-3-1.7b:free | Liquid | yes / yes | 0 (normal) | yes | classifier only (1.7B, too small for policy reasoning) |
+| particle-ai/particle-1:free | Particle AI | yes / yes | 0 | no: cap of 3; nothing known about the model | - |
+| z-ai/glm-5.3:free | Decart | yes / yes | 0 | already listed | main |
+| google/gemma-4-31b-it:free, google/gemma-4-26b-a4b-it:free | Google AI Studio | no / yes | 0 | already listed | main / classifier |
+
+Why these three: each is served by an upstream that none of the existing three use, so a 429 from one upstream leaves others to try; all three accept strict structured output. Nemotron was already on the 25 December shortlist as a main candidate. Hindi and Hinglish quality is still unknown for all of them, and the 50 requests a day limit still applies across all free models. The benchmark-only guard is unchanged: OpenRouter cannot be selected for an app role, and only allowlisted `:free` ids run.

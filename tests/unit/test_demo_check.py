@@ -105,7 +105,9 @@ def test_missing_demo_customers_are_reported():
     assert dc.customers_check(facts(customers_found=0)).status == "FAIL"
 
 
-def row(settings, minutes_late, *, cause=None, short=False, customer=0, completed=True):
+def row(
+    settings, minutes_late, *, cause=None, short=False, customer=0, completed=True, source=None
+):
     placed = NOW - timedelta(days=2)
     promised = placed + timedelta(minutes=30)
     return dc.OrderRow(
@@ -116,6 +118,7 @@ def row(settings, minutes_late, *, cause=None, short=False, customer=0, complete
         completed_at=promised + timedelta(minutes=minutes_late) if completed else None,
         delay_cause=cause,
         short_items=short,
+        source=source,
     )
 
 
@@ -295,3 +298,139 @@ def test_script_issues_no_writes():
     for pattern in (r"session\.(add|add_all|merge|flush|commit|delete)\(",
                     r"\binsert\(", r"\bupdate\(", r"\bdelete\("):  # fmt: skip
         assert not re.search(pattern, src), pattern
+
+
+# ---------------------------------------------------------------- growth signal (S22)
+
+
+@pytest.mark.parametrize(
+    ("growth", "status"),
+    [
+        (dc.GrowthFacts(enabled=True, locations=3, flagged=1), "PASS"),
+        (dc.GrowthFacts(enabled=True, locations=3, flagged=0), "WARN"),
+        (dc.GrowthFacts(enabled=True, locations=0, flagged=0), "WARN"),
+        (dc.GrowthFacts(enabled=False), "N/A"),
+    ],
+)
+def test_growth_signal_check(growth, status):
+    check = by_name(dc.tenant_checks(facts(growth=growth), NOW))["growth signal"]
+    assert check.status == status
+    if status == "WARN":
+        assert check.detail.startswith("no growth signal")
+        assert "make demo-refresh" in check.hint
+    if status == "PASS":
+        assert check.detail == "1 of 3 location(s) flagged by the repeat-rate signal"
+
+
+def test_growth_check_absent_when_not_gathered():
+    assert "growth signal" not in by_name(dc.tenant_checks(facts(), NOW))
+
+
+def test_growth_na_does_not_fail_and_is_counted_apart():
+    checks = dc.tenant_checks(facts(growth=dc.GrowthFacts(enabled=False)), NOW)
+    assert dc.exit_code(checks) == 0
+    assert dc.render(checks).splitlines()[-1].endswith(", 1 n/a")
+
+
+class _FlagSession:
+    def __init__(self, enabled):
+        self.enabled = enabled
+
+    def scalar(self, *a, **k):
+        return self.enabled
+
+
+def _reading(flagged: bool):
+    return SimpleNamespace(flagged=flagged)
+
+
+def test_gather_growth_reuses_the_signal_reads(monkeypatch):
+    calls = []
+    as_of = NOW - timedelta(hours=12)
+
+    def fake_as_of(session, tid, now):
+        calls.append(("as_of", tid, now))
+        return as_of
+
+    def fake_readings(session, tid, at):
+        calls.append(("readings", tid, at))
+        return [_reading(True), _reading(False), _reading(True)]
+
+    monkeypatch.setattr(dc.growth_signals, "data_as_of", fake_as_of)
+    monkeypatch.setattr(dc.growth_signals, "readings", fake_readings)
+    tid = dc.uuid.uuid4()
+    got = dc.gather_growth(_FlagSession(True), tid, NOW)
+    assert got == dc.GrowthFacts(enabled=True, locations=3, flagged=2)
+    assert calls == [("as_of", tid, NOW), ("readings", tid, as_of)]
+
+
+@pytest.mark.parametrize("flag", [False, None])  # off, or no flag row at all
+def test_gather_growth_skips_reads_when_flag_off(monkeypatch, flag):
+    def boom(*a, **k):
+        raise AssertionError("signal read with growth off")
+
+    monkeypatch.setattr(dc.growth_signals, "data_as_of", boom)
+    monkeypatch.setattr(dc.growth_signals, "readings", boom)
+    assert dc.gather_growth(_FlagSession(flag), dc.uuid.uuid4(), NOW) == dc.GrowthFacts(False)
+
+
+def test_db_checks_add_the_growth_row_from_the_same_session(monkeypatch):
+    folder = Path("tenants") / sorted(p.name for p in Path("tenants").iterdir() if p.is_dir())[0]
+    sessions = []
+
+    class Result:
+        def one(self):
+            return (False, False)
+
+    class FakeSession:
+        def execute(self, *a, **k):
+            return Result()
+
+        def __enter__(self):
+            sessions.append(self)
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    seen = []
+    monkeypatch.setattr(dc, "read_only_tenant_session", lambda tid, engine: FakeSession())
+    monkeypatch.setattr(dc, "gather_tenant", lambda session, business, emails, now: facts())
+
+    def fake_growth(session, tid, now):
+        seen.append(session)
+        return dc.GrowthFacts(enabled=True, locations=2, flagged=0)
+
+    monkeypatch.setattr(dc, "gather_growth", fake_growth)
+    checks = by_name(dc.db_checks(object(), [folder], NOW))
+    assert checks["growth signal"].status == "WARN"
+    assert seen == sessions  # one read-only session per tenant, shared
+
+
+@pytest.mark.parametrize("pack", PACKS)
+def test_delivery_app_orders_are_not_ready_for_refund_flows(pack):
+    """Uses the refund rule's own channel test, so a source added by setting counts too."""
+    s = {**pack_settings(pack), "aggregator_order_sources": ["NewApp"]}
+    late = remedy_threshold(s) + 5
+    floor = sorted(dc_floor())[0]
+    rows = [
+        row(s, late, customer=0, short=True),  # own channel: counts
+        row(s, late, customer=0, short=True, source=floor.upper()),  # floor delivery app
+        row(s, late, customer=1, short=True, source=" newapp "),  # added by setting
+        row(s, late, customer=1, source="web"),
+    ]
+    assert dc.count_unused(rows, 2) == ([1, 1], [1, 0])
+    assert dc.count_delivery_app(rows, 2) == [1, 1]
+
+
+def dc_floor():
+    from app.engine.eligibility import AGGREGATOR_SOURCES_FLOOR
+
+    return AGGREGATOR_SOURCES_FLOOR
+
+
+def test_delivery_app_count_is_reported_apart():
+    checks = by_name(dc.tenant_checks(facts(unused_aggregator=[2, 0]), NOW))
+    info = checks["unused delivery-app orders"]
+    assert info.status == "PASS" and "c1=2, c2=0" in info.detail
+    assert "unused delivery-app orders" not in by_name(dc.tenant_checks(facts(), NOW))

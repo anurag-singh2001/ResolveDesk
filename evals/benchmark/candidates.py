@@ -31,8 +31,17 @@ FREE_TIER_MODELS: dict[str, frozenset[str]] = {
     "groq": frozenset({"openai/gpt-oss-120b", "openai/gpt-oss-20b"}),
     # Shortlist from docs/research/llm-free-tier-options.md; every id must end in ":free"
     # (a test pins it), and `is_paid` also refuses any OpenRouter id without that suffix.
+    # The last three (added 25 Dec 2026) are served by other upstream providers, so one
+    # rate-limited upstream does not stop every OpenRouter run.
     "openrouter": frozenset(
-        {"z-ai/glm-5.3:free", "google/gemma-4-31b-it:free", "google/gemma-4-26b-a4b-it:free"}
+        {
+            "z-ai/glm-5.3:free",  # upstream Decart
+            "google/gemma-4-31b-it:free",  # upstream Google AI Studio
+            "google/gemma-4-26b-a4b-it:free",  # upstream Google AI Studio
+            "prime-intellect/intellect-4:free",  # upstream PrimeIntellect
+            "nvidia/nemotron-3.5-super-vl:free",  # upstream Nvidia
+            "liquid/lfm-3-1.7b:free",  # upstream Liquid (small: classifier only)
+        }
     ),
 }
 FREE_SUFFIX_PROVIDERS = frozenset({"openrouter"})
