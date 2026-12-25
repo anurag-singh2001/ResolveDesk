@@ -18,6 +18,19 @@ showing it to anyone.
 4. Optional, for the platform portal: set the four platform variables from the RUNBOOK and run
    `APP_ENV=dev uv run python -m scripts.seed_portal_demo` once. Those portal rows are labelled
    demo data; they are not real activity.
+5. **Run `make demo-check` before a client demo.** It is read-only and prints PASS, WARN or FAIL
+   per business with a one-line fix: order data freshness (whether the 30-day views will be
+   empty), an unused late order and an unused missing-item order for the demo customers,
+   fair-use room, stuck cases and payments, the database role, chaos and clock, and whether each
+   LLM provider is configured. `make demo-check ARGS=--probe` also sends each provider one tiny
+   synthetic prompt. Fix every FAIL before the demo. Chaos and the clock live in the API process,
+   so press **Reset** on **Demo controls** (or restart the API) whatever the check says.
+
+**Rehearsing changes live behaviour.** Fair use stops auto-approval once a customer has had
+`fair_use_max_grants_30d` refunds or vouchers approved in 30 days (3 by default), counting both
+rule and person approvals. Rehearse an auto-approved voucher more often than that with one
+customer and, in the demo, the same voucher waits for a person instead. Orders that already have
+a case stay used. Rehearse with the other demo customer, or check `make demo-check` afterwards.
 
 Accounts used:
 
@@ -42,7 +55,11 @@ Accounts used:
    it reads *Processing*, never paid.
 2. **Voucher, auto-approved (BrewCo, browser-checked).**
    *Dev P.* → report, pick **Quality**, "My cappuccino was lukewarm and tasted burnt" → ₹100 voucher,
-   under the ₹150 auto-approve cap → **Confirmed**, "Your voucher worth ₹100.00 has been issued."
+   within BrewCo's ₹100 auto-approve limit → **Confirmed**, "Your voucher worth ₹100.00 has been
+   issued." The limit is the setting `voucher_auto_approve_max_paise`: ₹150 by default in both
+   vertical packs, set to ₹100 for all of BrewCo and for Spice Route's Bowl Theory brand (Biryani
+   Box and Midnight Pizza Co. keep ₹150). A larger voucher, up to `voucher_max_paise` (₹300 by
+   default), waits for a person.
 3. **Outlet scope (BrewCo).** *Neha Joshi* (Baner manager) sees only Baner's cases;
    *Meera Iyer* (HQ) sees all five outlets; *Vikram Rao* sees his two.
 4. **Payment timeout, shown honestly.** As an HQ owner open **Demo controls** and pick the preset

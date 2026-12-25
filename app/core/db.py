@@ -40,3 +40,26 @@ def tenant_session(tenant_id: uuid.UUID, engine: Engine | None = None) -> Iterat
             {"tenant_id": str(tenant_id)},
         )
         yield session
+
+
+@contextmanager
+def read_only_tenant_session(
+    tenant_id: uuid.UUID, engine: Engine | None = None
+) -> Iterator[Session]:
+    """Like tenant_session, but the transaction is READ ONLY and always rolled back, so any
+    write raises in Postgres itself. For reports and checks (scripts/demo_check.py)."""
+    if not isinstance(tenant_id, uuid.UUID):
+        raise TypeError("tenant_id must be a UUID from the auth context")
+    with Session(engine or get_engine()) as session:
+        try:
+            # First statement of the transaction (the session autobegins on it).
+            session.execute(text("SET TRANSACTION READ ONLY"))
+            session.execute(
+                text("SELECT set_config('app.tenant_id', :tenant_id, true)"),
+                {"tenant_id": str(tenant_id)},
+            )
+            if session.scalar(text("SHOW transaction_read_only")) != "on":
+                raise RuntimeError("transaction is not read-only")
+            yield session
+        finally:
+            session.rollback()

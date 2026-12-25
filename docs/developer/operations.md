@@ -37,6 +37,7 @@ The upload path relies on local model files. For a 503 during indexing, check ca
 | `uv run python -m scripts.seed all --no-history` | Skips replacing history but still writes configuration and policy data. |
 | `APP_ENV=dev uv run python -m scripts.seed_missing_item_orders` | Adds synthetic `DMISS-` orders with one item short to each tenant, for scenarios that need a refund awaiting a person. Development only and idempotent. Creates no cases or money movement. |
 | `make sweep` | Runs pending work against the configured application database. This can change case state. |
+| `make demo-check` | Read-only demo preflight (`scripts/demo_check.py`). Reads each tenant in a `READ ONLY` transaction as the app role, always rolled back, and prints PASS/WARN/FAIL rows with fix hints: freshness, unused late and missing-item orders for the demo customers, fair-use room, stuck cases and payments, database role, chaos and clock, LLM configuration. Prints counts only and no keys. `ARGS=--probe` calls each LLM provider once with a synthetic prompt. Exit code 1 on any FAIL. |
 
 ## Background work and retention
 

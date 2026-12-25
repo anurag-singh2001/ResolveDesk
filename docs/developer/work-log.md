@@ -2,6 +2,13 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-25 · S22 Demo preflight (`make demo-check`)
+
+- **Change** — New `scripts/demo_check.py` (`make demo-check`, optional `ARGS=--probe`). For every tenant folder it reads, in a new `app.core.db.read_only_tenant_session` (`SET TRANSACTION READ ONLY` first, then the transaction-local `set_config`, always rolled back), the newest real order and the 30-day count (Insights window; `DMISS-` fixtures excluded), unused late and missing-item orders for the demo customers (no case on the order; lateness uses the resolver's `late_tier` and excluded causes), fair-use room via `app.engine.eligibility.fair_use`, cases running past `RUN_TTL` and refunds in `unknown`/`pending_reconciliation`. Once per run it checks that the database role cannot bypass RLS, explains that chaos and clock live in the API process, and reports LLM config yes/no per role. Output is a PASS/WARN/FAIL table with fix hints; exit 1 on any FAIL. DEMO-SCRIPT now says to run it before a client demo, gives the correct voucher auto-approve limits (₹100 BrewCo and Bowl Theory, ₹150 pack default elsewhere, ₹300 voucher maximum) and warns that rehearsing auto-approved vouchers past the fair-use limit changes the live result. README, RUNBOOK and operations updated.
+- **Why** — Client demo readiness build 5 and gaps G5, G9 and G10 (`docs/research/client-demo-readiness.md`): stale data, used orders, fair-use exhaustion and stuck cases were found by hand on the day.
+- **Verification** — `tests/unit/test_demo_check.py`: 30 passed (fakes; no DB, no network; both packs' tier defaults). Full unit suite 2514 passed, 5 skipped, 10 xfailed; ruff check and format clean; docs-check clean. The integration test `tests/integration/test_demo_check_db.py` (row counts unchanged; read-only session refuses an UPDATE) was written but not run, and the script was not run against the shared Neon database.
+- **Next** — Run the integration test on the test database, then `make demo-check` on the demo database. Readiness items not covered: growth-signal presence and the client-mode flag that hides developer wording.
+
 ## 2026-12-25 · S22 Benchmark gates v5 (safety review finding 1)
 
 - **Change** — `evals/benchmark/gates.py` `_tenant_gate` replaces each own marker with ` ownmark` instead of a space, so a foreign number glued to the customer's own name still reads as an identifier token. `GATES_VERSION` is now `benchmark-gates-v5`. The run and comparison fixtures were regenerated (only version and ids changed).

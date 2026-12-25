@@ -158,6 +158,12 @@ franchisee owner, HQ owner, and the platform portal), is in
 original 5-minute demo). With `DEMO_AUTH=true` the login page lists the demo accounts; pick one,
 no typing needed.
 
+Before a client demo run `make demo-check`. It is a read-only preflight (no writes, counts only,
+no keys printed) that reports PASS, WARN or FAIL per business: data freshness, unused late and
+missing-item orders for the demo customers, fair-use room for auto-approval, stuck cases and
+payments, chaos and clock, and LLM configuration. It exits 1 on any FAIL. Add `ARGS=--probe` to
+call each LLM provider once with a synthetic prompt.
+
 The chaos step (a payment that times out after accepting) and the repeat-complainer step are
 covered by the chaos and fair-use test suites; walk through them once before showing them live.
 As HQ, the **Demo controls** page (left menu, dev only) has the chaos presets and a **Run
