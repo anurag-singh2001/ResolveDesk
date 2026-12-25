@@ -553,3 +553,16 @@ Held after the demo-build merges. Head `eeb079a`. DB checks for the demo stories
 5. Should approval expiry run from proposal time?
 6. Should Growth be on for Spice Route? The tenant file turns it on; PROJECT.md says off.
 7. What is the first priority after v3?
+
+## Demo builds safety reviews · 25 December 2026
+
+Static reviews by the safety-reviewer agent on the merged diffs. No critical, high or medium finding in any build.
+
+- **S22.D4 voucher round-down (35af05e).** Clean. Integer-only `uplift_cap_paise`; every enforcement point goes through `replacement_cap_paise`; uplifted vouchers still need a second approver; payload hashes unaffected. Low rollout notes (old-cap pending vouchers or open offers fail closed): a read-only check of the demo DB found none. Handbook wording fixed (051b701).
+- **S22.D1 approval card (c379853) and S22.D3 ops dashboard (babd2c2).** Clean. `order_source` comes from the proposal's own order in the RLS session; `approval_valid_minutes` is the same setting `decide()` uses; metrics summaries cover only in-scope locations, integer paise, no division by zero, other-tenant ids 404. Low findings fixed in 60a6bdc: the approval card read the case with contact details (a false contact-view audit row), so it now uses `?contact=false`; the ops table shows a loading or error note.
+- **S22.D2 demo-check (a4c17b9).** Clean: SELECTs only in a READ ONLY, always-rolled-back tenant session, counts only. Low findings fixed in 60a6bdc: stop before tenant reads when the role can bypass RLS; docstring on commit; stricter read-only assertion.
+- **S22.D5 demo-refresh and aggregator orders (584fe96).** Clean: env guard, inserts only with deterministic ids, per-tenant `tenant_session`, integer paise, order fields from `visible_orders()`, the label uses the refund rule's own `is_aggregator_order`, no limit loosened. Medium test flake (clock) and low wording fixed in 327a5f6.
+- **S22.D7 client mode (ba3f19f) and S22.D8 growth check and free models (2ce06e3).** Clean: client mode is cosmetic and changes no request or auth; `/insights/outlets` only gains a constant; growth reads are SELECTs under RLS; the OpenRouter guard still blocks production and accepts only allowlisted `:free` ids. Low findings fixed in c4b32f8 (growth row covered by the DB test; advisory model comment). Note: client mode is not protection for a public demo; server `DEMO_AUTH` and `APP_ENV` controls are.
+- **S22.D6 launch kit.** Documents only; no code.
+
+Before running `make demo-refresh` on the demo DB, reload the stored vertical packs (D5 added `swiggy`/`zomato` to `fulfilment_kinds`), as in S22.4.
