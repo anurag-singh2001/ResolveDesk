@@ -67,6 +67,21 @@ def model_name(role: Role, provider: Provider, settings: Settings) -> str:
     return getattr(settings, f"llm_{role}_model_{provider}")
 
 
+def gemini_sampling_kwargs(settings: Settings) -> dict[str, Any]:
+    """Temperature and thinking level for `ChatGoogleGenerativeAI` (S22.2c).
+
+    A key is left out, not sent as None, when unset: langchain-google-genai 4.4.2 applies its
+    Gemini 3 default temperature only when `temperature` is absent from the constructor call.
+    `thinking_level` is the library's alias for `reasoning_effort`.
+    """
+    kwargs: dict[str, Any] = {}
+    if settings.gemini_temperature is not None:
+        kwargs["temperature"] = settings.gemini_temperature
+    if settings.gemini_thinking_level != "default":
+        kwargs["thinking_level"] = settings.gemini_thinking_level
+    return kwargs
+
+
 def get_chat_model(
     role: Role, provider: Provider | None = None, settings: Settings | None = None
 ) -> BaseChatModel:
@@ -86,9 +101,9 @@ def get_chat_model(
         return ChatGoogleGenerativeAI(
             model=name,
             google_api_key=s.gemini_api_key.get_secret_value(),
-            temperature=s.llm_temperature,
             max_retries=0,
             timeout=timeout,
+            **gemini_sampling_kwargs(s),
         )
     if provider == "groq":
         if not s.groq_api_key:

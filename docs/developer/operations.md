@@ -17,7 +17,7 @@ Use the repository root for the commands below. Python 3.12 and Node 20 match `.
 
 The platform console needs `PLATFORM_ADMIN_EMAIL`, `PLATFORM_ADMIN_PASSWORD_HASH`, `PLATFORM_DATABASE_URL` and an independent `PLATFORM_JWT_SECRET`. An absent or invalid configuration can cause a 404. Check `platform_admin_enabled` before debugging routes.
 
-The platform AI page reads local result folders and never writes to them. `EVAL_RESULTS_DIR` holds `evals.document_qa run` outputs, one folder per run. `BENCHMARK_RESULTS_DIR` holds `evals.benchmark` output. Keep the two folders separate and short, because Windows limits paths to 260 characters. When a folder is unset, its section says "not configured". Live benchmark runs need `--live`, `RESOLVEDESK_BENCHMARK_LIVE=1`, an `APP_ENV` of `dev`, `test` or `local`, and no `CI` variable. They use free tiers only. The runbook has the full steps.
+The platform AI page reads local result folders and never writes to them. `EVAL_RESULTS_DIR` holds `evals.document_qa run` outputs, one folder per run. `BENCHMARK_RESULTS_DIR` holds `evals.benchmark` output. Keep the two folders separate and short, because Windows limits paths to 260 characters. When a folder is unset, its section says "not configured". Live benchmark runs need `--live`, `RESOLVEDESK_BENCHMARK_LIVE=1`, an `APP_ENV` of `dev`, `test` or `local`, and no `CI` variable. They use free tiers only. `--temperature` and `--thinking-level` set the Gemini knobs for one run and are recorded in its config; runs that differ in them are not compared. The runbook has the full steps.
 
 For real PDF indexing, warm the local model cache once under the same operating-system account and environment as the API. The first run can download the embedding model. Use synthetic text.
 

@@ -7,8 +7,10 @@ pass: missing key, a model that may cost money, or an Ollama target that is not 
 not reachable.
 """
 
+import dataclasses
 import hashlib
 import json
+import re
 import urllib.request
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -63,6 +65,54 @@ def candidate_settings(
     else:
         update[f"llm_{role}_model_{provider}"] = model
     return base.model_copy(update=update)
+
+
+UNSET = "unset"
+DEFAULT_THINKING = "default"
+GEMINI_THINKING_LEVELS = ("default", "minimal", "low", "medium", "high")
+# Same shape the run reader accepts for a recorded temperature ("0.0", "1.25").
+_TEMPERATURE = re.compile(r"\d{1,2}\.\d{1,3}")
+# Providers whose run uses the Gemini knobs: Gemini itself, and the stub (it stands in for any
+# provider, so a stub run proves the flags reach the settings and the manifest).
+GEMINI_KNOB_PROVIDERS = ("gemini", "stub")
+
+
+def parse_temperature(value: str) -> float | None:
+    """`unset` -> None (send no temperature); else a float in [0, 2] with at most 3 decimals."""
+    if value == UNSET:
+        return None
+    try:
+        t = float(value)
+    except ValueError:
+        raise ValueError("temperature must be 'unset' or a number") from None
+    if not 0 <= t <= 2 or not _TEMPERATURE.fullmatch(str(t)):
+        raise ValueError("temperature must be between 0 and 2 with at most 3 decimals")
+    return t
+
+
+def with_gemini_knobs(
+    candidate: Candidate, temperature: float | None, thinking_level: str
+) -> Candidate:
+    """The candidate with the Gemini temperature and thinking level overridden (S22.2c)."""
+    if thinking_level not in GEMINI_THINKING_LEVELS:
+        raise ValueError("Unknown thinking level")
+    settings = candidate.settings.model_copy(
+        update={"gemini_temperature": temperature, "gemini_thinking_level": thinking_level}
+    )
+    return dataclasses.replace(candidate, settings=settings)
+
+
+def sampling_config(candidate: Candidate) -> dict[str, str]:
+    """`temperature` and `thinking_level` as recorded in the run config. Gemini (and the stub)
+    record the Gemini knobs; Groq and Ollama send `llm_temperature` and no thinking level."""
+    s = candidate.settings
+    if candidate.provider in GEMINI_KNOB_PROVIDERS:
+        t = s.gemini_temperature
+        return {
+            "temperature": UNSET if t is None else str(float(t)),
+            "thinking_level": s.gemini_thinking_level,
+        }
+    return {"temperature": str(float(s.llm_temperature)), "thinking_level": DEFAULT_THINKING}
 
 
 def price_table_version(settings: Settings) -> str | None:

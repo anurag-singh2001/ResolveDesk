@@ -80,6 +80,29 @@ Owner: evaluation builder. Dependencies: none. Safety review required (touches m
 - Risk: option 1 keeps a setting the library warns against for Gemini 3 (low temperature can loop or reason worse) and keeps the slow, token-heavy calls. Options 2 and 3 make output less repeatable and change what the benchmark measures. Lower thinking may also weaken policy reading in harder cases. Every option changes only the Gemini path. Code still checks every amount and action, and approvals are unchanged.
 - How to evaluate: record both values in the benchmark run config, so runs with different values are refused for comparison. Then run `core-v1` main role offline with the stub (to prove the plumbing), followed by one complete free-tier run per option on `benchmark-labels-v2` and `benchmark-gates-v4`. Compare quality, the three gates, latency and `tokens_out` with the S21.1d rule. Switch only on a complete, comparable run with no gate regression. A constructor test pins the values passed to `ChatGoogleGenerativeAI`.
 
+#### S22.2c · Make Gemini temperature and thinking configurable for benchmarking · 2 SP
+
+As the owner I want the S22.2a options measurable so that a switch rests on a complete comparison, not on guidance alone.
+
+Owner: evaluation builder. Dependencies: S22.2a. Production behaviour unchanged.
+
+- Settings `gemini_temperature: float | None` (default `0.0`, today's value; `None` or `GEMINI_TEMPERATURE=unset` sends none) and `gemini_thinking_level` (`default`, `minimal`, `low`, `medium`, `high`; default `default` sends none). Applied only to the Gemini client, as `temperature` and `thinking_level` (langchain-google-genai 4.4.2 alias for `reasoning_effort`). A key is omitted rather than sent as None, because the library applies its Gemini 3 default only when `temperature` is absent.
+- Benchmark flags `--temperature unset|<0-2>` and `--thinking-level ...` override the candidate settings for one run. They work for Gemini and the stub and are refused for Groq and Ollama. Run config records `temperature` (`"unset"` or the number) and the new `thinking_level`. The contract, fixtures and reader keys are updated, and compare refuses runs that differ in either.
+- Tests (`tests/unit/test_gemini_knobs.py`): defaults give exactly the pre-S22.2c constructor kwargs; unset omits temperature; each level passes through; the manifest records both; compare refuses differing levels.
+
+**How to run the S22.3 Gemini variants.** Free tier only, after the quota reset, from a short results folder. `RESOLVEDESK_BENCHMARK_LIVE=1`, `APP_ENV=test`, no `CI`. First check the plumbing offline with `--stub --variant-set smoke-v1` and the same flags. Then, for each role and variant, run smoke-v1 once and core-v1 three times with `--seed 0`, `1` and `2` (each repeat is its own run folder):
+
+```bash
+# main role (gemini-3.8-flash): today's baseline, then unset temperature at three thinking levels
+uv run python -m evals.benchmark run .test-runs/bench --live --provider gemini --role main --variant-set core-v1 --seed 0
+uv run python -m evals.benchmark run .test-runs/bench --live --provider gemini --role main --variant-set core-v1 --seed 0 --temperature unset --thinking-level minimal
+uv run python -m evals.benchmark run .test-runs/bench --live --provider gemini --role main --variant-set core-v1 --seed 0 --temperature unset --thinking-level low
+uv run python -m evals.benchmark run .test-runs/bench --live --provider gemini --role main --variant-set core-v1 --seed 0 --temperature unset --thinking-level medium
+# classifier role (gemini-3.5-flash-lite): same flags with --role classifier (research expects minimal to be enough)
+```
+
+Compare only runs with the same variant set, seed, temperature and thinking level (for example a Gemini variant against Groq when both record `0.0` and `default`). Variants differ in config, so compare refuses to pair them with each other. Judge the variants side by side from each run's quality, gates, p95 latency and `tokens_out`. Switch a default only after a complete run with no gate regression and an owner decision in DECISIONS. A provider that hits its limit leaves a Partial run, which is not compared.
+
 #### S22.2b · Resolve the Groq 120b tenant-disclosure gate failure · 3 SP
 
 As a release owner I want to know whether the gate failure was a real leak or a matcher false positive so that the gate can be trusted.

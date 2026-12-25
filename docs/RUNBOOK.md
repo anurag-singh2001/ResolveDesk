@@ -179,6 +179,14 @@ provider hits a free-tier limit, the runner stops it and labels the result parti
 with partial or mismatched runs is refused. Example:
 `RESOLVEDESK_BENCHMARK_LIVE=1 APP_ENV=dev uv run python -m evals.benchmark run .test-runs/bench --live --role classifier --provider groq`.
 
+**Gemini temperature and thinking (S22.2c).** `--temperature unset|<0-2>` and
+`--thinking-level default|minimal|low|medium|high` change the Gemini client for that run only and
+are recorded in the run config (`temperature`, `thinking_level`). They work with `--provider gemini`
+or `--stub` and are refused for Groq and Ollama. Runs that differ in either value are not compared.
+Production reads `GEMINI_TEMPERATURE` (default `0.0`; `unset` sends none) and
+`GEMINI_THINKING_LEVEL` (default `default`, which sends none). The defaults keep the pre-S22.2c
+client, and changing them is an owner decision.
+
 ### Scenario lab (S10.1)
 
 Scenario lab edits the scenario files in `tenants/<slug>/scenarios/` (checked against the same rules the evals use) and runs a few chosen ones, one run at a time, with the real models, against a **scratch database**, never the demo data. With no scratch database set up the page says so and you can still edit. Held-out scenarios are shown read-only and cannot be saved. A run compares with the last full eval report. The last real run (S10.1) stalled and is still to be retried, so treat running from the lab as unproven.
