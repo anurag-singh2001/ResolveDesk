@@ -1,6 +1,6 @@
 # HTTP endpoints
 
-All 112 OpenAPI operations in the test configuration. Availability depends on environment, feature flags and permissions. Admin demo endpoints are development and test only. Platform routes require separate setup. Use the API server's `/docs` for parameters and response models.
+All 115 OpenAPI operations in the test configuration. Availability depends on environment, feature flags and permissions. Admin demo endpoints are development and test only. Platform routes require separate setup. Use the API server's `/docs` for parameters and response models.
 
 ## Service
 
@@ -66,6 +66,13 @@ All 112 OpenAPI operations in the test configuration. Availability depends on en
 | `GET` | `/cases/{case_id}/timeline` | Get Case Timeline |
 | `GET` | `/customer/updates` | Customer Updates |
 | `GET` | `/orders/{order_id}/remedy-options` | Order Remedy Options |
+
+## channels
+
+| Method | Path | Operation |
+|---|---|---|
+| `GET` | `/channels` | List Channels |
+| `POST` | `/channels/{key}/requests` | Request Channel |
 
 ## growth
 
@@ -135,6 +142,7 @@ All 112 OpenAPI operations in the test configuration. Availability depends on en
 | `GET` | `/platform/benchmark-comparisons/{comparison_id}` | Benchmark Comparison |
 | `GET` | `/platform/benchmark-runs` | Benchmark Runs |
 | `GET` | `/platform/cases` | Case Counts |
+| `GET` | `/platform/channel-requests` | Channel Requests |
 | `GET` | `/platform/eval-runs` | Eval Runs |
 | `GET` | `/platform/eval-runs/{run_id}/quality` | Eval Run Quality |
 | `GET` | `/platform/jobs` | Job Runs |

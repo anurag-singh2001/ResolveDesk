@@ -20,6 +20,7 @@ from app.core.models import (
     CampaignMember,
     Case,
     CatalogueItem,
+    ChannelRequest,
     Consent,
     ConsentEvent,
     Customer,
@@ -425,6 +426,15 @@ def _seed_growth(s, t: SeededTenant, customer_id, now) -> None:
             uplift_bp=0,
             confidence_note="n too small",
             lesson="none",
+        )
+    )
+    s.add(
+        ChannelRequest(
+            tenant_id=tid,
+            channel_key="made_up_channel",
+            contact_name="Made-up contact",
+            contact_email="contact@example.test",
+            created_by=t.user_id,
         )
     )
 

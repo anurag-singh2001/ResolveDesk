@@ -1240,6 +1240,29 @@ class ManualSpend(TenantOwned, Base):
     entered_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
 
 
+class ChannelRequest(TenantOwned, Base):
+    """S23.C2: an HQ owner's "we use this" request for a channel in the tenant's catalogue.
+    Append-only for the app role. Only the platform owner reads the list (through the
+    platform_channel_requests_v view); nothing is sent anywhere."""
+
+    __tablename__ = "channel_requests"
+    __table_args__ = (
+        _fk("created_by", "users"),
+        CheckConstraint(
+            "contact_email IS NOT NULL OR contact_phone IS NOT NULL",
+            name="ck_channel_requests_contact",
+        ),
+        CheckConstraint("char_length(note) <= 500", name="ck_channel_requests_note"),
+    )
+
+    channel_key: Mapped[str] = mapped_column(String(32), nullable=False)
+    contact_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    contact_email: Mapped[str | None] = mapped_column(String(254), nullable=True)
+    contact_phone: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    note: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    created_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+
+
 # Loaded from tenant folders (the loader syncs these and only these).
 CONFIG_MODELS = [
     Organization,
@@ -1297,9 +1320,12 @@ GROWTH_MODELS = [
     PlaybookEntry,
     ManualSpend,
 ]
+# Requests a tenant sends to the platform owner (S23.C2); reseeding history keeps them.
+REQUEST_MODELS = [ChannelRequest]
 # Parents before children: cleanup code deletes in reverse order.
 TENANT_MODELS = (
     CONFIG_MODELS
+    + REQUEST_MODELS
     + AUTH_MODELS
     + POLICY_MODELS
     + COMMERCE_MODELS
