@@ -51,7 +51,7 @@ describe("approval detail", () => {
   it("shows the evidence: message, checks, citations and amounts", async () => {
     setup({ body: {} });
     expect(await screen.findByText("My fries never came.")).toBeInTheDocument();
-    expect(screen.getByRole("list", { name: "Checks" })).toHaveTextContent("Within cap");
+    expect(screen.getByRole("list", { name: "Checks" })).toHaveTextContent("Within the allowed limit");
     expect(screen.getByRole("list", { name: "Policy citations" })).toHaveTextContent("missing_items_v2#1.2 · v2");
     expect(await screen.findByText("Customer selected")).toBeVisible();
     expect(screen.getByText("Options offered")).toBeVisible();
@@ -141,7 +141,7 @@ describe("approval detail", () => {
     });
     const list = await screen.findByRole("list", { name: "Checks" });
     expect(screen.queryByTestId("fair-use-warning")).toBeNull();
-    expect(list).toHaveTextContent("Fair use ok");
+    expect(list).toHaveTextContent("Customer within the repeat-claim limit");
   });
 
   it("shows amounts, counts and needs_* flags as values, not as passed/failed", async () => {
@@ -150,11 +150,11 @@ describe("approval detail", () => {
       checks: { within_cap: true, amount_paise: 24450, fair_use_grants_30d: 0, needs_hq: false },
     });
     const details = await screen.findByRole("list", { name: "Checks" });
-    expect(details).toHaveTextContent("Within cap");
+    expect(details).toHaveTextContent("Within the allowed limit");
     expect(details).not.toHaveTextContent("Amount");
     const facts = screen.getByLabelText("Details");
     expect(facts).toHaveTextContent("₹244.50");
-    expect(facts).toHaveTextContent("Fair use grants 30d");
+    expect(facts).toHaveTextContent("Remedies granted in the last 30 days");
     expect(facts).toHaveTextContent("0");
     expect(facts).toHaveTextContent("No");
   });

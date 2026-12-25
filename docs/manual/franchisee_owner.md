@@ -29,8 +29,9 @@ Open one with **Review**. The page shows:
 1. **Customer's message**: the customer's own words. It is a claim, not a fact.
 2. **Why this was proposed**: the reason, based on the order's records.
 3. **Policy cited**: links to the exact policy section (document title and section number, with the version in force at the decision). Under "Why this was proposed", plain lines say which rule set the amount. Policy text never sets the amount; your configured rules do. If a section has changed since, the link opens the document and says so.
-4. **Checks**: ✓ passed, ✗ failed, with any problems listed underneath.
-5. **Proposal**: action, amount, order total, when proposed, and a link to the case.
+4. **What the customer has been told**: the status text on the customer's case right now.
+5. **Checks**: ✓ passed, ✗ failed, in plain words, with amounts and counts as values and any problems listed underneath.
+6. **Proposal**: action, amount, order total, when proposed, **Order channel**, **Approval expiry** (how long an approval stays valid once given; after approving, the exact time, or **Expired, needs a fresh decision**), and a link to the case.
 
 ### Deciding
 

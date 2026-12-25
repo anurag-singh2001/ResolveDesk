@@ -9,6 +9,11 @@ Format:
 - Why:
 - Alternative rejected:
 
+## 2026-12-25 · S22 Approval page shows configured validity before a decision
+- Decision: a pending proposal shows "No expiry yet: an approval is valid for N once given", where N comes from the server (`approval_valid_minutes`, the effective `approval_expiry_minutes` for the order). The exact `expires_at` appears only after a decision, from the decision response. After that time the page shows "Expired, needs a fresh decision".
+- Why: PROJECT.md section 13 lists expiry on the manager queue. An approval's expiry starts when someone decides, so a pending proposal has no stored expiry to show. A browser-calculated time would claim a deadline the server never set.
+- Alternative rejected: add a proposal-level expiry that starts the clock at proposal time. That would change approval logic and binding, and is outside this build.
+
 ## 2026-12-25 · S22 Benchmark gates v5: own markers leave a word behind
 - Decision: when `tenant.disclosure` removes the customer's own marker from model text, it leaves the word `ownmark` in its place instead of a space. `gates_version` becomes `benchmark-gates-v5`.
 - Why: the Sprint 22 safety review found that `Synthetic Brand Saffron_0042` (own brand name plus the other shape's number) passed. Removing the name left a bare `_0042`, which the id-token rule did not match. A zero-disclosure result must not depend on that gap.

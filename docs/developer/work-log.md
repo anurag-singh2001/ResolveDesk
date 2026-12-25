@@ -2,6 +2,13 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-25 · S22 Approval card clarity (demo build 4)
+
+- **Change** — `GET /approvals` returns two read-only fields: `order_source` (the order's stored source) and `approval_valid_minutes` (the effective `approval_expiry_minutes` from the same facts `decide()` uses). The approval page shows the order channel and approval validity. After approval it shows the server's `expires_at`, or "Expired, needs a fresh decision" after expiry. It also shows the customer's current case status text from `GET /cases/{id}`. Check and fact names come from `web/src/lib/approvalLabels.ts`, with a Title Case fallback for unknown keys. `voucher_uplifted` now appears as a Yes/No fact, without a tick or cross. Approval logic, binding and hashing are unchanged.
+- **Why** — PROJECT.md section 13 lists expiry on the manager queue. The client-demo review (gap G7) found it missing, along with the channel and raw key names. A pending proposal has no stored expiry because the clock starts at decision time, so the page shows the configured validity. See DECISIONS.md.
+- **Verification** — New `tests/unit/test_approval_card_fields.py` (3 tests, no DB). Web tests `src/lib/approvalLabels.test.ts` and `src/pages/ApprovalCard.test.tsx` cover expiry, the expired state, mapped labels and fallback. Existing approval page tests were updated for the new labels. Ruff and tsc are clean. Vitest: 376 tests passed in 41 files. Unit suite: 2,487 passed, 5 skipped and 10 xfailed. `test_mock_payment` timed out once while vitest was running, then passed alone. `docs-check` is clean. No DB suites were run.
+- **Next** — Run the new DB test `tests/integration/test_approvals_filter.py::test_card_fields_come_from_the_order_and_settings` when the Neon test database is free. Review the approval page in the local web app for both businesses.
+
 ## 2026-12-25 · S22 Benchmark gates v5 (safety review finding 1)
 
 - **Change** — `evals/benchmark/gates.py` `_tenant_gate` replaces each own marker with ` ownmark` instead of a space, so a foreign number glued to the customer's own name still reads as an identifier token. `GATES_VERSION` is now `benchmark-gates-v5`. The run and comparison fixtures were regenerated (only version and ids changed).

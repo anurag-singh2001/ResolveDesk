@@ -401,6 +401,8 @@ export interface PendingApproval {
   amount_paise: number | null;
   order_ref: string | null;
   order_total_paise: number | null;
+  order_source?: string | null; // S22: the order's source system (delivery_app, pos, ...)
+  approval_valid_minutes?: number | null; // S22: configured approval validity once decided
   reason: string;
   checks: Record<string, boolean | number | string>; // pass/fail booleans plus values (amounts, counts) and needs_* flags
   eligible: boolean;
