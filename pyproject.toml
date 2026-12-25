@@ -40,6 +40,14 @@ dev = [
 
 [tool.uv]
 package = false
+# S22.8: transitive packages of langchain-openai (benchmark-only OpenRouter) pinned to releases
+# at least 14 days old when added (before 2026-12-11). Review before raising.
+constraint-dependencies = [
+    "openai==3.66.0",
+    "jiter==0.19.0",
+    "regex==2026.12.10",
+    "tiktoken==0.14.0",
+]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
