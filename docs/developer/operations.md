@@ -13,7 +13,7 @@ Use the repository root for the commands below. Python 3.12 and Node 20 match `.
 
 ### Optional services
 
-`ENGINE_MODE` defaults to `deterministic`. For `agents`, inspect `LLM_PROVIDER`, `LLM_CLASSIFIER_PROVIDER` and `LLM_FALLBACK_PROVIDER` together. Depending on selection, configure `GEMINI_API_KEY`, `GROQ_API_KEY` or `OLLAMA_BASE_URL`. Treat live provider runs as separate from local tests. The development `LLM_CACHE` can contain prompts, customer text and replies.
+`ENGINE_MODE` defaults to `deterministic`. For `agents`, inspect `LLM_PROVIDER`, `LLM_CLASSIFIER_PROVIDER` and `LLM_FALLBACK_PROVIDER` together. Depending on selection, configure `GEMINI_API_KEY`, `GROQ_API_KEY` or `OLLAMA_BASE_URL`. Treat live provider runs as separate from local tests. `openrouter` is benchmark-only: settings validation rejects it for the three role variables, and the model factory refuses it outside `evals/benchmark` and in prod. `OPENROUTER_API_KEY` is read only by benchmark runs, which send synthetic cases. The development `LLM_CACHE` can contain prompts, customer text and replies.
 
 The platform console needs `PLATFORM_ADMIN_EMAIL`, `PLATFORM_ADMIN_PASSWORD_HASH`, `PLATFORM_DATABASE_URL` and an independent `PLATFORM_JWT_SECRET`. An absent or invalid configuration can cause a 404. Check `platform_admin_enabled` before debugging routes.
 

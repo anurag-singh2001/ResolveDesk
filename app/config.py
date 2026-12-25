@@ -2,10 +2,14 @@ import os
 from functools import lru_cache
 from typing import Annotated, Literal
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# Providers the app may use for its roles (main, classifier, fallback).
 Provider = Literal["gemini", "groq", "ollama"]
+# Providers that exist only for the controlled benchmark (evals/benchmark) and are refused for
+# every app role: free OpenRouter endpoints may log prompts, so they see synthetic data only.
+BENCHMARK_ONLY_PROVIDERS = frozenset({"openrouter"})
 PricePaise = Annotated[int, Field(ge=0, le=10**9)]
 DEV_JWT_SECRET = "dev-only-change-me-dev-only-change-me"
 
@@ -29,6 +33,11 @@ class Settings(BaseSettings):
     # SecretStr: str()/repr() print "**********"; unwrap only where the key is handed to the SDK.
     gemini_api_key: SecretStr | None = None
     groq_api_key: SecretStr | None = None
+    # Benchmark only (S22.8): never a role provider, see BENCHMARK_ONLY_PROVIDERS.
+    openrouter_api_key: SecretStr | None = None
+    # Optional OpenRouter attribution headers (HTTP-Referer, X-Title); unset = not sent.
+    openrouter_http_referer: str | None = None
+    openrouter_app_title: str | None = None
     ollama_base_url: str = "http://localhost:11434"
     # Dev only: the cache stores full prompts and replies, customer text included (refused in prod).
     llm_cache: bool = False
@@ -39,6 +48,9 @@ class Settings(BaseSettings):
     llm_main_model_groq: str = "openai/gpt-oss-120b"
     llm_classifier_model_groq: str = "openai/gpt-oss-20b"
     llm_ollama_model: str = "qwen2.5:3b"
+    # Benchmark-only defaults (free variants, docs/research/llm-free-tier-options.md).
+    llm_main_model_openrouter: str = "z-ai/glm-5.3:free"
+    llm_classifier_model_openrouter: str = "google/gemma-4-26b-a4b-it:free"
     llm_temperature: float = 0.0
     # Rate-limit backoff: retries per provider, delay = base * 2**attempt, capped.
     # Upper bounds keep the worst case of one logical call finite and known (see
@@ -144,6 +156,18 @@ class Settings(BaseSettings):
     @property
     def web_origin_list(self) -> list[str]:
         return [o.strip() for o in self.web_origins.split(",") if o.strip()]
+
+    @field_validator(
+        "llm_provider", "llm_classifier_provider", "llm_fallback_provider", mode="before"
+    )
+    @classmethod
+    def _no_benchmark_only_provider(cls, v: object) -> object:
+        if isinstance(v, str) and v.strip().lower() in BENCHMARK_ONLY_PROVIDERS:
+            raise ValueError(
+                f"LLM provider {v.strip().lower()!r} is benchmark-only (synthetic data); "
+                "it cannot be an app role provider"
+            )
+        return v
 
     @model_validator(mode="after")
     def _no_dev_shortcuts_in_prod(self) -> "Settings":

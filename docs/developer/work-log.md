@@ -2,6 +2,13 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-25 · S22.8 OpenRouter as a benchmark-only provider
+
+- **Change** — Added provider `openrouter` to the model factory (`app/llm/providers.py`): OpenAI-compatible client (`langchain-openai`), fixed base URL, `OPENROUTER_API_KEY`, the shared request timeout, optional attribution headers. App roles refuse it: settings validation rejects it for the three role variables, and the factory raises `BenchmarkOnlyProvider` unless the benchmark candidates path asks, and always in prod. `evals/benchmark/candidates.py` allowlists three `:free` ids and accepts `--provider openrouter`. The manifest `provider` enum gains `openrouter` (reader, API model, web type, contract doc); no new fields.
+- **Why** — Free OpenRouter models are cheap benchmark candidates, but free endpoints may log prompts, so they must never see customer text. See DECISIONS 2026-12-25 S22.8.
+- **Verification** — New `tests/unit/test_llm_openrouter.py` covers factory URL and headers, refusal for every role and in prod, the allowlist, a missing key, non-free ids and the CLI choice, with stub models and no network. Full unit suite: 2386 passed, 5 skipped, 10 xfailed. `ruff check` and `ruff format --check` clean. `make docs` produced no reference changes. No live call was made; the web type change was not built separately.
+- **Next** — An owner-approved live smoke run on `smoke-v1` within the 50 requests/day limit, recorded in the sprint evidence.
+
 ## 2026-12-25 · S22.5 test business removed and S22.7 carryover dispositions
 
 - **Change** — Deleted the leftover synthetic test business `t-df7295ef` (38 rows, owner approved). Closed or dropped S12.7, S12.8, S12.11, S13.3-S13.5 and the agent part of E7.2 in `docs/EPICS.md`; E0.3 stays open as a human-only item.

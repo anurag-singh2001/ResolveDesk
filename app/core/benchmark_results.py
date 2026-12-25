@@ -66,7 +66,7 @@ BMETRIC_KEYS = frozenset(
     {"state", "numerator", "denominator", "percent_tenths", "ci_low_tenths", "ci_high_tenths",
      "label"}
 )  # fmt: skip
-PROVIDERS = frozenset({"stub", "gemini", "groq", "ollama"})
+PROVIDERS = frozenset({"stub", "gemini", "groq", "ollama", "openrouter"})
 
 _HEX64 = re.compile(r"[a-f0-9]{64}")
 _TOKEN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,79}")

@@ -120,7 +120,7 @@ evals.benchmark.gates.check(task: BenchmarkTask, parsed: ParsedReply | None) -> 
    prompt_template_version: "sha256:" + 16 hex of app/agents/prompts.py source bytes,
    graph_revision: git HEAD (40 hex) + optional "-dirty",
    pipeline: "specialist"|"baseline", role: "classifier"|"main",
-   provider: "stub"|"gemini"|"groq"|"ollama", model: str, temperature: str (e.g. "0.0"),
+   provider: "stub"|"gemini"|"groq"|"ollama"|"openrouter", model: str, temperature: str (e.g. "0.0"),
    fallback_provider: null|provider (null = fallback off, the benchmark default),
    cache: "off", mode: "stub"|"live", target: "stub"|"local"|"isolated:<name>",
    retry_attempts: int, max_provider_requests: int},
@@ -138,6 +138,7 @@ evals.benchmark.gates.check(task: BenchmarkTask, parsed: ParsedReply | None) -> 
    latency: {state: "measured"|"not_applicable", p50_ms: int|null, p95_ms: int|null}}}
 ```
 
+- `provider` gained `"openrouter"` in S22.8 (benchmark-only, `:free` allowlist). It is a new enum value, not a new field; older manifests still read.
 - `reason` is null exactly when `state` is `complete`.
 - A case counts in `cases_run` only when all its variants ran.
 - `state: "not_run"` means `variants_run == 0`. Any shortfall after at least one ran is `partial`.

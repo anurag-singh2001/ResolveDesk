@@ -511,7 +511,7 @@ class BenchmarkLatency(_Out):
 
 class BenchmarkRunItem(_Out):
     result_id: str
-    provider: Literal["stub", "gemini", "groq", "ollama"]
+    provider: Literal["stub", "gemini", "groq", "ollama", "openrouter"]
     model: str
     role: Literal["classifier", "main"]
     pipeline: Literal["specialist", "baseline"]

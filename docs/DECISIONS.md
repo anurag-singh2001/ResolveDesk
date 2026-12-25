@@ -862,3 +862,9 @@ The owner approved every recommendation in docs/research/owner-decisions-money-p
 - How replacement is detected: from our records only. Either the case's pack rule offers a refund, or the voucher supersedes a refund in its switch chain. The bonus count reads the append-only `approval.approved` audit checks (`voucher_uplifted`), which avoids a migration. A stored pack that lacks the keys gives no bonus.
 - Alternative rejected: PDF-driven amounts (reading "voucher worth X" from the policy document). The text is untrusted, ambiguous and injectable, and the owner would lose a code-enforced ceiling. Also rejected: a new column to mark uplifted approvals. It would need a migration for a value the audit trail already holds immutably.
 
+## 2026-12-25 — S22.8 · OpenRouter is a benchmark-only provider
+
+- Decision: `openrouter` can be built only by the controlled benchmark (`evals/benchmark/candidates.py` passes `benchmark=True` to the model factory). Settings validation rejects it for `LLM_PROVIDER`, `LLM_CLASSIFIER_PROVIDER` and `LLM_FALLBACK_PROVIDER`; the factory refuses it for every app role (also when settings are copied without validation) and in prod. Only three allowlisted `:free` ids run; any other id is Not run with `no_paid_budget`. The base URL is a constant, not a setting.
+- Why: free OpenRouter endpoints may log prompts, so they may only see the synthetic benchmark cases, never customer text. The free tier allows 50 requests a day, which suits small benchmark slices, not live traffic. A constant URL means a bad `.env` cannot send the key and prompts elsewhere.
+- Alternative rejected: production use, including as a fallback. It would put real customer messages on endpoints that may log them, with no paid or zero-retention route approved. Also rejected: a suffix-only free check, because a model can lose its free variant; the allowlist and the price table both apply.
+
