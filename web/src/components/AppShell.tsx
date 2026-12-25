@@ -6,6 +6,7 @@ import { homePath, isStaff, navFor, roleLabel } from "../lib/roles";
 import type { NavItem } from "../lib/roles";
 import { api } from "../api/endpoints";
 import { useApi } from "../lib/useApi";
+import { ClientModeIndicator, useClientMode } from "../lib/clientMode";
 import { ThemeSwitcher } from "./theme";
 import { CustomerUpdatesProvider, NotificationBell } from "./CustomerUpdates";
 import { Badge, Button, Loading, cx } from "./ui";
@@ -63,6 +64,7 @@ export function AppShell() {
 function Shell() {
   const { me, businessName, signOut } = useAuth();
   const scrolled = useScrolled();
+  const clientMode = useClientMode();
   if (!me) return null;
   // The demo controls exist only where the API mounts /admin (dev/test): a 404 hides it.
   const { data: chaos } = useApi(() => (me.role === "hq_owner" ? api.chaos() : Promise.reject(new Error("n/a"))), [me.role]);
@@ -96,7 +98,8 @@ function Shell() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname]);
   const base = navFor(me.role, me.growth_enabled === true);
-  const nav = chaos ? [...base.slice(0, -1), { to: "/demo", label: "Demo controls", icon: "dev" as const }, base[base.length - 1]] : base;
+  // Client mode hides the entry point only; the page and /admin stay guarded by the server.
+  const nav = chaos && !clientMode ? [...base.slice(0, -1), { to: "/demo", label: "Demo controls", icon: "dev" as const }, base[base.length - 1]] : base;
 
   // A parent item (/growth) must not stay lit on its children (/growth/calendar): match exactly.
   const hasChild = (to: string) => nav.some((o) => o.to.startsWith(`${to}/`));
@@ -181,7 +184,7 @@ function Shell() {
           </Suspense>
         </main>
       </div>
-      <footer className="mx-auto max-w-6xl border-t border-border px-6 py-4 text-xs text-muted-foreground sm:px-12">
+      <footer className="mx-auto flex max-w-6xl items-center justify-between gap-4 border-t border-border px-6 py-4 text-xs text-muted-foreground sm:px-12">
         {privacy && privacy.email ? (
           <a href={`mailto:${privacy.email}`} title={privacy.name} className="underline underline-offset-2 transition-colors duration-200 hover:text-brand">
             Privacy and grievance contact
@@ -191,6 +194,7 @@ function Shell() {
             Privacy and grievance contact
           </NavLink>
         )}
+        {clientMode && <ClientModeIndicator />}
       </footer>
     </div>
   );

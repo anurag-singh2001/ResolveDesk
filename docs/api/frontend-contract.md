@@ -75,10 +75,12 @@ customer for the current stage.
 ## Insights (hq_owner, franchisee_owner)
 | Method | Path | Who | Response |
 | --- | --- | --- | --- |
-| GET | `/insights/outlets` NEW | `hq_owner` (all outlets), `franchisee_owner` (own outlets); 403 for other roles | `[{location_id, name, cases_opened, refunds_confirmed_count, refunds_confirmed_paise, vouchers_issued_count, vouchers_issued_paise, median_decision_minutes, orders, repeat_rate_bp}]` |
+| GET | `/insights/outlets` NEW | `hq_owner` (all outlets), `franchisee_owner` (own outlets); 403 for other roles | `[{location_id, name, cases_opened, refunds_confirmed_count, refunds_confirmed_paise, vouchers_issued_count, vouchers_issued_paise, median_decision_minutes, orders, repeat_rate_bp, min_sample}]` |
 
 Last 30 days. Money is integer paise (format with the money helper). `median_decision_minutes` is
 null when nothing was decided; `repeat_rate_bp` (basis points, 3125 = 31.2%) is null with no orders.
+`min_sample` (S22) is the server's sample floor, the same value `/insights/metrics` returns: with
+fewer orders than this the page shows "Too few cases to judge (n = X)" instead of a rate.
 
 ## Growth (staff, tenant `growth` flag on; 404 when off)
 | Method | Path | Who | Notes |

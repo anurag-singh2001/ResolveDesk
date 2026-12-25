@@ -19,6 +19,11 @@ The API base URL comes from `VITE_API_URL` (default `http://localhost:8000`). Se
 `web/.env.local` or the shell, e.g. `VITE_API_URL=http://localhost:8000`. The API must allow the
 web origin in `WEB_ORIGINS` (CORS).
 
+`VITE_CLIENT_MODE=1` builds the app with client mode on by default: the demo accounts panel,
+Developer docs link and Demo controls menu item are hidden, and the footer shows "Client view".
+At runtime `?client=1` or `?client=0` on any URL switches it and is remembered in localStorage
+(`resolvedesk.clientMode`). It only hides UI; the API guards every route as before.
+
 ## Layout
 
 ```

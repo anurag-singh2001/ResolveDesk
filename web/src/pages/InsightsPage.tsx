@@ -63,7 +63,7 @@ export function InsightsPage() {
                   <td className={`${tdClass} ${numClass} text-right`}>
                     {r.orders === 0 ? (
                       "No orders"
-                    ) : r.orders < DEFAULT_MIN_SAMPLE ? (
+                    ) : r.orders < (r.min_sample ?? DEFAULT_MIN_SAMPLE) ? (
                       tooFewText(r.orders)
                     ) : (
                       <>

@@ -29,6 +29,12 @@ showing it to anyone.
    LLM provider is configured. `make demo-check ARGS=--probe` also sends each provider one tiny
    synthetic prompt. Fix every FAIL before the demo. Chaos and the clock live in the API process,
    so press **Reset** on **Demo controls** (or restart the API) whatever the check says.
+6. **Turn on client mode with `?client=1` before a client demo** (for example
+   http://localhost:5173/login?client=1). It hides the demo accounts panel, the Developer docs
+   link and the Demo controls menu item, and shows a small "Client view" marker in the footer.
+   The browser remembers it; `?client=0` turns it off. With it on, sign in by typing the account
+   (or pick the account before adding `?client=1`), and open **Demo controls** for step 4 at
+   http://localhost:5173/demo directly. It hides UI only; the server still checks every request.
 
 **Rehearsing changes live behaviour.** Fair use stops auto-approval once a customer has had
 `fair_use_max_grants_30d` refunds or vouchers approved in 30 days (3 by default), counting both

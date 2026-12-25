@@ -470,6 +470,7 @@ export interface OutletInsight {
   median_decision_minutes: number | null;
   orders: number;
   repeat_rate_bp: number | null; // basis points; null with no orders
+  min_sample?: number; // server's floor: fewer orders than this read "too few to judge"
 }
 
 export interface LocationRef {
