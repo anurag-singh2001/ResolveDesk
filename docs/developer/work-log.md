@@ -2,6 +2,13 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-25 · S22.8 OpenRouter dependency pinned to the locked core
+
+- **Change** — Reverted the first commit's dependency upgrade. `langchain-openai` is now pinned to `>=1.7.3,<1.8`, the highest release whose requirements the locked `langchain-core` 1.7.0 satisfies. The lock was regenerated without upgrading: every existing pin kept its version, and the only additions are `langchain-openai` 1.7.3, `openai` 3.76.1, `tiktoken` 0.14.0, `regex` 2026.12.23 and `jiter` 0.21.0. The OpenRouter client also clears the OpenAI organization and project that the SDK reads from `OPENAI_ORG_ID`, `OPENAI_ORGANIZATION` and `OPENAI_PROJECT_ID`, so no OpenAI account ID reaches OpenRouter.
+- **Why** — `langchain-openai` 1.8.11 had upgraded `langchain-core` (1.7.0 to 1.9.6) and `langsmith` (0.14.12 to 0.18.3), and pulled in an unvetted new transitive package. Production libraries must not move for a benchmark-only provider.
+- **Verification** — The lock diff against `feature/S22-carryovers` adds only the five packages above and changes no existing version. New tests cover the env account IDs and show that an OpenRouter 429 (the SDK's `RateLimitError`) gives a partial run with reason `rate_limited`. Full unit suite: 2388 passed, 5 skipped, 10 xfailed. Ruff is clean.
+- **Next** — `openai`, `regex` and `jiter` are releases from the last two weeks. Review them before the branch merges if the age policy applies to them.
+
 ## 2026-12-25 · S22.8 OpenRouter as a benchmark-only provider
 
 - **Change** — Added provider `openrouter` to the model factory (`app/llm/providers.py`): OpenAI-compatible client (`langchain-openai`), fixed base URL, `OPENROUTER_API_KEY`, the shared request timeout, optional attribution headers. App roles refuse it: settings validation rejects it for the three role variables, and the factory raises `BenchmarkOnlyProvider` unless the benchmark candidates path asks, and always in prod. `evals/benchmark/candidates.py` allowlists three `:free` ids and accepts `--provider openrouter`. The manifest `provider` enum gains `openrouter` (reader, API model, web type, contract doc); no new fields.

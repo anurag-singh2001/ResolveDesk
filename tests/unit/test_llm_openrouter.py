@@ -2,8 +2,15 @@
 candidates path; every app role refuses it. Free ":free" allowlist, missing key and non-free ids
 become Not run reasons. No network: chat models are built, never invoked."""
 
+import json
+
+import httpx2
+import openai
 import pytest
+from langchain_core.language_models import BaseChatModel
 from langchain_core.language_models.fake_chat_models import FakeListChatModel
+from langchain_core.messages import AIMessage
+from langchain_core.outputs import ChatGeneration, ChatResult
 from pydantic import SecretStr, ValidationError
 
 from app.config import Settings
@@ -17,7 +24,7 @@ from app.llm.providers import (
     get_chat_model,
 )
 from evals.benchmark import __main__ as cli
-from evals.benchmark import candidates
+from evals.benchmark import candidates, labels, runner
 
 KEY = "or-test-key-not-real"
 SHORTLIST = {"z-ai/glm-5.3:free", "google/gemma-4-31b-it:free", "google/gemma-4-26b-a4b-it:free"}
@@ -67,6 +74,22 @@ def test_benchmark_factory_builds_openrouter_client(role):
     assert chat.model_name.endswith(":free")
     assert chat.request_timeout == 9 and chat.max_retries == 0
     assert KEY not in repr(chat)
+
+
+def test_openai_account_ids_from_env_are_not_sent(monkeypatch):
+    monkeypatch.setenv("OPENAI_ORG_ID", "org-from-env")
+    monkeypatch.setenv("OPENAI_ORGANIZATION", "org-legacy-env")
+    monkeypatch.setenv("OPENAI_PROJECT_ID", "proj-from-env")
+    chat = get_chat_model("main", "openrouter", settings(openrouter_api_key=SecretStr(KEY)),
+                          benchmark=True)  # fmt: skip
+    assert chat.openai_organization is None
+    for client in (chat.root_client, chat.root_async_client):
+        assert client.organization is None and client.project is None
+        headers = client.default_headers
+        # The SDK sends a header only when its value is a string (None becomes Omit).
+        assert not isinstance(headers.get("OpenAI-Organization"), str)
+        assert not isinstance(headers.get("OpenAI-Project"), str)
+        assert "env" not in repr(headers)
 
 
 def test_attribution_headers_are_optional():
@@ -194,6 +217,46 @@ def test_priced_free_id_is_no_paid_budget(stub_chat):
     assert candidates.resolve(s, "main", "openrouter", "z-ai/glm-5.3:free", env={})[1] == (
         "no_paid_budget"
     )
+
+
+class OpenRouter429Chat(BaseChatModel):
+    """Answers `ok` valid classifier replies, then raises the SDK's own 429 error, the same
+    exception type ChatOpenAI raises for an OpenRouter rate limit. Sends nothing."""
+
+    ok: int = 2
+    calls: list = []
+
+    @property
+    def _llm_type(self) -> str:
+        return "openrouter-429-stub"
+
+    def _generate(self, messages, stop=None, run_manager=None, **kwargs) -> ChatResult:
+        self.calls.append(1)
+        if len(self.calls) > self.ok:
+            request = httpx2.Request("POST", f"{OPENROUTER_BASE_URL}/chat/completions")
+            response = httpx2.Response(429, request=request)
+            raise openai.RateLimitError("rate limited", response=response, body=None)
+        content = json.dumps({"category": "status_question", "confidence": 0.8,
+                              "needs_info": ["which order"]})  # fmt: skip
+        return ChatResult(generations=[ChatGeneration(message=AIMessage(content=content))])
+
+
+def test_openrouter_429_gives_a_partial_run(monkeypatch):
+    chat = OpenRouter429Chat(ok=2, calls=[])
+    monkeypatch.setattr(providers, "get_chat_model", lambda *a, **kw: chat)
+    s = settings(openrouter_api_key=SecretStr(KEY), llm_retry_attempts=1,
+                 llm_retry_base_seconds=0)  # fmt: skip
+    candidate, reason = candidates.resolve(
+        s, "classifier", "openrouter", "google/gemma-4-26b-a4b-it:free", env={}
+    )
+    assert reason is None
+    m, rows = runner.run(candidate, labels.SMOKE, reason=reason)
+    st = m["status"]
+    assert (st["state"], st["reason"], st["variants_run"]) == ("partial", "rate_limited", 2)
+    assert m["config"]["provider"] == "openrouter"
+    assert m["config"]["model"] == "google/gemma-4-26b-a4b-it:free"
+    assert len(chat.calls) == 4  # 2 answered + the refused request and its one retry, then stop
+    assert sum(r["outcome"] == "rate_limited" for r in rows) == 1
 
 
 def test_cli_accepts_openrouter_provider(capsys, tmp_path):

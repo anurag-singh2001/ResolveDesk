@@ -147,15 +147,25 @@ def get_chat_model(
             )
             if v
         }
-        return ChatOpenAI(
+        chat = ChatOpenAI(
             model=name,
             base_url=OPENROUTER_BASE_URL,
             api_key=s.openrouter_api_key.get_secret_value(),
+            organization=None,
             temperature=s.llm_temperature,
             max_retries=0,
             timeout=timeout,
             default_headers=headers or None,
         )
+        # The OpenAI SDK fills organization/project from OPENAI_ORG_ID, OPENAI_ORGANIZATION
+        # and OPENAI_PROJECT_ID even when None is passed; clear them so no OpenAI account id is
+        # sent to OpenRouter (the SDK omits those headers when the value is None).
+        chat.openai_organization = None
+        for client in (chat.root_client, chat.root_async_client):
+            if client is not None:
+                client.organization = None
+                client.project = None
+        return chat
     raise ValueError(f"unknown LLM provider {provider!r}")
 
 
