@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CHECK_LABELS, EXPIRED_TEXT, checkLabel, durationLabel, isExpired, isPassFailCheck, orderSourceLabel } from "./approvalLabels";
+import { channelLabel } from "./format";
 
 describe("approval labels", () => {
   it("maps every key the server sends to plain words", () => {
@@ -28,9 +29,10 @@ describe("approval labels", () => {
   });
 
   it("names the order channel, with a fallback", () => {
-    expect(orderSourceLabel("delivery_app")).toBe("Delivery app");
-    expect(orderSourceLabel("pos")).toBe("In-store (POS)");
-    expect(orderSourceLabel("new_channel")).toBe("New Channel");
+    expect(orderSourceLabel("delivery_app")).toBe("Own delivery app");
+    expect(orderSourceLabel("pos")).toBe("In store");
+    expect(orderSourceLabel("zomato")).toBe("Zomato");
+    expect(orderSourceLabel("new_channel")).toBe(channelLabel("new_channel"));
     expect(orderSourceLabel(null)).toBeNull();
   });
 

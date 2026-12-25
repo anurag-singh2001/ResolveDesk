@@ -44,7 +44,7 @@ describe("approval card clarity", () => {
     setup();
     await screen.findByText("It came an hour late.");
     expect(screen.getByText("Order channel")).toBeInTheDocument();
-    expect(screen.getAllByText(/Delivery app/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Own delivery app/).length).toBeGreaterThan(0);
     expect(screen.getByText(/valid for 4 hours once given/)).toBeInTheDocument();
     expect(await screen.findByTestId("customer-told")).toHaveTextContent("A person will confirm the outcome.");
   });

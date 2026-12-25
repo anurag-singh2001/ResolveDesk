@@ -1,3 +1,5 @@
+import { channelLabel } from "./format";
+
 /** Plain-language names for the approval checks and facts the server sends in `checks`.
  *  One place for every label; an unknown key falls back to Title Case so nothing shows raw. */
 export const CHECK_LABELS: Readonly<Record<string, string>> = {
@@ -45,18 +47,10 @@ export function isPassFailCheck(key: string, value: unknown): boolean {
   return typeof value === "boolean" && !key.startsWith("needs_") && !FACT_FLAGS.has(key);
 }
 
-const SOURCES: Record<string, string> = {
-  delivery_app: "Delivery app",
-  pickup_app: "Pickup app",
-  pos: "In-store (POS)",
-  swiggy: "Swiggy",
-  zomato: "Zomato",
-};
-
-/** The order's channel as stored on the order (its source system), in words. */
+/** The order's channel, in the same words the customer sees ("Own delivery app", "Zomato"),
+ * so staff and customer never name one order's channel differently. */
 export function orderSourceLabel(source: string | null | undefined): string | null {
-  if (!source) return null;
-  return SOURCES[source] ?? titleCase(source);
+  return channelLabel(source);
 }
 
 /** "4 hours", "1 hour 30 minutes", "45 minutes" for a whole number of minutes from the server. */
