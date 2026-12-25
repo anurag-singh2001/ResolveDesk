@@ -264,6 +264,31 @@ def test_db_failure_is_reported_without_details(monkeypatch, tmp_path):
     assert "pw@" not in dc.render(checks) and "ConnectionError" in checks[0].detail
 
 
+def test_a_role_that_bypasses_rls_stops_before_any_tenant_read(monkeypatch):
+    names = sorted(p.name for p in Path("tenants").iterdir() if p.is_dir())
+    folders = [Path("tenants") / n for n in names]
+
+    class Result:
+        def one(self):
+            return (False, True)  # not superuser, but BYPASSRLS
+
+    class FakeSession:
+        def execute(self, *a, **k):
+            return Result()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    reads = []
+    monkeypatch.setattr(dc, "read_only_tenant_session", lambda tid, engine: FakeSession())
+    monkeypatch.setattr(dc, "gather_tenant", lambda *a, **k: reads.append(a))
+    checks = dc.db_checks(object(), folders, NOW)
+    assert [c.status for c in checks] == ["FAIL"] and reads == []
+
+
 def test_script_issues_no_writes():
     """A static guard on top of the READ ONLY transaction."""
     src = Path(dc.__file__).read_text(encoding="utf-8")

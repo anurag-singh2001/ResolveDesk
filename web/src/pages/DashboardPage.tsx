@@ -405,6 +405,15 @@ export function DashboardPage() {
               rows={locationId ? [{ ...res.groups[0], name: locationName }] : (byLocation.data?.groups ?? [])}
               days={days}
               slaMinutes={res.decision_sla_minutes}
+              rowsNote={
+                locationId
+                  ? null
+                  : byLocation.error
+                    ? "Couldn't load the per-location breakdown. Refresh to try again."
+                    : byLocation.loading
+                      ? "Loading locations…"
+                      : null
+              }
             />
           )}
           {byBrand.data && byBrand.data.groups.length > 0 && (

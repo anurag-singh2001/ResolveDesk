@@ -2,6 +2,13 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-25 · S22 Review fixes for the demo builds
+
+- **Change** — The approval card reads the case status with `GET /cases/{id}?contact=false`, which leaves out the customer block, so opening an approval no longer records a contact view. `make demo-check` stops before any tenant read if the database role can bypass RLS. The ops panel says when the per-location breakdown is loading or failed, instead of showing an empty table. `read_only_tenant_session` documents that callers must not commit. The read-only DB test now matches the read-only error.
+- **Why** — Low findings from the safety review of the approval, dashboard and preflight builds. An audit row saying staff viewed contact details they never saw is inaccurate, and cross-tenant counts under a bypassing role would mislead.
+- **Verification** — New `test_status_only_read_returns_no_contact_and_audits_no_view` (integration, run with the S22 DB checks), `test_a_role_that_bypasses_rls_stops_before_any_tenant_read` (unit) and a dashboard vitest for the failed breakdown. Unit suite, ruff, affected web tests and tsc pass.
+- **Next** — `/insights/outlets` still uses a client constant for the 30-case floor; return `min_sample` from the server in a later sprint.
+
 ## 2026-12-25 · S22.4 Voucher uplift cap rounded down to a whole rupee
 
 - **Change** — New `uplift_cap_paise(refund, pct)` in `app/core/money.py`: `max(refund, floor_to_rupee(refund × (100 + pct) // 100))`. `replacement_cap_paise` in `app/actions/free_item_voucher.py` now uses it, so validation, the switch range (still 1-paisa steps), the second-approver check and the resolver's sizing share one bound. A ₹230 refund at 15% now tops out at ₹264.00 instead of ₹264.50. The DB-backed tests that recompute the bound now call the same helper. Copy in the role guides, README and demo script now shows ₹37.00 and ₹264.00.

@@ -744,6 +744,23 @@ def test_staff_view_of_contact_details_is_audited_once_and_holds_none_of_them(
         assert rows[0].payload == {}
 
 
+def test_status_only_read_returns_no_contact_and_audits_no_view(api, app_engine, flow):
+    """The approval card reads the status with contact=false: no contact block, no audit."""
+    f = flow
+    opened = _open(api, f)
+    resp = api.get(f"/cases/{opened['id']}?contact=false", headers=f["hq"])
+    assert resp.status_code == 200
+    assert resp.json()["customer"] is None and resp.json()["message"]
+    with tenant_session(f["tid"], app_engine) as s:
+        viewed = s.scalars(
+            select(AuditEvent).where(
+                AuditEvent.event == "case.customer_details_viewed",
+                AuditEvent.entity_id == uuid.UUID(opened["id"]),
+            )
+        ).all()
+    assert viewed == []
+
+
 def test_repeating_a_report_starts_no_second_ai_run(api, flow, monkeypatch):
     """Pen test: each repeat of POST /cases used to queue another paid agent run."""
     f = flow

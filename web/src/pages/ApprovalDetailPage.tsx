@@ -144,7 +144,7 @@ export function ApprovalExpiry({ expiresAt }: { expiresAt: string | null | undef
 /** What the customer is shown on their case right now (the customer-safe status text from
  *  GET /cases/{id}), so the approver knows what has been said before deciding. */
 function CustomerToldSoFar({ caseId }: { caseId: string }) {
-  const c = useApi(() => api.case(caseId), [caseId]);
+  const c = useApi(() => api.caseStatus(caseId), [caseId]);
   return (
     <Card className="p-4 sm:p-5">
       <h2 className="font-montserrat text-sm font-semibold text-foreground">What the customer has been told</h2>

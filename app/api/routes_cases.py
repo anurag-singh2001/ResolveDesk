@@ -827,6 +827,9 @@ def _audit_contact_view(db: Session, ctx: TenantContext, case: Case) -> None:
 def get_case(
     case_id: uuid.UUID,
     response: Response,
+    # Staff screens that only need the status (the approval card) pass contact=false: the
+    # customer block is then left out, so no contact view happens and none is audited.
+    contact: bool = Query(True),
     ctx: TenantContext = Depends(get_tenant_context),
     db: Session = Depends(tenant_db),
     now: datetime = Depends(get_clock),
@@ -853,7 +856,7 @@ def get_case(
     proposal = db.get(ActionProposal, uuid.UUID(out.proposal_id)) if out.proposal_id else None
     lang = case_language(db, case) if ctx.role == "customer" else "en"
     why = decision_sources(db, ctx, proposal, lang) if proposal is not None else None
-    person = db.get(Customer, case.customer_id) if ctx.role != "customer" else None
+    person = db.get(Customer, case.customer_id) if ctx.role != "customer" and contact else None
     if person is not None:
         _audit_contact_view(db, ctx, case)
     review = None

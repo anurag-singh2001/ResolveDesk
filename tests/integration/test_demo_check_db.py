@@ -67,5 +67,5 @@ def test_read_only_session_refuses_writes(app_engine, seeded_history, tenant):
     with read_only_tenant_session(tid, app_engine) as s:
         assert s.scalar(text("SHOW transaction_read_only")) == "on"
         assert s.scalar(text("SELECT current_setting('app.tenant_id')")) == str(tid)
-        with pytest.raises(DBAPIError):
+        with pytest.raises(DBAPIError, match="read-only"):
             s.execute(text("UPDATE tenant_settings SET updated_at = :t"), {"t": datetime.now(UTC)})

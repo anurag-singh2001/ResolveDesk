@@ -144,6 +144,8 @@ export const api = {
   customerUpdates: () => request<CustomerUpdate[]>("/customer/updates"),
   cases: (limit = 100) => request<Case[]>(`/cases?limit=${limit}`),
   case: (id: string) => request<Case>(`/cases/${enc(id)}`),
+  /** The case without the customer's contact block (no contact view is recorded). */
+  caseStatus: (id: string) => request<Case>(`/cases/${enc(id)}?contact=false`),
   askCase: (id: string, question: string, language: Language, signal: AbortSignal) =>
     request<CaseAnswer>(`/cases/${enc(id)}/questions`, {
       method: "POST", body: { question, language }, signal,

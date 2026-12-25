@@ -243,6 +243,18 @@ describe("dashboard sample sizes and ops view (S22)", () => {
     expect(within(beta).queryByText("0.0%")).not.toBeInTheDocument();
   });
 
+  it("says so when the per-location breakdown fails, instead of an empty table", async () => {
+    mockMetrics("hq_owner", (url) =>
+      url.searchParams.get("group_by") === "location"
+        ? { status: 500, body: { detail: "boom" } }
+        : { body: response([ALL()]) },
+    );
+    renderApp("/dashboard");
+    const panel = within(await screen.findByTestId("ops-panel"));
+    expect(await panel.findByTestId("ops-rows-note")).toHaveTextContent("Couldn't load the per-location breakdown");
+    expect(panel.queryByRole("table")).not.toBeInTheDocument();
+  });
+
   it("gives the ops view its own empty state when the window has no orders", async () => {
     mockMetrics("location_manager", () => ({
       body: response([group(null, "All", [point({ orders: 0, revenue_paise: 0 })], { orders: 0, revenue_paise: 0, cases_opened: 0, remedy_spend_paise: 0, remedy_share_tenths: null, remedy_share_label: null })]),

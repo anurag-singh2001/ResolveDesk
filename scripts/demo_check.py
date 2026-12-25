@@ -469,6 +469,10 @@ def db_checks(engine, folders: list[Path], now: datetime) -> list[Check]:
                 if not role_done:
                     checks.append(role_check(*session.execute(ROLE_QUERY).one()))
                     role_done = True
+                    if checks[-1].status == "FAIL":
+                        # A role that can bypass RLS would make every count below span all
+                        # tenants: stop before any tenant read.
+                        return checks
                 facts = gather_tenant(session, cfg.slug, emails, now)
         except Exception as exc:  # report and go on; never print the URL or the SQL
             checks.append(

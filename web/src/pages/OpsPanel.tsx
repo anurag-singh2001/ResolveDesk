@@ -26,7 +26,7 @@ function shareText(s: GroupSummary): string {
  * plus the headline rates with their sample sizes. Every figure comes from the server's integer
  * window totals; the browser only lays them out.
  */
-export function OpsPanel({ total, rows, days, slaMinutes }: { total: GroupSummary; rows: MetricGroup[]; days: number; slaMinutes: number }) {
+export function OpsPanel({ total, rows, days, slaMinutes, rowsNote }: { total: GroupSummary; rows: MetricGroup[]; days: number; slaMinutes: number; rowsNote?: string | null }) {
   const categories = [...new Set(rows.flatMap((g) => Object.keys(g.summary.cases_by_category)))].sort();
   return (
     <section aria-label="Ops view" data-testid="ops-panel">
@@ -53,6 +53,9 @@ export function OpsPanel({ total, rows, days, slaMinutes }: { total: GroupSummar
               <RateTile label="Decisions within SLA" hint={`Decided by a person within ${slaMinutes} minutes.`} metric={total.sla_met} />
               <RateTile label="Repeat rate" hint="Orders from returning customers." metric={total.repeat_rate} />
             </div>
+            {rowsNote ? (
+              <p className="mt-4 text-sm text-muted-foreground" data-testid="ops-rows-note">{rowsNote}</p>
+            ) : (
             <div className={tableWrapClass}>
               <table className={tableClass}>
                 <caption className="sr-only">Complaint categories and remedy share by location</caption>
@@ -82,6 +85,7 @@ export function OpsPanel({ total, rows, days, slaMinutes }: { total: GroupSummar
                 </tbody>
               </table>
             </div>
+            )}
           </div>
         )}
       </Card>
