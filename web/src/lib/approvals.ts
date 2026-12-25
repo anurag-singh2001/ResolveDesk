@@ -1,4 +1,5 @@
 import type { PendingApproval } from "../api/types";
+import { isPassFailCheck } from "./approvalLabels";
 
 export interface ApprovalFlag {
   tone: "warning" | "danger";
@@ -20,7 +21,7 @@ export function voucherAboveOrder(p: Pick<PendingApproval, "action" | "amount_pa
 export function approvalFlag(p: PendingApproval): ApprovalFlag | null {
   if (p.eligible && !voucherAboveOrder(p)) return null;
   if (voucherAboveOrder(p)) return { tone: "danger", label: "Over the order total" };
-  const failed = Object.entries(p.checks ?? {}).filter(([k, v]) => v === false && !k.startsWith("needs_"));
+  const failed = Object.entries(p.checks ?? {}).filter(([k, v]) => v === false && isPassFailCheck(k, v));
   if (failed.length > 0 && failed.every(([k]) => k === "fair_use_ok")) {
     return { tone: "warning", label: "Needs a person" };
   }

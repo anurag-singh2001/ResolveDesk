@@ -43,10 +43,17 @@ The review page shows everything you need to decide:
    fact.
 2. **Why this was proposed**: the reason, in plain words, based on the order's records.
 3. **Policy cited**: links to the exact policy section (document title and section number, with the version in force at the decision). Under "Why this was proposed", plain lines say which rule set the amount. Policy text never sets the amount; your configured rules do. If a section has changed since, the link opens the document and says so.
-4. **Checks**: a list with ✓ (passed) or ✗ (failed), for example that the amount is within the
-   limit and the order belongs to the customer. Any problems are listed under the checks.
-5. **Proposal**: the action, the amount, the order total, and when it was proposed. **Open the
-   case** shows the customer's view and the audit trail.
+4. **What the customer has been told**: the status text the customer sees on their case right
+   now, in their language, so you know what has already been said before you decide.
+5. **Checks**: a list with ✓ (passed) or ✗ (failed), in plain words, for example "Customer within
+   the repeat-claim limit". Amounts and counts (for example "Still refundable on this order" or
+   "Needs HQ approval: No") are listed as values under the checks, and any problems below them.
+6. **Proposal**: the action, the amount, the order total, when it was proposed, the **Order
+   channel** (for example *Delivery app* or *In-store (POS)*), and **Approval expiry**. A waiting
+   proposal has no expiry yet: the page says how long an approval stays valid once given (4 hours
+   by default). After you approve, it shows the exact time the approval is valid until; past that
+   time it says **Expired, needs a fresh decision**. **Open the case** shows the customer's view
+   and the audit trail.
    The case page also shows an **Order** card (items ordered vs received, total, times, outlet, brand) and **Customer said** with the customer's exact words.
 
 ## Approving or rejecting

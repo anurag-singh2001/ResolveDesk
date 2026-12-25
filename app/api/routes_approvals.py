@@ -69,6 +69,12 @@ class PendingOut(BaseModel):
     amount_paise: int | None
     order_ref: str | None
     order_total_paise: int | None
+    # Read-only: the order's source system as stored (delivery_app, pos, swiggy, ...).
+    order_source: str | None = None
+    # Read-only: how long an approval stays usable once someone decides, from the same
+    # effective setting decide() stamps into approvals.expires_at. A pending proposal has no
+    # expiry of its own, so the screen shows this configured validity instead.
+    approval_valid_minutes: int | None = None
     reason: str
     checks: dict
     eligible: bool
@@ -167,7 +173,7 @@ def pending_approvals(
     real_now = datetime.now(UTC)
     offer_reasons = queue_reasons(db, [p.id for p, *_ in rows], real_now)
     for proposal, case, order, location_name in rows:
-        _, _, _, result = engine_approvals.evaluate_proposal(db, ctx, proposal, now)
+        _, _, facts, result = engine_approvals.evaluate_proposal(db, ctx, proposal, now)
         why = decision_sources(db, ctx, proposal, "en")  # staff read English
         out.append(
             PendingOut(
@@ -184,6 +190,8 @@ def pending_approvals(
                 amount_paise=proposal.amount_paise,
                 order_ref=order.external_ref if order else None,
                 order_total_paise=order.total_paise if order else None,
+                order_source=order.source if order else None,
+                approval_valid_minutes=facts.settings.get("approval_expiry_minutes"),
                 reason="Review the order and policy checks before deciding."
                 if why.withheld
                 else proposal.reason,
