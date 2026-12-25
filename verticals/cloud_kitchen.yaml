@@ -35,6 +35,11 @@ settings:
   support_contact_name: {kind: value, default: ""}
   support_contact_email: {kind: value, default: ""}
   grievance_target_days: {kind: limit, default: 30}
+  # HQ home (S23): "Yesterday" rows per brand or per location, and how many days before
+  # its target date an open privacy request is listed under "Needs you now" (our own
+  # target, never a legal limit). Read at tenant level only.
+  home_group_by: {kind: value, default: brand, allowed: [brand, location]}
+  privacy_due_soon_days: {kind: value, default: 7}
   # Dated rules (policy versions, late tiers) use this local calendar, not UTC dates.
   business_timezone: {kind: value, default: "Asia/Kolkata"}
   # DPDP retention (S5.1, provisional): days after a case resolves/closes before its message
