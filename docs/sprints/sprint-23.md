@@ -1,0 +1,40 @@
+# Sprint 23 · HQ home and Channels (HQ modules, step 1)
+
+**Starts after v3 is released on 31 December 2026 · 28 SP · approved by the owner on 25 December 2026**
+
+**Goal** — Give the HQ and franchisee owners one page that answers "what needs me today?", and a Channels page that says honestly which systems ResolveDesk can work with. Demo data only; no real integration.
+
+Source: [HQ module specs](../research/resolvedesk-hq-module-specs.md) (written without the code) and the 25 December spec-versus-code comparison. Steps 2–4 of that spec are not planned yet.
+
+## Owner decisions (25 December 2026)
+
+- All eight stories approved. Build starts only after v3 is released.
+- The HQ home is the landing page for `hq_owner` and `franchisee_owner`. Location managers keep the queue as their landing page.
+- "We use this" channel requests are saved and shown only to the platform owner. Nothing is sent externally.
+- H2 always shows yesterday's actual counts. "Too few to judge" applies only to the comparison with the usual level and to percentages, so a small outlet never sees an empty page.
+- C1 never shows "Ready to set up" while the connector is only a mock. It shows "Available on request" instead.
+- Where the spec conflicts with recorded decisions, the decisions win: two approvers (one of them HQ) for every campaign, the agenda list instead of a month grid on the campaign calendar, and no legal time limits shown in the UI.
+
+## Stories
+
+| ID | Story | SP | Database change |
+|---|---|---|---|
+| S23.H1 | `GET /home` "Needs you now": approvals waiting (oldest and soonest-expiring first), open signals nobody has picked up, privacy requests within N days of their target date (setting). Ranked in code; a switched-off module drops its items; scope from the token. | 5 | None |
+| S23.H2 | "Yesterday" per outlet, or per brand where the setting `home_group_by` says so (kitchen pack default `brand`): orders, late orders, complaints, refunds. Actual counts always shown; the comparison with the median of the same weekday over the last 4 weeks, and any percentage, shows "too few to judge" below 30. Channel filter by order source. Tenant time zone. | 5 | None |
+| S23.H3 | "Money lost" (confirmed refunds and issued vouchers, integer paise; delivery-app deductions shown as "No payout data yet", never ₹0) and "Fix this week" (top open signal with its existing evidence and link, or "nothing to fix this week"). | 3 | None |
+| S23.H4 | Web HQ home: landing page for HQ and franchisee owners, four sections, each item opens the exact case, approval, signal or request; quiet-day text; "Demo data" label; 390 px; light and dark. | 5 | None |
+| S23.C1 | Channel catalogue in the vertical packs (reads, can do, cannot do, what the business provides, platform approval needed). Status from code: Demo data (only mock or seeded orders), Needs approval (config), Available on request (mock connector), Connected only for a connector marked real with a last-received time (none exists). | 3 | None |
+| S23.C2 | "We use this" request: HQ only; channel key must be in the catalogue; contact name, email or phone, note; schema forbids extra fields (no password or token); audited with personal details redacted; visible only to the platform owner; nothing sent. | 3 | Yes: `channel_requests` (tenant_id, forced RLS; platform read path) |
+| S23.C3 | Channels web page: cards, status badges, "refunds and complaints stay in the partner app" on delivery-app cards, request form for HQ, no password input, 390 px. | 3 | None |
+| S23.H5 | Handbook and role guides, work-log, `make docs-check`, browser walkthrough (B11 home, B12 channels) with GIFs, safety review. | 1 | None |
+
+## Tests (every test for both businesses through the `tenant` fixture; none names a business)
+
+- Unit: urgency ranking; weekday-median baseline; counts shown while comparisons say "too few to judge"; channel status from evidence; "Connected" impossible for a mock connector and in demo; "Available on request" for a mock connector; extra and password fields rejected.
+- Integration: each home section against seeded data; a quiet day returns empty sections and no invented work; growth off hides its items; per-brand or per-outlet grouping from settings; totals equal the database sums.
+- Isolation: a franchisee sees only their own outlets, totals included; another business's records and channel requests are 404; a location manager cannot open the home; only HQ creates a channel request; only the platform owner reads them.
+- Web: each item links to the exact record; quiet-day text; no `input[type=password]`; no "Connected" badge on demo data; 390 px.
+
+## Status
+
+Not started. Waits for the v3 release.

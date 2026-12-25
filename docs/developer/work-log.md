@@ -2,6 +2,12 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-25 · S23 planned: HQ home and Channels
+
+- Compared the owner's HQ module spec with the code (read only) and moved it to `docs/research/resolvedesk-hq-module-specs.md`. Wrote `docs/sprints/sprint-23.md`, EPICS S23 stories and a DECISIONS entry with the owner's answers and changes.
+- Verification: `make docs-check`. No code changed.
+- Next: start S23 only after the v3 release on 31 December.
+
 ## 2026-12-25 · S22 Client mode and the Insights sample floor from the server
 
 - **Change** — Web client mode (`web/src/lib/clientMode.tsx`): `?client=1` / `?client=0` on any URL, remembered in localStorage (`resolvedesk.clientMode`), else the build setting `VITE_CLIENT_MODE=1`; default off. When on, the sign-in page hides the demo accounts quick-fill panel and the Developer docs link, the shell drops the Demo controls nav item, the Demo controls page hides its Developer docs link, and a small "Client view" marker shows in the footer (and under the sign-in form). The theme "System" option was checked and kept, because it is the light/dark preference, not a developer surface. `GET /insights/outlets` rows now carry `min_sample` (the `MIN_SAMPLE` constant `/insights/metrics` already returns), and `InsightsPage` uses it, keeping `DEFAULT_MIN_SAMPLE` only as a fallback when the field is absent.
