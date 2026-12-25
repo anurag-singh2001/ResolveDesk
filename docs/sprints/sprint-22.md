@@ -322,7 +322,9 @@ No production default changes yet. Next steps:
 - Re-run the Gemini Flash variants when demand drops.
 - Run the OpenRouter models once the owner adds a key.
 - Run `core-v1` on the best two candidates per role.
-- Record `error_class` in benchmark rows, so that 503 and timeout are distinguished from other failures.
+- ~~Record `error_class` in benchmark rows~~ Done as `error_kind` (b135c28, merged b1ffc52; unit 2479, benchmark isolation 30/30, CI green, on `test`).
+
+**Second Gemini Flash attempt (25 December, later).** All three variants stopped with `provider_failed` again. A direct probe returned 503 UNAVAILABLE for Gemini 3.8 Flash, while Gemini 3.5 Flash-Lite answered 200. So the free-tier main model was still overloaded and there is no Flash data yet.
 
 ## S22.2 DB checks · 25 December 2026
 
