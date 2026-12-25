@@ -179,7 +179,7 @@ def test_live_gemini_run_builds_its_client_with_the_flags(tmp_path, monkeypatch)
     seen: list[Settings] = []
     chat = Replying()
 
-    def fake_get_chat_model(role, provider=None, s=None):
+    def fake_get_chat_model(role, provider=None, s=None, *, benchmark=False):
         seen.append(s)
         return chat
 
