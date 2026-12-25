@@ -12,6 +12,7 @@ import { CustomerUpdatesProvider, NotificationBell } from "./CustomerUpdates";
 import { Badge, Button, Loading, cx } from "./ui";
 
 const ICON: Record<NavItem["icon"], string> = {
+  home: "M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1v-9Z",
   orders: "M3 4h2l2.4 10.2a2 2 0 0 0 2 1.8h7.7a2 2 0 0 0 2-1.6L21 8H6.2M9 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2Zm9 0a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z",
   cases: "M4 5h16v11H8l-4 4V5Z",
   approvals: "M9 12l2 2 4-4M12 3l7 3v6c0 4.4-3 7.8-7 9-4-1.2-7-4.6-7-9V6l7-3Z",

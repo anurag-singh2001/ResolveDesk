@@ -6,6 +6,7 @@ import type { Campaign, GrowthSignal } from "../api/types";
 import { Alert, Badge, Button, Card, Dl, EmptyState, ErrorState, Loading, PageHeader } from "../components/ui";
 import { formatDateTime, humanize } from "../lib/format";
 import { formatPaise } from "../lib/money";
+import { hashTargetClass, useHashTarget } from "../lib/useHashTarget";
 import { useApi } from "../lib/useApi";
 import { useAuth } from "../auth/session";
 import { ManualSpendPanel } from "./ManualSpendPanel";
@@ -194,6 +195,7 @@ export function GrowthPage() {
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const list = signals ?? data;
   const names = new Map((locations ?? []).map((l) => [l.id, l.name]));
+  const target = useHashTarget(Boolean(list && list.length));
 
   async function refresh() {
     setRefreshing(true);
@@ -234,7 +236,7 @@ export function GrowthPage() {
       ) : (
         <ul className="space-y-4">
           {list.map((s) => (
-            <li key={s.id}>
+            <li key={s.id} id={`signal-${s.id}`} tabIndex={-1} className={target === `signal-${s.id}` ? hashTargetClass : undefined}>
               <SignalCard signal={s} location={names.get(s.location_id) ?? "Outlet"} />
             </li>
           ))}

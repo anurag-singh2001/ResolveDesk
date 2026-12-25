@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import type { Campaign, GrowthSignal, Role } from "../api/types";
@@ -53,6 +53,15 @@ function setup(role: Role, growth: boolean, extra: Record<string, { status?: num
 }
 
 describe("growth page", () => {
+  it("marks and focuses the signal a home-page link opened", async () => {
+    setup("hq_owner", true);
+    renderApp("/growth#signal-s-1");
+    const card = (await screen.findByText("Main Street: repeat customers down")).closest("li")!;
+    expect(card).toHaveAttribute("id", "signal-s-1");
+    await waitFor(() => expect(card).toHaveFocus());
+    expect(card.className).toContain("outline");
+  });
+
   it.each<Role>(["location_manager", "franchisee_owner", "hq_owner"])("staff (%s) see Growth when the flag is on", async (role) => {
     setup(role, true);
     renderApp("/growth");

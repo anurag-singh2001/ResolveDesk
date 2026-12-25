@@ -4,6 +4,7 @@ import { api } from "../api/endpoints";
 import type { PrivacyDryRun, PrivacyQueueItem } from "../api/types";
 import { Alert, Badge, Button, Card, EmptyState, ErrorState, Loading, PageHeader, inputClass, numClass, tableClass, tableWrapClass, tdClass, thClass } from "../components/ui";
 import { formatDateTime } from "../lib/format";
+import { hashTargetClass, useHashTarget } from "../lib/useHashTarget";
 import { useApi } from "../lib/useApi";
 
 const REMOVE_LABEL: Record<string, string> = {
@@ -202,6 +203,7 @@ function Review({ item, onDone, onClose }: { item: PrivacyQueueItem; onDone: () 
 export function PrivacyRequestsPage() {
   const { data, error, loading, reload } = useApi(() => api.privacyQueue(), []);
   const [open, setOpen] = useState<PrivacyQueueItem | null>(null);
+  const target = useHashTarget(Boolean(data && data.items.length));
 
   return (
     <>
@@ -254,7 +256,7 @@ export function PrivacyRequestsPage() {
             </thead>
             <tbody>
               {data.items.map((item) => (
-                <tr key={item.id}>
+                <tr key={item.id} id={`request-${item.id}`} tabIndex={-1} className={target === `request-${item.id}` ? hashTargetClass : undefined}>
                   <td className={`${tdClass} ${numClass}`}>{item.customer_ref}</td>
                   <td className={tdClass}>
                     <Badge tone={item.stage === "deferred" ? "warning" : "neutral"}>{item.stage === "deferred" ? "Deferred" : "Received"}</Badge>

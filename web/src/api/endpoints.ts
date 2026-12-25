@@ -19,6 +19,7 @@ import type {
   LocationRef,
   RerunAiResult,
   OutletInsight,
+  HomeResponse,
   MetricsQuery,
   MetricsResponse,
   SegmentsResponse,
@@ -199,6 +200,7 @@ export const api = {
   },
   locations: () => request<LocationRef[]>("/locations"),
   outletInsights: () => request<OutletInsight[]>("/insights/outlets"),
+  home: (channel?: string | null) => request<HomeResponse>(`/home${channel ? `?channel=${enc(channel)}` : ""}`),
   metrics: (q: MetricsQuery) => {
     const p = new URLSearchParams({ granularity: q.granularity, days: String(q.days), group_by: q.group_by });
     if (q.location_id) p.set("location_id", q.location_id);

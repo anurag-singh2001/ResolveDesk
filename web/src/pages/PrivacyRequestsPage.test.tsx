@@ -61,6 +61,16 @@ function setup(role: Role = "hq_owner", approve: { status?: number; body?: unkno
 }
 
 describe("privacy requests queue", () => {
+  it("marks and focuses the request a home-page link opened", async () => {
+    setup();
+    renderApp("/privacy-requests#request-r-2");
+    const row = (await screen.findByText("C0****77")).closest("tr")!;
+    expect(row).toHaveAttribute("id", "request-r-2");
+    await waitFor(() => expect(row).toHaveFocus());
+    expect(row.className).toContain("outline");
+    expect(screen.getByText("C0****42").closest("tr")!.className).not.toContain("outline");
+  });
+
   it("lists open requests with stage, dates, time left, overdue and why deferred", async () => {
     setup();
     renderApp("/privacy-requests");

@@ -5,7 +5,7 @@ import { developerMode } from "./lib/developerMode";
 import { useClientMode } from "./lib/clientMode";
 import { AppShell } from "./components/AppShell";
 import { EmptyState, Loading } from "./components/ui";
-import { canOpen, canSeeGrowth, canSeeInsights, homePath, isStaff } from "./lib/roles";
+import { canOpen, canSeeGrowth, canSeeHome, canSeeInsights, homePath, isStaff } from "./lib/roles";
 import { LoginPage } from "./pages/LoginPage";
 
 /** Route-level code splitting (S12.4): a page's code (and heavy libraries like the charts)
@@ -15,6 +15,7 @@ const GrowthPage = lazy(() => import("./pages/GrowthPage").then((m) => ({ defaul
 const GrowthCalendarPage = lazy(() => import("./pages/GrowthCalendarPage").then((m) => ({ default: m.GrowthCalendarPage })));
 const DashboardPage = lazy(() => import("./pages/DashboardPage").then((m) => ({ default: m.DashboardPage })));
 const SegmentsPage = lazy(() => import("./pages/SegmentsPage").then((m) => ({ default: m.SegmentsPage })));
+const HomePage = lazy(() => import("./pages/HomePage").then((m) => ({ default: m.HomePage })));
 const InsightsPage = lazy(() => import("./pages/InsightsPage").then((m) => ({ default: m.InsightsPage })));
 const ApprovalDetailPage = lazy(() => import("./pages/ApprovalDetailPage").then((m) => ({ default: m.ApprovalDetailPage })));
 const CasePage = lazy(() => import("./pages/CasePage").then((m) => ({ default: m.CasePage })));
@@ -102,6 +103,7 @@ function TenantApp() {
         <Route path="/cases/:caseId" element={<CasePage />} />
         <Route path="/approvals" element={<Only when={staff}><Navigate to="/queue?reason=awaiting_approval" replace /></Only>} />
         <Route path="/approvals/:proposalId" element={<Only when={staff}><ApprovalDetailPage /></Only>} />
+        <Route path="/home" element={<Only when={canSeeHome(me.role)}><HomePage /></Only>} />
         <Route path="/insights" element={<Only when={canSeeInsights(me.role)}><InsightsPage /></Only>} />
         <Route path="/dashboard" element={<Only when={staff}><DashboardPage /></Only>} />
         <Route path="/segments" element={<Only when={staff}><SegmentsPage /></Only>} />
