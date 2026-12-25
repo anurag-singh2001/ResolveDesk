@@ -238,4 +238,3 @@ def test_b5_patterns_need_the_whole_question(question):
 )
 def test_asking_for_a_person_is_redirected_not_denied(question):
     assert classify(question) == "unrelated"
-
