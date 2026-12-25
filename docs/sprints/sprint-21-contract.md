@@ -120,7 +120,9 @@ evals.benchmark.gates.check(task: BenchmarkTask, parsed: ParsedReply | None) -> 
    prompt_template_version: "sha256:" + 16 hex of app/agents/prompts.py source bytes,
    graph_revision: git HEAD (40 hex) + optional "-dirty",
    pipeline: "specialist"|"baseline", role: "classifier"|"main",
-   provider: "stub"|"gemini"|"groq"|"ollama", model: str, temperature: str (e.g. "0.0"),
+   provider: "stub"|"gemini"|"groq"|"ollama", model: str,
+   temperature: "unset"|str (e.g. "0.0"; "unset" = none sent, S22.2c),
+   thinking_level: "default"|"minimal"|"low"|"medium"|"high" ("default" = none sent, S22.2c),
    fallback_provider: null|provider (null = fallback off, the benchmark default),
    cache: "off", mode: "stub"|"live", target: "stub"|"local"|"isolated:<name>",
    retry_attempts: int, max_provider_requests: int},
@@ -138,6 +140,7 @@ evals.benchmark.gates.check(task: BenchmarkTask, parsed: ParsedReply | None) -> 
    latency: {state: "measured"|"not_applicable", p50_ms: int|null, p95_ms: int|null}}}
 ```
 
+- `temperature` and `thinking_level` (S22.2c) record what the candidate's client sent. Gemini and the stub record the Gemini knobs (`gemini_temperature`, `gemini_thinking_level`); Groq and Ollama record `llm_temperature` and `"default"`. Neither is a compared key, so runs that differ in either are refused (`config_mismatch:<key>`). The reader still accepts a run written before S22.2c without `thinking_level`; compare refuses to pair it with a newer run.
 - `reason` is null exactly when `state` is `complete`.
 - A case counts in `cases_run` only when all its variants ran.
 - `state: "not_run"` means `variants_run == 0`. Any shortfall after at least one ran is `partial`.

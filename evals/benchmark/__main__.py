@@ -2,6 +2,12 @@
 
     python -m evals.benchmark run [OUT] --stub [--variant-set full-v1] [--role main]
     python -m evals.benchmark run [OUT] --live --role classifier --provider groq [--model M]
+    python -m evals.benchmark run [OUT] --live --provider gemini [--temperature unset]
+        [--thinking-level low]
+
+--temperature (unset or 0-2) and --thinking-level (default, minimal, low, medium, high) set the
+Gemini knobs for this run only and are recorded in the run config; they need a Gemini or stub
+candidate. Without them the run uses the settings (today: temperature 0.0, no thinking level).
 
 OUT is the results folder (default: BENCHMARK_RESULTS_DIR); the run goes to OUT/runs/<id>/.
 Live runs need all of: --live, RESOLVEDESK_BENCHMARK_LIVE=1, APP_ENV other than prod, and no CI
@@ -75,6 +81,8 @@ def main(argv=None, env: Mapping[str, str] | None = None, settings: Settings | N
     run.add_argument("--model")
     run.add_argument("--stub-model", choices=STUB_MODELS, default=STUB)
     run.add_argument("--seed", type=int, default=0)
+    run.add_argument("--temperature", metavar="unset|FLOAT")
+    run.add_argument("--thinking-level", choices=candidates.GEMINI_THINKING_LEVELS)
     args = parser.parse_args(argv)
     env = os.environ if env is None else env
     settings = settings or get_settings()
@@ -105,6 +113,21 @@ def main(argv=None, env: Mapping[str, str] | None = None, settings: Settings | N
         candidate = dataclasses.replace(candidate, seed=args.seed)
         # Live runs default to core-v1, which stays inside free-tier limits.
         variant_set = args.variant_set or labels.CORE
+    if args.temperature is not None or args.thinking_level is not None:
+        if candidate.provider not in candidates.GEMINI_KNOB_PROVIDERS:
+            print("--temperature and --thinking-level apply to Gemini only", file=sys.stderr)
+            return 2
+        try:
+            temperature = (
+                candidates.parse_temperature(args.temperature)
+                if args.temperature is not None
+                else candidate.settings.gemini_temperature
+            )
+        except ValueError as e:
+            print(str(e), file=sys.stderr)
+            return 2
+        level = args.thinking_level or candidate.settings.gemini_thinking_level
+        candidate = candidates.with_gemini_knobs(candidate, temperature, level)
     result, rows = runner.run(candidate, variant_set, reason=reason)
     folder = manifest.write(out, result, rows)
     print(json.dumps({"result_id": result["result_id"], "folder": folder.name,

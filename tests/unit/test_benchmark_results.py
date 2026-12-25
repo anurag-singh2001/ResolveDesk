@@ -154,8 +154,16 @@ def _tampered_runs():
         v["rows"][0]["ran"] = False
         reseal_run(v)
 
+    def bad_thinking_level(v):  # S22.2c: only the five known levels
+        v["manifest"]["config"]["thinking_level"] = "extreme"
+        reseal_run(v)
+
+    def bad_temperature(v):
+        v["manifest"]["config"]["temperature"] = "warm"
+        reseal_run(v)
+
     return [edit_rows, edit_status, text_in_row, float_tokens, bad_model, counts_lie,
-            ran_false_with_result]  # fmt: skip
+            ran_false_with_result, bad_thinking_level, bad_temperature]  # fmt: skip
 
 
 @pytest.mark.parametrize("change", _tampered_runs())
@@ -166,6 +174,27 @@ def test_tampered_run_is_counted_unreadable(tmp_path, change):
     save_run(tmp_path, "run_partial")
     runs, _, unreadable = br.load_all(tmp_path)
     assert unreadable == 1 and len(runs) == 1
+
+
+@pytest.mark.parametrize(
+    "edit",
+    [
+        {"temperature": "unset", "thinking_level": "minimal"},
+        {"temperature": "1.0", "thinking_level": "medium"},
+        {"thinking_level": None},  # written before S22.2c: no thinking_level key
+    ],
+)
+def test_gemini_knob_configs_are_readable(tmp_path, edit):
+    value = copy.deepcopy(fixture("run_complete"))
+    config = value["manifest"]["config"]
+    for key, v in edit.items():
+        if v is None:
+            del config[key]
+        else:
+            config[key] = v
+    save_run(tmp_path, "run_complete", reseal_run(value))
+    runs, _, unreadable = br.load_all(tmp_path)
+    assert unreadable == 0 and len(runs) == 1
 
 
 def _tampered_comparisons():

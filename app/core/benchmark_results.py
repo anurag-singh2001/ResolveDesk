@@ -45,9 +45,13 @@ CONFIG_KEYS = frozenset(
         "scenario_set", "scenario_sha256", "labels_version", "gates_version", "variant_set", "seed",
         "prompt_template_version", "graph_revision", "pipeline", "role", "provider", "model",
         "temperature", "fallback_provider", "cache", "mode", "target", "retry_attempts",
-        "max_provider_requests",
+        "max_provider_requests", "thinking_level",
     }
 )  # fmt: skip
+# Runs written before S22.2c have no thinking_level; they stay readable (they meant "default"),
+# and compare refuses to pair them with a newer run (config_mismatch:thinking_level).
+LEGACY_CONFIG_KEYS = CONFIG_KEYS - {"thinking_level"}
+THINKING_LEVELS = frozenset({"default", "minimal", "low", "medium", "high"})
 ROW_KEYS = frozenset(
     {
         "id", "case_id", "family", "shape", "language", "audience", "ran", "gates", "quality",
@@ -71,7 +75,7 @@ PROVIDERS = frozenset({"stub", "gemini", "groq", "ollama"})
 _HEX64 = re.compile(r"[a-f0-9]{64}")
 _TOKEN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,79}")
 _MODEL = re.compile(r"[\x21-\x7e]{1,80}")  # printable ASCII, no spaces ("org/model:tag")
-_TEMPERATURE = re.compile(r"\d{1,2}\.\d{1,3}")
+_TEMPERATURE = re.compile(r"unset|\d{1,2}\.\d{1,3}")  # "unset" = none sent (S22.2c)
 _TARGET = re.compile(r"stub|local|isolated:[a-z0-9][a-z0-9_-]{0,39}")
 _REVISION = re.compile(r"[a-f0-9]{40}(-dirty)?")
 _SHORT_SHA = re.compile(r"sha256:[a-f0-9]{16}")
@@ -138,7 +142,9 @@ def _is_list(value, limit=MAX_ROWS):
 
 
 def _check_config(c):
-    _keys(c, CONFIG_KEYS)
+    if not (isinstance(c, dict) and c.keys() == LEGACY_CONFIG_KEYS):
+        _keys(c, CONFIG_KEYS)
+        _one_of(c["thinking_level"], THINKING_LEVELS)
     for key in ("scenario_set", "labels_version", "gates_version"):
         _match(_TOKEN, c[key])
     _match(_HEX64, c["scenario_sha256"])

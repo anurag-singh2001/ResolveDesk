@@ -862,3 +862,10 @@ The owner approved every recommendation in docs/research/owner-decisions-money-p
 - How replacement is detected: from our records only. Either the case's pack rule offers a refund, or the voucher supersedes a refund in its switch chain. The bonus count reads the append-only `approval.approved` audit checks (`voucher_uplifted`), which avoids a migration. A stored pack that lacks the keys gives no bonus.
 - Alternative rejected: PDF-driven amounts (reading "voucher worth X" from the policy document). The text is untrusted, ambiguous and injectable, and the owner would lose a code-enforced ceiling. Also rejected: a new column to mark uplifted approvals. It would need a migration for a value the audit trail already holds immutably.
 
+
+## 2026-12-25 — S22.2c · Gemini temperature and thinking level as benchmark knobs
+
+- Decision: `gemini_temperature` (default `0.0`) and `gemini_thinking_level` (default `default`) apply only to the Gemini client. The defaults send exactly what the client sent before. An unset value is left out of the constructor call rather than sent as None, because langchain-google-genai 4.4.2 applies its Gemini 3 default temperature only when the argument is absent. Benchmark runs record both values; Groq and Ollama runs record `llm_temperature` and `default`, so a default Gemini run still compares with them.
+- Why: S22.2a and the free-tier research recommend unset temperature and lower thinking for Gemini 3, but no default changes without a complete, comparable benchmark run. Recording the values in the run config makes compare refuse to mix variants.
+- Reader: runs written before S22.2c (no `thinking_level`) stay readable, and compare refuses to pair them with newer runs. Keeping Sprint 21 and 22 evidence visible costs one extra key set in the reader.
+- Alternative rejected: switching production to the research values now (no complete comparison yet). Also rejected: making temperature and thinking compared keys, which would let a comparison mix a sampling change with a model change.

@@ -2,6 +2,13 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-25 · S22.2c Gemini temperature and thinking level are configurable for benchmarking
+
+- **Change** — New settings `gemini_temperature` (default `0.0`; `None`/`unset` sends none) and `gemini_thinking_level` (default `default`, which sends none) feed only the Gemini client (`gemini_sampling_kwargs` in `app/llm/providers.py`). The benchmark CLI takes `--temperature unset|<0-2>` and `--thinking-level` for Gemini or stub runs. The run config records `temperature` and a new `thinking_level`. The contract, golden fixtures and reader keys are updated. The reader still accepts older runs without the key, and compare refuses to pair them.
+- **Why** — S22.2a proposed leaving temperature unset and lowering thinking for Gemini 3 (see `docs/research/llm-free-tier-options.md`). The knobs make that measurable without changing production: the defaults reproduce the old constructor kwargs exactly.
+- **Verification** — `tests/unit/test_gemini_knobs.py` (stub and fake models; no network or DB) plus the benchmark, reader and LLM unit tests, ruff and the docs check.
+- **Next** — S22.3 runs the Gemini variants (unset × minimal/low/medium, ×3 seeds) on smoke-v1/core-v1 after the quota reset. The commands are in `docs/sprints/sprint-22.md` S22.2c. Switching a default needs an owner decision.
+
 ## 2026-12-25 · S22.5 test business removed and S22.7 carryover dispositions
 
 - **Change** — Deleted the leftover synthetic test business `t-df7295ef` (38 rows, owner approved). Closed or dropped S12.7, S12.8, S12.11, S13.3-S13.5 and the agent part of E7.2 in `docs/EPICS.md`; E0.3 stays open as a human-only item.

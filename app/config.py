@@ -2,10 +2,11 @@ import os
 from functools import lru_cache
 from typing import Annotated, Literal
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 Provider = Literal["gemini", "groq", "ollama"]
+GeminiThinkingLevel = Literal["default", "minimal", "low", "medium", "high"]
 PricePaise = Annotated[int, Field(ge=0, le=10**9)]
 DEV_JWT_SECRET = "dev-only-change-me-dev-only-change-me"
 
@@ -40,6 +41,12 @@ class Settings(BaseSettings):
     llm_classifier_model_groq: str = "openai/gpt-oss-20b"
     llm_ollama_model: str = "qwen2.5:3b"
     llm_temperature: float = 0.0
+    # Gemini-only sampling knobs (S22.2c), so the benchmark can measure Google's Gemini 3
+    # guidance without changing production. Defaults reproduce the pre-S22.2c client exactly:
+    # temperature 0.0 sent, no thinking level sent. None / "unset" = do not send a temperature
+    # (the library then uses the model's own default); "default" = do not send a thinking level.
+    gemini_temperature: float | None = Field(default=0.0, ge=0, le=2)
+    gemini_thinking_level: GeminiThinkingLevel = "default"
     # Rate-limit backoff: retries per provider, delay = base * 2**attempt, capped.
     # Upper bounds keep the worst case of one logical call finite and known (see
     # tests/unit/test_llm_timeout.py: timeout x (retries + 1) x providers + backoff).
@@ -144,6 +151,14 @@ class Settings(BaseSettings):
     @property
     def web_origin_list(self) -> list[str]:
         return [o.strip() for o in self.web_origins.split(",") if o.strip()]
+
+    @field_validator("gemini_temperature", mode="before")
+    @classmethod
+    def _unset_temperature(cls, value):
+        # GEMINI_TEMPERATURE=unset (or empty) in the environment means "send none".
+        if isinstance(value, str) and value.strip().lower() in ("", "unset", "none", "null"):
+            return None
+        return value
 
     @model_validator(mode="after")
     def _no_dev_shortcuts_in_prod(self) -> "Settings":

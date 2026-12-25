@@ -19,10 +19,11 @@
       "seed": 0,
       "target": "local",
       "temperature": "0.0",
+      "thinking_level": "default",
       "variant_set": "smoke-v1"
     },
     "kind": "benchmark_run",
-    "result_id": "c72521dfc97d86fd862e47baf4460332e41133a211e9bf6b8a0795a439da4954",
+    "result_id": "d8d53c57a227b3df0ff2a769a7452920865a80c0ecb0c117c3e64eba1321c5f0",
     "schema": 1,
     "status": {
       "cases_run": 3,

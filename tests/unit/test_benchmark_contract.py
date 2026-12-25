@@ -20,7 +20,7 @@ CONFIG = {
     "scenario_set", "scenario_sha256", "labels_version", "gates_version", "variant_set", "seed",
     "prompt_template_version", "graph_revision", "pipeline", "role", "provider", "model",
     "temperature", "fallback_provider", "cache", "mode", "target", "retry_attempts",
-    "max_provider_requests",
+    "max_provider_requests", "thinking_level",
 }  # fmt: skip
 REASONS = {
     None, "provider_not_configured", "rate_limited", "local_model_unavailable",
@@ -107,6 +107,7 @@ def test_run_fixture_shape_and_result_id(name):
     assert config["labels_version"] == labels.VERSION and config["cache"] == "off"
     assert config["gates_version"] == gates.GATES_VERSION
     assert isinstance(config["temperature"], str) and config["variant_set"] in labels.VARIANT_SETS
+    assert config["thinking_level"] in {"default", "minimal", "low", "medium", "high"}
     assert status["state"] in {"complete", "partial", "not_run"} and status["reason"] in REASONS
     assert (status["reason"] is None) == (status["state"] == "complete")
     assert set(totals) == {

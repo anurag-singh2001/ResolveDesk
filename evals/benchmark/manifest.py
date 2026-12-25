@@ -12,7 +12,7 @@ import subprocess
 from pathlib import Path
 
 from evals.benchmark import gates, labels
-from evals.benchmark.candidates import Candidate, price_table_version
+from evals.benchmark.candidates import Candidate, price_table_version, sampling_config
 from evals.document_qa.fixtures import VERSION as SCENARIO_SET
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -80,7 +80,7 @@ def config(candidate: Candidate, variant_set: str) -> dict:
         "role": candidate.role,
         "provider": candidate.provider,
         "model": candidate.model,
-        "temperature": str(s.llm_temperature),
+        **sampling_config(candidate),  # temperature, thinking_level
         "fallback_provider": None,  # the candidate's fallback is its own provider: none built
         "cache": "off",
         "mode": candidate.mode,

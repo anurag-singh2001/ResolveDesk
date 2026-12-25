@@ -33,6 +33,7 @@ def config(**over):
         "pipeline": "specialist", "role": "main", "provider": "stub", "model": "stub-a",
         "temperature": "0.0", "fallback_provider": None, "cache": "off", "mode": "stub",
         "target": "stub", "retry_attempts": 3, "max_provider_requests": 200,
+        "thinking_level": "default",
     }  # fmt: skip
     return base | over
 
@@ -167,6 +168,8 @@ def test_incomplete_sides_are_refused_in_order():
         ("seed", 1),
         ("prompt_template_version", "sha256:fedcba9876543210"),
         ("temperature", "0.7"),
+        ("temperature", "unset"),
+        ("thinking_level", "low"),
         ("role", "classifier"),
         ("pipeline", "baseline"),
         ("graph_revision", "b" * 40),
@@ -179,6 +182,14 @@ def test_config_mismatch_is_refused_with_the_key(key, value):
         expected.insert(0, "config_mismatch:scenario_sha256")
     assert body["refusal_reasons"] == expected
     assert body["comparable"] is False and key in body["wording"]
+
+
+def test_run_without_thinking_level_is_not_paired_with_a_newer_run():
+    # A pre-S22.2c run has no thinking_level key: compare refuses rather than assume "default".
+    legacy = config()
+    del legacy["thinking_level"]
+    body = C.compare(make_run(cfg=legacy), make_run())
+    assert body["refusal_reasons"] == ["config_mismatch:thinking_level"]
 
 
 def test_several_reasons_are_listed_in_fixed_order():

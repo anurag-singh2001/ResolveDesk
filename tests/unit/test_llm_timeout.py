@@ -111,8 +111,8 @@ def test_every_provider_client_gets_the_timeout(settings, role):
 
 
 def test_timeout_does_not_change_temperature_default(settings):
-    # S22.2a leaves the Gemini temperature/thinking defaults to the owner.
-    assert get_chat_model("main", "gemini", settings).temperature == settings.llm_temperature
+    # S22.2a leaves the Gemini temperature/thinking defaults to the owner (S22.2c knobs).
+    assert get_chat_model("main", "gemini", settings).temperature == settings.gemini_temperature
 
 
 @pytest.mark.parametrize("exc", TIMEOUTS, ids=lambda e: type(e).__name__)
