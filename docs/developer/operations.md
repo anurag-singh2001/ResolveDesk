@@ -40,6 +40,10 @@ The upload path relies on local model files. For a 503 during indexing, check ca
 | `make sweep` | Runs pending work against the configured application database. This can change case state. |
 | `make demo-check` | Read-only demo preflight (`scripts/demo_check.py`). Reads each tenant in a `READ ONLY` transaction as the app role, always rolled back, and prints PASS/WARN/FAIL rows with fix hints: freshness, unused late and missing-item orders for the demo customers (delivery-app orders excluded, listed apart), fair-use room, the repeat-rate growth signal for tenants with the `growth` flag on (WARN when no location is flagged, N/A when off), stuck cases and payments, database role, chaos and clock, LLM configuration. Prints counts only and no keys. `ARGS=--probe` calls each LLM provider once with a synthetic prompt. Exit code 1 on any FAIL. |
 
+### Channel requests block removing a user
+
+A "we use this" channel request (`channel_requests`, S23.C2) keeps a foreign key to the HQ user who sent it, and the app role cannot delete requests. A user who sent one therefore cannot be removed from the tenant folder (the loader's delete fails on the key) until the maintenance role clears that user's request rows for the tenant. The audit events stay. Clear only rows the platform owner has already handled.
+
 ## Background work and retention
 
 The in-process scheduler is opt-in through `SCHEDULER_ENABLED`. `app/core/scheduler.py` checks due times after a startup delay. It uses worker threads and renewable leases in `job_leases`. A sleeping host skips ticks, then catches up once. Lease expiry can permit duplicate starts, so preserve idempotency in every job.

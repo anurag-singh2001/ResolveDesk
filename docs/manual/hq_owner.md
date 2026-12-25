@@ -145,7 +145,8 @@ and what you would provide. Every card has one status:
 Delivery-app cards say that refunds and complaints for those orders stay in the partner app.
 **We use this** opens a short form: a contact name, an email or a phone number, and an optional
 note. It saves the request for the ResolveDesk team; nothing is sent to the app, and the page
-never asks for a password. Afterwards the card shows **Requested on** and the date.
+never asks for a password. Afterwards the card shows **Requested on** and the date. Sending
+again on the same day keeps the first request.
 
 ## Growth
 

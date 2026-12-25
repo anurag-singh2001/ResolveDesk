@@ -52,7 +52,7 @@ S16.2b uses existing validation and audit JSON fields. A shared transaction advi
 
 ## Channel requests and the platform view
 
-`channel_requests` (migration 0041) is tenant-owned with forced RLS. The app role may only select and insert, so a request is never edited or deleted by request code. The platform role has no grant on the table. It reads `platform_channel_requests_v`, an owner-owned view with `security_barrier` that returns tenant slug and name, channel key, contact, note and time, with no row, tenant or user id. The app and maintenance roles have no grant on the view. The channel catalogue itself is not a table: it lives in the vertical pack definition stored in `vertical_packs`, so a pack reload is needed before a new card shows.
+`channel_requests` (migration 0041) is tenant-owned with forced RLS. The app role may only select and insert, so a request is never edited or deleted by request code. The platform role has no grant on the table. It reads `platform_channel_requests_v`, an owner-owned view with `security_barrier` that returns tenant slug and name, channel key, contact and time, with no note and no row, tenant or user id. The route shows at most 100 requests per tenant, so one tenant cannot push the others out. A unique key on (tenant, channel, `request_day`, the tenant's local date) allows one request per channel per day; a repeat returns the saved request. The app and maintenance roles have no grant on the view. The channel catalogue itself is not a table: it lives in the vertical pack definition stored in `vertical_packs`, so a pack reload is needed before a new card shows.
 
 ## Schema changes and recovery
 
