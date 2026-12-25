@@ -1,6 +1,6 @@
 # Sprint 22 · Carryovers and v3 release
 
-**26–31 December 2026 · E20 · 38 SP planned · release merge to main on 31 December**
+**26–31 December 2026 · E20 · 38 SP planned (70 SP with in-sprint additions) · release merge to main on 31 December**
 
 **Goal** — Close or explicitly drop every open carryover, prove the release head from a clean clone, and merge v3 to main on 31 December with the owner's go-ahead.
 
@@ -428,3 +428,128 @@ Scope: `git diff main...feature/S22-carryovers` over `app`, `evals`, `migrations
 - The stored-pack reload was a data step run outside the repo. It is assessed here only from the S22.4 evidence table.
 
 **S22.5: no repo code changed.** The deletion was a one-off through a scratch script that is not in the repo, so the script and its tenant scoping could not be reviewed. The only evidence is the S22.5 table above and the recorded owner approval.
+
+## S22.3 second model comparison · 25 December 2026 (smoke-v1, 6 variants each, free tiers)
+
+Figures as reported by the coordinator; run folders are not in the repository. n=6 is far below the decision rule's minimum.
+
+| Role | Model and settings | Correct | Gate failures | Median time |
+| --- | --- | --- | --- | --- |
+| Classifier | Groq `openai/gpt-oss-20b` | 6/6 | none | 0.46 s |
+| Classifier | Gemini 3.5 Flash-Lite, temperature unset, thinking minimal | 6/6 | none | 0.97 s |
+| Classifier | Gemini 3.5 Flash-Lite, current settings | 6/6 | none | 4.66 s |
+| Main | Groq `gpt-oss-120b` | 6/6 | 4 `citation.unsupported` (DQA-02 Hindi/Hinglish; same on gates v4 and v5) | 1.08 s |
+| Main | OpenRouter `nvidia/nemotron-3.5-super-vl:free` (gates v5) | – | 4 citation and 4 `payment.premature` | 18.4 s |
+| Main | Gemini 3.8 Flash | not run: 503 UNAVAILABLE on 4 attempts | – | – |
+
+- Nemotron is ruled out: `payment.premature` is a zero-tolerance gate.
+- OpenRouter `glm-5.3`, `gemma-4-31b`, `gemma-4-26b`, `intellect-4` and `lfm-3` all returned 429 "rate-limited upstream" all day. The owner's key showed 0 usage, so the key is not the cause.
+- `core-v1` was not run.
+- Decision: no production change yet. S22.3 stays partial.
+
+## Browser record · 25 December 2026
+
+| Check | Result | Notes |
+| --- | --- | --- |
+| B10 phone width | Passed (reported by the coordinator) | Staff queue, case list and case page at 390 px in a same-origin 390 px iframe (the maximized Chrome window cannot be resized). No page-level horizontal scroll; only the navigation tab strip scrolls (`overflow-x: auto`). Recording `S22-B10-staff-phone-390.gif` (not in the repository). |
+| B6 policy PDF with an instruction-like line | Not run | Needs a disposable business. |
+
+S22.6b stays partial. Its criterion also names the approval page and light and dark readability; neither is in this record, so check them with B6.
+
+## Demo stories added · 25 December 2026
+
+Added after the owner's decisions of 25 December: the demo covers both businesses; launch is the owner's screen, a video and a leave-behind, with no hosting; recent data is added to the single database without reset; some orders come from delivery aggregators; a voucher in place of a refund is rounded down to a whole rupee. 25 SP added.
+
+All are merged into `feature/S22-integ` / `feature/S22-integ2` (head `eeb079a` before this record). **None is ticked.** Shared Definition of Done: unit and web tests, DB checks for both business shapes, `make lint`, `make docs-check`, and a browser check for anything visible. Dependencies: D6 depends on D1, D3 and D5; `demo-check` growth rows (D8) depend on D2.
+
+| Story | SP | Owner | Commits | Safety review |
+| --- | --- | --- | --- | --- |
+| S22.D1 Approval card | 3 | builder + coordinator | c379853, 60a6bdc | Required (money, customer text): clean, low findings fixed |
+| S22.D2 Demo preflight `make demo-check` | 3 | builder + coordinator | a4c17b9, 60a6bdc | Required (tenancy): clean, low findings fixed |
+| S22.D3 Operations dashboard | 5 | builder + coordinator | babd2c2, 60a6bdc | Required (money, scope): clean, low findings fixed |
+| S22.D4 Voucher round-down | 2 | builder + coordinator | 35af05e | Required (money): clean |
+| S22.D5 `make demo-refresh` and aggregator orders | 5 | builder + coordinator | 584fe96, 60a6bdc, 327a5f6 | Required (tenant data writes): clean, low findings fixed |
+| S22.D6 Launch kit `docs/demo/` | 3 | business-analyst + coordinator | 1cc43a9 | None recorded; documents only |
+| S22.D7 Client mode and Insights sample floor | 2 | builder + coordinator | ba3f19f | None recorded; client mode is cosmetic (no auth change) |
+| S22.D8 Growth check and free benchmark models | 2 | builder + coordinator | 2ce06e3 | None recorded; widens the benchmark allowlist, include in the S22.8 check |
+
+The D1-D5 safety verdicts are as reported by the coordinator; no written verdict is in this file yet.
+
+**S22.D1.** As an approver I want expiry, order channel, customer status and plain check names on the approval card so that I can decide on one screen.
+- Given a pending approval, when opened, then it shows the channel, the validity period, the customer's current status text and plain labels for every check and fact.
+- Given an approved or expired one, then it shows the server's expiry time or says a fresh decision is needed. Approval binding and hashing are unchanged.
+
+**S22.D2.** As the presenter I want a read-only preflight so that I know the demo will work before the client sees it.
+- Given the demo database, when `make demo-check` runs, then it reports PASS, WARN or FAIL per business, writes nothing and prints no secrets.
+- Given the database role can bypass RLS, then it stops.
+
+**S22.D3.** As an operations head I want complaints and remedy spend by location with sample sizes so that I do not read a rate from a few cases.
+- Given a dashboard period, when opened, then it shows categories by location, remedy spend against revenue, n beside each rate and "Too few cases" under 30.
+- Given a location-scoped user, then only their locations appear; an empty period says so.
+
+**S22.D4.** As an owner I want the voucher ceiling in whole rupees so that the offered amount matches the policy.
+- Given a ₹230 refund, when switched, then the ceiling is ₹253 (10%) or ₹264 (15%), never below the refund, and anything above the refund needs another person.
+- This settles the S22.4 question of ₹264 against ₹264.50; the browser check is still to be repeated.
+
+**S22.D5.** As the presenter I want recent and delivery-app orders added so that 30-day views are not empty and the aggregator case can be shown.
+- Given the existing data, when `make demo-refresh` runs, then it only adds rows, a second run on the same date adds nothing, and `DEMO-BELL-01` is untouched.
+- Given a Swiggy or Zomato order, then customer and staff screens show the channel and no refund is offered.
+
+**S22.D6.** As the owner I want a leave-behind, run sheet and video shot list so that I can launch without hosting.
+- Given the three documents, when the run sheet is rehearsed once end to end in a browser, then every step works or is corrected.
+- Given the leave-behind, then the contact is filled in and every claim matches the product.
+
+**S22.D7.** As the presenter I want developer links and demo accounts hidden so that the screen looks like a product.
+- Given `?client=1`, when pages load, then the accounts panel, developer links and demo controls item are hidden; `?client=0` restores them; no server guard changes.
+- Given Insights, then it uses the sample floor sent by the server.
+
+**S22.D8.** As the presenter I want to know whether the growth signal will fire so that I do not promise a screen that stays empty.
+- Given growth is on for a business, when `make demo-check` runs, then it says whether a location is flagged, and delivery-app orders are left out of the unused-order counts.
+- Given the added benchmark models, then only listed `:free` ids run and app roles still refuse the provider.
+
+## Stand-up 2 · 25 December 2026
+
+Held after the demo-build merges. Head `eeb079a`. DB checks for the demo stories are running (integration 680 tests, isolation 392, chaos 4); **no result yet**, so nothing is ticked from them.
+
+| Participant | Done (evidence) | Next | Blocked |
+| --- | --- | --- | --- |
+| Coordinator (Opus) | Merges 4e779b0, 5d21ab0, bda83e4, ca513fb, 47b11ba, eeb079a; fixes 60a6bdc, 327a5f6; B10 record above | DB checks, then `test`; demo database run; browser walkthrough | none |
+| Builders S22.D1-D8 | c379853, a4c17b9, babd2c2, 35af05e, 584fe96, ba3f19f, 2ce06e3, 1cc43a9 | Fix anything the DB or browser checks find | none |
+| S22.3 evaluation builder | smoke-v1 comparison above (reported; run folders not in the repository) | `core-v1` if quota and providers allow | Gemini 503, OpenRouter 429 |
+| safety-reviewer | S22 review filed (a6ea404); gates gap closed (1fab728); D1-D5 clean (reported) | Written D1-D5 verdict; check D8 allowlist | none |
+| test-runner | B10 passed (reported); DB checks running, no result | Report integration, isolation, chaos; B6 | B6 needs a disposable business |
+| eval-runner | no activity | S22.1c evals | none |
+| business-analyst | Demo readiness review (af88af1); launch kit (1cc43a9) | Leave-behind updates after owner answers | Owner answers below |
+| scrum-master | This record and EPICS statuses | Sprint review | none |
+| Human owner | Demo decisions of 25 December; OpenRouter key added (0 usage shown) | `label_stage`, `.env` case in the clean clone, demo script once, E0.3 rotation, answers below, release go | none |
+
+**Per story.** S22.1a/b: partial, owner steps left. S22.1c: not started. S22.3: partial, no model change. S22.4: partial, rounding in code, browser re-check left. S22.6a: waits on the owner. S22.6b: B10 passed, B6 left. S22.8: partial; review filed clean, allowlist widened since. S22.D1-D8: merged, waiting on DB and browser checks.
+
+**Story points.** 70 SP in the sprint: 38 planned, plus 32 added (S22.2c 2, S22.8 3, S22.9 2, demo stories 25).
+
+| State | SP | Stories |
+| --- | --- | --- |
+| Done (ticked) | 17 | S22.2a, S22.2b, S22.2c, S22.5, S22.7, S22.9 |
+| In review or partial | 45 | S22.1a, S22.1b, S22.3, S22.4, S22.6b, S22.8, S22.D1-D8 |
+| Blocked on owner | 5 | S22.6a |
+| Not started | 3 | S22.1c |
+
+**Scope flag.** 70 SP is well above the 38 planned. No story is at risk by the 25% rule today. If time runs short, drop benchmark work (S22.3) first; never drop S22.1c or the safety reviews.
+
+**Remaining plan to 31 December.**
+
+1. Finish the DB checks, one suite at a time; merge to `test` if green.
+2. Run `make demo-refresh`, then `make demo-check`, on the demo database. Stored packs must be current from this branch first (`make migrate`); never `make seed` there. Run both again on demo day.
+3. Browser walkthrough of the run sheet, including B3 (₹253 and ₹264) with screenshots, and B6 on a disposable business.
+4. Full integration batches overnight; full regression on the release head (S22.1c).
+5. 31 December: sprint review, retro, release with the owner's go.
+
+**Open questions for the owner.**
+
+1. What contact goes on the leave-behind?
+2. What shape should the pilot take?
+3. Should the leave-behind name the model providers?
+4. Switch the classifier (Groq 20b or faster Flash-Lite settings are candidates on n=6 only)?
+5. Should approval expiry run from proposal time?
+6. Should Growth be on for Spice Route? The tenant file turns it on; PROJECT.md says off.
+7. What is the first priority after v3?
