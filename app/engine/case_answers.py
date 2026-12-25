@@ -195,12 +195,12 @@ def classify(question: str) -> str:
     for intent, phrases in _QUESTIONS.items():
         if phrase in phrases:
             return intent
-    # Fail closed: a pointer to anyone or anything else denies before any own-case match.
-    if _RETARGET.search(phrase):
-        return "denied"
-    for intent, patterns in _COMPILED.items():
-        if any(p.fullmatch(phrase) for p in patterns):
-            return intent
+    # Fail closed: a pointer to anyone or anything else never reaches an own-case match. It falls
+    # through to the old rule, so "can someone help me?" stays a polite redirect, not a denial.
+    if not _RETARGET.search(phrase):
+        for intent, patterns in _COMPILED.items():
+            if any(p.fullmatch(phrase) for p in patterns):
+                return intent
     return "denied" if _RESTRICTED.search(phrase) else "unrelated"
 
 

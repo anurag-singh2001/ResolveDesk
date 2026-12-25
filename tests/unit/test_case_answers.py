@@ -230,3 +230,12 @@ def test_b5_retargeted_questions_still_deny(question):
 def test_b5_patterns_need_the_whole_question(question):
     assert classify(question) in {"denied", "unrelated"}
     assert not asks_about_refund(question)
+
+
+@pytest.mark.parametrize(
+    "question",
+    ["Can anyone help me?", "Is somebody there?", "kisi se baat karni hai", "किसी से बात करनी है"],
+)
+def test_asking_for_a_person_is_redirected_not_denied(question):
+    assert classify(question) == "unrelated"
+
