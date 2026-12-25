@@ -338,3 +338,45 @@ These checks ran on the single Neon test database, one suite after another, agai
 | Rerun of the 3 case-question tests alone, on `feature/S22-integ` | 6 passed |
 
 Root cause of the failures: a deadlock between a case-question read and `tests/isolation/test_platform_admin.py`, which downgrades the schema to 0027 and upgrades it back, taking AccessExclusive locks. This happened because a diagnostic rerun overlapped the isolation suite. Run alone, every test passes. Rule reaffirmed: DB-backed suites never run at the same time.
+
+## Stand-up · 25 December 2026
+
+Held before the planned 26 December kickoff, after the first batch of merges. Head: `b1ffc52` (also `origin/test`) plus docs commit `11c908a`. Checked at this stand-up: benchmark, LLM and voucher-sizing unit files 550 passed, 3 skipped (symlinks); `ruff check` and `ruff format --check` clean. No database suite was run; the isolation 30/30 and CI results are as recorded in the S22.3 section.
+
+| Participant | Done (evidence) | Next | Blocked |
+| --- | --- | --- | --- |
+| Coordinator (Opus) | Integrations 21c9ca6, 744fd13, 90d2941, b1ffc52; records 0f37d31, dc82c04, 510ab69, 11c908a | S22.3 core-v1; safety reviews for S22.4, S22.5, S22.8 | Free-tier Gemini 503 |
+| Builders S22.1a/b, S22.2a/b/c, S22.8, S22.9 | 0178716, 7615913, 8187a7a, e7db64e, 9e1d021, 75a508c, 46d7fcf, 8fca017, 30b6722, b135c28 | S22.8 review findings, if any | Owner steps for S22.1a/b |
+| safety-reviewer | S22.2a/b follow-up tests (9e1d021); no written verdict in this file | S22.4, S22.5, S22.8 | none |
+| test-runner | S22.2 DB checks (dc82c04): isolation 385 passed, 1 skip; chaos 4; the 3 failed or errored case-question tests passed on rerun | S22.6b B6 and B10, then S22.1c | none |
+| eval-runner | smoke-v1 live comparison (510ab69) | core-v1 runs, S22.1c evals | Gemini 3.8 Flash overloaded |
+| business-analyst | Free-tier model research (8c835f8) | no activity planned | none |
+| scrum-master | This stand-up; EPICS statuses | Sprint review 30 December | none |
+| Human owner | Approved S22.5 delete and S22.7 dispositions (fb6db71) | `label_stage`, `.env` case in the clean clone, demo script once, E0.3 rotation, release go on 31 December | none |
+
+**Story points.** 45 SP in the sprint: 38 planned, plus 7 added (S22.2c 2, S22.8 3, S22.9 2).
+
+| State | SP | Stories |
+| --- | --- | --- |
+| Done | 17 | S22.2a, S22.2b, S22.2c, S22.5, S22.7, S22.9 |
+| In review or partial | 17 | S22.1a, S22.1b, S22.3, S22.4, S22.8 |
+| Blocked on owner | 5 | S22.6a |
+| Not started | 6 | S22.1c, S22.6b |
+
+**Open points.**
+
+- S22.4: the criterion expects a top of ₹264 (rounded down to the rupee), but the switch form showed ₹264.50. Decide whether the code or the criterion is wrong before ticking. The kitchen business check (₹253 expected) and the screenshots are also missing.
+- E7.2 is ticked in EPICS, but the S22.1a definition of done says to tick it only after the owner's `.env` step. That step is still open under S22.1a.
+- S22.5 is ticked, but no safety review is recorded for it. It stays on the release gate checklist.
+
+**Remaining plan to 31 December.**
+
+| Date | Work |
+| --- | --- |
+| 26 Dec | S22.3 core-v1 runs (classifier first); safety reviews for S22.4, S22.5, S22.8 |
+| 27–28 Dec | S22.6b B6 and B10 in the browser; S22.4 kitchen check; owner: `label_stage`, `.env` case, E0.3 |
+| 29 Dec | S22.3 remaining runs or record "no change, still partial"; owner follows the demo script (S22.1b) |
+| 30 Dec | S22.1c full regression on the release head, one database suite at a time; sprint review; drop S19.1d if `label_stage` is missing |
+| 31 Dec | Owner go, merge to main, retro |
+
+No story is at risk by the 25% rule today.

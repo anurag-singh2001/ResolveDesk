@@ -303,14 +303,17 @@ The owner confirmed PDF scope and own-case customer access on 2026-12-13. The in
 
 [Sprint 22](sprints/sprint-22.md) (26–31 December, 38 SP planned) closes carryovers and releases v3 to main on 31 December.
 
-- [ ] S22.1a Clean-clone check of every Makefile target, E7.2 (5 SP, test-runner) — Fresh clone reaches a working demo; human .env step.
-- [ ] S22.1b README, RUNBOOK, SCENARIOS, demo script refresh for v3, S12.11 (3 SP, coordinator) — Docs match code; owner follows the script once.
+- [~] S22.1a Clean-clone check of every Makefile target, E7.2 (5 SP, test-runner) — Fresh clone reaches a working demo; human .env step. Partial: non-database targets pass in a clean clone (0178716, sprint-22.md). Missing: database targets, no-.env case escalation in this clone, owner .env AI proposal, re-run on the release head.
+- [~] S22.1b README, RUNBOOK, SCENARIOS, demo script refresh for v3, S12.11 (3 SP, coordinator) — Docs match code; owner follows the script once. Docs refreshed (7615913, 8187a7a, 0178716). Missing: owner follows the demo script once; local /docs review.
 - [ ] S22.1c Full regression on the release head (3 SP, test-runner + eval-runner) — Green run incl. DB integration; ticks S20.0b and S21.1e.
-- [ ] S22.2a Investigate Gemini Flash main-role escalations (5 SP, evaluation builder, safety review) — Cause classified from stub replay or local text-only run.
-- [ ] S22.2b Resolve Groq 120b tenant-disclosure gate failure (3 SP, safety builder + safety-reviewer) — Real leak or matcher false positive.
-- [ ] S22.3 Re-run free-tier live comparisons after quota reset (3 SP, evaluation builder) — Complete runs only; free tier.
-- [ ] S22.4 Reload vertical packs, verify B3 uplift range in browser (3 SP, backend builder, safety review) — Idempotent, demo data untouched.
+- [x] S22.2a Investigate Gemini Flash main-role escalations (5 SP, evaluation builder, safety review) — Cause classified from stub replay or local text-only run. Done: cause is harness prompt input, fixed with tests for both shapes (e7db64e, safety follow-up 9e1d021, merge 21c9ca6); DECISIONS 25 Dec.
+- [x] S22.2b Resolve Groq 120b tenant-disclosure gate failure (3 SP, safety builder + safety-reviewer) — Real leak or matcher false positive. Done: benchmark false positive, gates v4 with regression tests (e7db64e, 9e1d021, merge 21c9ca6); DECISIONS 25 Dec.
+- [x] S22.2c Gemini temperature and thinking as benchmark knobs (2 SP, evaluation builder, added in sprint) — Defaults unchanged, run config records both, compare refuses mismatches, tests pass. Done: 75a508c, merge 744fd13.
+- [~] S22.3 Re-run free-tier live comparisons after quota reset (3 SP, evaluation builder) — Complete runs only; free tier. First smoke-v1 comparison recorded (510ab69); core-v1 runs outstanding.
+- [~] S22.4 Reload vertical packs, verify B3 uplift range in browser (3 SP, backend builder, safety review) — Idempotent, demo data untouched. Pack reload verified, outlets business seen in the browser (0f37d31). Missing: kitchen business range, recorded screenshots, ₹264 vs observed ₹264.50, filed safety review.
 - [x] S22.5 Remove leftover test business t-df7295ef (2 SP, coordinator, safety review) — Owner confirmation required before any delete. Done 25 Dec with owner approval; target rows 38 to 0, real tenants unchanged; evidence in sprint-22.md.
 - [ ] S22.6a S19.1d owner `label_stage` learner function (5 SP, owner) — Owner-written; or drop S19.1d from v3.
 - [ ] S22.6b B6 on a disposable business, B10 at phone width, S19.1e (3 SP, test-runner + coordinator) — Visible browser evidence and independent review.
 - [x] S22.7 Close or drop S12.7, S12.8, S12.11, S13.3-S13.5, E0.3 (3 SP, scrum-master + coordinator) — Each ticked or dropped with reason. Owner approved dispositions 25 Dec; E0.3 stays open as human-only; evidence in sprint-22.md.
+- [~] S22.8 OpenRouter as a benchmark-only provider (3 SP, evaluation builder, added in sprint) — Done-when: app roles and prod refuse it, only allowlisted free ids run, synthetic cases only, tests and lint clean, safety review. Built (46d7fcf, 8fca017, 30b6722, merge 90d2941), unit tests pass. Missing: recorded safety review.
+- [x] S22.9 Record a coarse error_kind when a provider stops a benchmark run (2 SP, evaluation builder, added in sprint) — Done-when: label from exception type and status only, no message text, unit and platform isolation tests pass. Done: b135c28, merge b1ffc52; unit 2479, isolation 30/30, CI green (sprint-22.md).
