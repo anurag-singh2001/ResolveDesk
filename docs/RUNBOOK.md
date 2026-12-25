@@ -82,7 +82,10 @@ views (Insights, the default Dashboard period) would otherwise be empty. The scr
   the `aggregator_order_sources` setting (Swiggy, Zomato): late, missing item and wrong item. A
   report on one gives a voucher or goes to a person, never a refund.
 
-A second run the same day inserts nothing; a run on a later day adds only the new days. It
+A second run the same day inserts nothing; a run on a later day adds only the new days. The window
+is tracked by date, so once today has orders the rest of today is not filled later: refresh once on
+demo morning. The six delivery-app orders keep the dates of their first run, so an old refresh can
+leave them outside a complaint window; use a fresh `AGG-` order or a recent one instead. It
 creates no cases, proposals or money movement and never updates or deletes a row. Run it after
 `seed_missing_item_orders` or before, in any order: `DMISS-` and `AGG-` orders never move the window.
 

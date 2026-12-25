@@ -5,7 +5,7 @@ existed before the first run may change. The tenant's history is reloaded afterw
 tests in the session see the usual seeded rows (orders dated today would move data_as_of).
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time, timedelta
 
 import pytest
 from sqlalchemy import select
@@ -44,7 +44,10 @@ def fresh_history(app_engine, maint_engine, seeded_history, tenant):
 
 def test_refresh_twice_adds_once_and_never_changes_existing_rows(app_engine, fresh_history):
     cfg, pack = fresh_history
-    now = datetime.now(UTC)
+    # One fixed clock, late in a day well after the history ends: with the fixed seed the windows
+    # are deterministic and hold whole days, so the second run has nothing new to add.
+    day = cfg.simulation.end_date + timedelta(days=10)
+    now = datetime.combine(day, time(16, 30), tzinfo=UTC)  # 22:00 India time
     before = _snapshot(app_engine, cfg.slug)
 
     first = sra.refresh_recent(app_engine, cfg, pack, 42, now)

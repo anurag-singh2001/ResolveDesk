@@ -18,7 +18,9 @@ folder (no tenant is named here):
 
 Idempotent: ids are uuid5 of the tenant and a label, order numbers start with RECENT_PREFIX or
 AGG_PREFIX, rows that exist are skipped and nothing is updated or deleted. A second run the
-same day inserts 0 rows (orders placed later that day are added by a later run). Writes only
+same day inserts 0 rows. The window is tracked by date: once today has orders, the rest of
+today is not filled by a later run, so refresh once on demo morning. The delivery-app orders
+keep the dates of their first run. Writes only
 transactions, line items, payments and fulfilments, through the app role (RLS on). No cases,
 proposals or money movement. Refuses unless APP_ENV is dev, local or test, and when CI is set.
 """
