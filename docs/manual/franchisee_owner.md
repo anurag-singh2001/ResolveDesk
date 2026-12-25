@@ -117,6 +117,14 @@ refunds confirmed, vouchers issued, median time to decision and repeat-customer 
 no data). If **Growth** is in your menu you can propose a win-back campaign for a flagged outlet
 and approve it, but sending also needs a second, different approver and an HQ owner's approval.
 
+## Channels
+
+**Channels** (menu) shows which systems ResolveDesk could work with: delivery apps, your own
+ordering app, the till, payments, riders, WhatsApp and Google reviews, each with what it would
+read, could do and cannot do. The status is one of **Demo data**, **Needs approval**,
+**Available on request** or **Connected** (never on demo data). Only an HQ owner can send a
+**We use this** request, so the cards have no form for you.
+
 ## Dashboard
 
 **Dashboard** (menu) is a read-only page of charts for your outlets. It never changes anything.

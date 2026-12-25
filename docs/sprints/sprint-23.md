@@ -38,3 +38,13 @@ Source: [HQ module specs](../research/resolvedesk-hq-module-specs.md) (written w
 ## Status
 
 Not started. Waits for the v3 release.
+
+### Channels lane (S23.C1–C3), branch `feature/S23-channels`, 25 December 2026
+
+Built early on its own branch per the owner's instruction; not merged into `test` or `main` until v3 is released.
+
+- **C1** — Catalogue in both packs (`channels:` in `verticals/*.yaml`, nine cards) and the `channels_hidden` setting. Status rules in `app/core/channels.py`; `Connector.real` flag (False on every mock); `GET /channels` for HQ and franchisee owners (others 403, as on Insights). "Connected" needs a real, selected connector with a last-received time and a production deployment without demo sign-in; a final guard raises otherwise.
+- **C2** — `channel_requests` model and migration `0041_channel_requests.py` (forced RLS, app role select and insert only, platform role reads only `platform_channel_requests_v`). `POST /channels/{key}/requests` (HQ only, catalogue key, `extra="forbid"`, audit payload redacted, nothing sent). `GET /platform/channel-requests` with the platform audit entry. **Migration not run on any database** (the shared Neon DB is reserved for v3); checked as offline SQL in a unit test.
+- **C3** — `web/src/pages/ChannelsPage.tsx` (badges in plain words, partner-app note, HQ-only request form with no password input, one column on a phone) in the side nav for HQ and franchisee owners; platform portal **Channel requests** page.
+- **Verified** — unit and web tests only (see the work log). Written, not run: `tests/integration/test_channels_api.py`, `tests/isolation/test_channels_scope.py`, and the new `ChannelRequest` row in the isolation seed (`tests/isolation/conftest.py`, which feeds the generic `test_rls.py` matrix).
+- **Before ticking** — after v3: apply 0041 on the test DB, reload the packs, run the two DB files and the RLS matrix, safety review (migration and roles), browser check B12 at 390 px light and dark.

@@ -50,6 +50,10 @@ The PDF lifecycle uses the tenant policy lock for publication, retirement, setti
 
 S16.2b uses existing validation and audit JSON fields. A shared transaction advisory lock on the tenant protects case decisions even when the policy query finds zero rows. Publication and withdrawal take the exclusive lock before locking document rows. The selector then reads the current evidence in a separate statement. Release the transaction before calling any external service.
 
+## Channel requests and the platform view
+
+`channel_requests` (migration 0041) is tenant-owned with forced RLS. The app role may only select and insert, so a request is never edited or deleted by request code. The platform role has no grant on the table. It reads `platform_channel_requests_v`, an owner-owned view with `security_barrier` that returns tenant slug and name, channel key, contact, note and time, with no row, tenant or user id. The app and maintenance roles have no grant on the view. The channel catalogue itself is not a table: it lives in the vertical pack definition stored in `vertical_packs`, so a pack reload is needed before a new card shows.
+
 ## Schema changes and recovery
 
 Compare `uv run alembic heads` with `uv run alembic current` on the intended target. `migrations/env.py` accepts an explicit connection URL override for tests. Otherwise it uses the migration setting. Review grants and rollback effects before upgrading. `make migrate` upgrades to head and calls the development refresh. Seeding is a separate, history-replacing operation.
