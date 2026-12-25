@@ -2,6 +2,13 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-25 · S22.3 First free-tier model comparison
+
+- **Change** — Ran the benchmark live on `smoke-v1` (6 variants per run) for the classifier and main roles, with Gemini settings variants, Groq and OpenRouter. No code change.
+- **Why** — The owner asked which models suit ResolveDesk best.
+- **Verification** — All three classifiers had 0 gate failures and 6/6 correct. Flash-Lite with thinking minimal dropped from 4.66 s to 0.97 s median. Main role: Gemini 3.8 Flash returned 503 "high demand" (direct probe confirmed) and Groq 120b had 4/6 gate failures for missing citations in Hindi and Hinglish replies. OpenRouter runs are not run because no key is set. See the sprint-22 S22.3 section.
+- **Next** — Re-run Gemini Flash later, add the OpenRouter key, run `core-v1` on the top candidates and record `error_class` in benchmark rows.
+
 ## 2026-12-25 · S22.2c Gemini temperature and thinking level are configurable for benchmarking
 
 - **Change** — New settings `gemini_temperature` (default `0.0`; `None`/`unset` sends none) and `gemini_thinking_level` (default `default`, which sends none) feed only the Gemini client (`gemini_sampling_kwargs` in `app/llm/providers.py`). The benchmark CLI takes `--temperature unset|<0-2>` and `--thinking-level` for Gemini or stub runs. The run config records `temperature` and a new `thinking_level`. The contract, golden fixtures and reader keys are updated. The reader still accepts older runs without the key, and compare refuses to pair them.

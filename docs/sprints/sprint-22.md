@@ -297,3 +297,29 @@ The owner approved the disposition table on 25 December. EPICS.md carries the fu
 | S13.5 | Code closed (3f9245b, 53 web tests); demo sweep dropped |
 | E0.3 | Stays open, human-only (owner rotates the Neon owner password); not blocking v3 |
 | E7.2 | Agent part closed with S22.1a (0178716); owner `.env` AI-proposal check stays under S22.1a |
+
+## S22.3 first free-tier comparison · 25 December 2026 (smoke-v1, 6 variants per run)
+
+The comparison used gates `benchmark-gates-v4` and labels `benchmark-labels-v2`, with live free tiers only. These are synthetic cases, so read the results as directional: n=6 is far below the decision rule's minimum.
+
+| Role | Model and settings | State | Gate failures | Correct | Median time |
+| --- | --- | --- | --- | --- | --- |
+| Classifier | Gemini 3.5 Flash-Lite, current (temperature 0) | complete | 0 | 6/6 | 4.66 s |
+| Classifier | Gemini 3.5 Flash-Lite, temperature unset, thinking minimal | complete | 0 | 6/6 | 0.97 s |
+| Classifier | Groq gpt-oss-20b (current classifier) | complete | 0 | 6/6 | 0.46 s |
+| Classifier | OpenRouter Gemma-4-26B-A4B :free | not run (no API key) | – | – | – |
+| Main | Gemini 3.8 Flash, current / unset+low / unset+minimal | not run (provider failed: 503 "high demand") | – | – | – |
+| Main | Groq gpt-oss-120b (current fallback) | complete | 4 (citation missing: DQA-02 status replies in hi and hi-Latn) | 6/6 | 1.05 s |
+| Main | OpenRouter GLM-5.3 / Gemma-4-31B :free | not run (no API key) | – | – | – |
+
+Findings:
+
+1. Setting thinking to minimal (with temperature unset) on Flash-Lite cut median latency about fivefold with no loss in this small set.
+2. A direct probe of the current default main model, Gemini 3.8 Flash, returned 503 UNAVAILABLE ("high demand") on the free tier. Production then falls back to Groq.
+3. Groq 120b leaves out policy citations in Hindi and Hinglish status replies. Production rejects such drafts (`app/engine/graph.py`: "cite at least one policy section"), so they go to repair or escalation. This is a real weakness and the gate is not misfiring.
+
+No production default changes yet. Next steps:
+- Re-run the Gemini Flash variants when demand drops.
+- Run the OpenRouter models once the owner adds a key.
+- Run `core-v1` on the best two candidates per role.
+- Record `error_class` in benchmark rows, so that 503 and timeout are distinguished from other failures.
