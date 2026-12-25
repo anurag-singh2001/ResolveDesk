@@ -52,6 +52,17 @@ CONFIG_KEYS = frozenset(
 # and compare refuses to pair them with a newer run (config_mismatch:thinking_level).
 LEGACY_CONFIG_KEYS = CONFIG_KEYS - {"thinking_level"}
 THINKING_LEVELS = frozenset({"default", "minimal", "low", "medium", "high"})
+STATUS_KEYS = frozenset(
+    {"state", "reason", "error_kind", "cases_run", "cases_total", "variants_run",
+     "variants_total"}
+)  # fmt: skip
+# error_kind is written only for a provider stop (S22). Without it a run reads as null:
+# every other run, and provider stops written before S22.
+LEGACY_STATUS_KEYS = STATUS_KEYS - {"error_kind"}
+ERROR_KINDS = frozenset(
+    {"overloaded", "rate_limited", "timeout", "auth", "bad_request", "network", "other"}
+)
+PROVIDER_STOPS = frozenset({"rate_limited", "provider_failed"})
 ROW_KEYS = frozenset(
     {
         "id", "case_id", "family", "shape", "language", "audience", "ran", "gates", "quality",
@@ -167,7 +178,15 @@ def _check_config(c):
 
 
 def _check_status(s):
-    _keys(s, {"state", "reason", "cases_run", "cases_total", "variants_run", "variants_total"})
+    if not (isinstance(s, dict) and s.keys() == LEGACY_STATUS_KEYS):
+        _keys(s, STATUS_KEYS)
+        kind = s["error_kind"]
+        _one_of(kind, ERROR_KINDS)  # present means a label, never null or free text
+        # Only a provider stop carries one; a rate-limit stop is always rate_limited.
+        if s["reason"] not in PROVIDER_STOPS:
+            raise ValueError("error_kind only labels a provider stop")
+        if s["reason"] == "rate_limited" and kind != "rate_limited":
+            raise ValueError("a rate-limit stop has error_kind rate_limited")
     _one_of(s["state"], {"complete", "partial", "not_run"})
     for key in ("cases_run", "cases_total", "variants_run", "variants_total"):
         _int(s[key])
@@ -525,7 +544,7 @@ def run_summary(run: Run) -> dict:
         "variant_set": c["variant_set"],
         "mode": c["mode"],
         "labels_version": c["labels_version"],
-        "status": dict(s),
+        "status": {"error_kind": None, **s},  # legacy runs have no error_kind
         "gates": run_gates(run),
         "cases": run_cases(run),
         "tokens_in": t["tokens_in"],

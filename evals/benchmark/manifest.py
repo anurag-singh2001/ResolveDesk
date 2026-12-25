@@ -90,7 +90,11 @@ def config(candidate: Candidate, variant_set: str) -> dict:
     }
 
 
-def status(rows: list[dict], reason: str | None) -> dict:
+# A provider stop's coarse label (app.llm.providers.error_kind); null for every other stop.
+PROVIDER_STOPS = ("rate_limited", "provider_failed")
+
+
+def status(rows: list[dict], reason: str | None, error_kind: str | None = None) -> dict:
     ran = sum(r["ran"] for r in rows)
     cases = {r["case_id"] for r in rows}
     done = {c for c in cases if all(r["ran"] for r in rows if r["case_id"] == c)}
@@ -100,14 +104,20 @@ def status(rows: list[dict], reason: str | None) -> dict:
         state = "not_run" if ran == 0 else "partial"
         if reason is None:
             raise ValueError("A shortfall needs a reason")
-    return {
+    stopped = reason if state != "complete" else None
+    out = {
         "state": state,
-        "reason": reason if state != "complete" else None,
+        "reason": stopped,
         "cases_run": len(done),
         "cases_total": len(cases),
         "variants_run": ran,
         "variants_total": len(rows),
     }
+    # Written only for a provider stop with a label, so every other run (the stub included)
+    # keeps the exact pre-S22 bytes and result_id.
+    if stopped in PROVIDER_STOPS and error_kind is not None:
+        out["error_kind"] = error_kind
+    return out
 
 
 def nearest_rank(values: list[int], percent: int) -> int:

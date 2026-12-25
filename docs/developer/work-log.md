@@ -2,6 +2,13 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-25 · S22 Benchmark records why a provider stopped a run
+
+- **Change** — The run status gains an optional `error_kind` (`overloaded`, `rate_limited`, `timeout`, `auth`, `bad_request`, `network`, `other`). `app.llm.providers.error_kind()` derives it only from the exception type and HTTP status code. `LLMClient` stores the label of the last failure on `ProviderFailed` as an attribute, not the exception itself, so no SDK text is chained. The key is written only for a `rate_limited`/`provider_failed` stop, so stub and other runs keep their exact bytes and `result_id`. The runner, the manifest writer, the reader (strict enum when present; a missing key reads as null), the API model (always sends it, null by default) and the web panel are updated. The panel says, for example, "Not run: the provider was overloaded (try later)". Only `run_partial.json` (now `rate_limited`) and `comparison_refused.json` changed; a new `run_overloaded.json` was added.
+- **Why** — In S22.3 Gemini Flash returned 503 "high demand", and the run showed only "the provider failed". The owner needs to tell an overload apart from timeouts, key problems and bugs.
+- **Verification** — `tests/unit/test_llm_error_kind.py` covers the mapping per status code and exception type, with message text ignored. Runner tests cover a 503 stop with no message text stored. Reader tests cover accept and reject cases. A web test checks the wording. Full unit suite: 2479 passed, 5 skipped, 10 xfailed. Benchmark/LLM subset: 493 passed. Ruff, tsc and the platform web tests (44) are clean, and the docs check passes. No live calls and no DB: the DB isolation test was updated for the null default but not run.
+- **Next** — Re-run Gemini Flash when it is less busy and confirm the panel shows "overloaded" if the 503 returns.
+
 ## 2026-12-25 · S22.3 First free-tier model comparison
 
 - **Change** — Ran the benchmark live on `smoke-v1` (6 variants per run) for the classifier and main roles, with Gemini settings variants, Groq and OpenRouter. No code change.

@@ -470,6 +470,11 @@ class BenchmarkStatus(_Out):
         ]
         | None
     )  # fmt: skip
+    # Coarse label of a provider stop (type / HTTP status only), null otherwise.
+    error_kind: (
+        Literal["overloaded", "rate_limited", "timeout", "auth", "bad_request", "network", "other"]
+        | None
+    ) = None
     cases_run: int
     cases_total: int
     variants_run: int

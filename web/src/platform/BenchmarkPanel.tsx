@@ -3,7 +3,7 @@ import { Alert, Badge, Button, Card, Dl, EmptyState, ErrorState, Loading, cx, nu
 import { useApi } from "../lib/useApi";
 import { microToRupees } from "./parts";
 import { usePlatform } from "./session";
-import type { BenchmarkComparison, BenchmarkComparisonItem, BenchmarkRun, BenchmarkRunsPage, CaseCounts, GateName, NotRunReason, Outcome } from "./benchmarkTypes";
+import type { BenchmarkComparison, BenchmarkComparisonItem, BenchmarkRun, BenchmarkRunsPage, CaseCounts, ErrorKind, GateName, NotRunReason, Outcome } from "./benchmarkTypes";
 
 // Plain words for why a run did not finish. "Not run" when nothing ran, "Stopped early" when
 // some cases ran first. Every reason has its own sentence, so none reads as a zero result.
@@ -18,9 +18,25 @@ const REASON: Record<NotRunReason, string> = {
   provider_failed: "the provider failed",
 };
 
-export function reasonText(state: BenchmarkRun["status"]["state"], reason: NotRunReason | null): string | null {
+// When a provider stopped the run, its coarse error kind says why in plain words (S22).
+const ERROR_KIND: Record<ErrorKind, string> = {
+  overloaded: "the provider was overloaded (try later)",
+  rate_limited: "the provider's rate limit was reached",
+  timeout: "the provider took too long to answer",
+  auth: "the provider did not accept the API key",
+  bad_request: "the provider rejected the request",
+  network: "the provider could not be reached",
+  other: "the provider failed",
+};
+
+export function reasonText(
+  state: BenchmarkRun["status"]["state"],
+  reason: NotRunReason | null,
+  errorKind: ErrorKind | null = null,
+): string | null {
   if (reason === null || state === "complete") return null;
-  return `${state === "not_run" ? "Not run" : "Stopped early"}: ${REASON[reason]}`;
+  const why = reason === "provider_failed" && errorKind ? ERROR_KIND[errorKind] : REASON[reason];
+  return `${state === "not_run" ? "Not run" : "Stopped early"}: ${why}`;
 }
 
 const GATE: Record<GateName, string> = {
@@ -94,7 +110,7 @@ function Gates({ run }: { run: BenchmarkRun }) {
 
 function RunCard({ run }: { run: BenchmarkRun }) {
   const s = run.status;
-  const reason = reasonText(s.state, s.reason);
+  const reason = reasonText(s.state, s.reason, s.error_kind ?? null);
   return (
     <Card className="p-4">
       <article aria-label={`${run.provider} ${run.model}, ${ROLE[run.role]}`} data-run-state={s.state}>
