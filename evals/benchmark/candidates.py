@@ -40,7 +40,7 @@ FREE_TIER_MODELS: dict[str, frozenset[str]] = {
             "google/gemma-4-26b-a4b-it:free",  # upstream Google AI Studio
             "prime-intellect/intellect-4:free",  # upstream PrimeIntellect
             "nvidia/nemotron-3.5-super-vl:free",  # upstream Nvidia
-            "liquid/lfm-3-1.7b:free",  # upstream Liquid (small: classifier only)
+            "liquid/lfm-3-1.7b:free",  # upstream Liquid (1.7B: meant for classifier runs)
         }
     ),
 }

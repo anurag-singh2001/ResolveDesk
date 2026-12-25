@@ -19,6 +19,7 @@ from app.core.models import (
     DomainEvent,
     Execution,
     RefundOperation,
+    Signal,
     TenantSetting,
     Transaction,
     WorkflowRun,
@@ -39,6 +40,7 @@ TABLES = (
     TenantSetting,
     AuditEvent,
     DomainEvent,
+    Signal,
 )
 
 
@@ -58,6 +60,7 @@ def test_demo_check_changes_no_rows(app_engine, seeded_history):
         assert (slug, "database read") not in names, "the tenant could not be read"
         assert (slug, "fair use (30 days)") in names
         assert (slug, "stuck cases") in names
+        assert (slug, "growth signal") in names  # PASS, WARN or N/A, read from the real DB
     assert ("-", "database role") in names
     assert code in (0, 1)
 
