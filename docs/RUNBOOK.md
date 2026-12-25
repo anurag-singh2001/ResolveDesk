@@ -37,6 +37,19 @@ BrewCo only.
 Before showing the timeout or the growth verdict, rehearse once. Reset the Demo controls clock
 afterwards.
 
+**Preflight: `make demo-check`** (`uv run python -m scripts.demo_check`). Run it on demo morning
+and after every rehearsal. It reads each business in a READ ONLY transaction as the app role and
+prints one PASS/WARN/FAIL row per check with a fix hint; exit code 1 on any FAIL.
+
+| Check | FAIL or WARN means | Fix |
+| --- | --- | --- |
+| data freshness | no real orders in the last 30 days (views empty) or the newest is old | use a demo DB seeded with recent dates (owner decision); never reseed the shared one |
+| unused late / missing-item order | the demo customers have no order without a case (WARN: no spare) | another demo customer; `scripts.seed_missing_item_orders` for missing items |
+| fair use (30 days) | a demo customer is at (FAIL) or one below (WARN) the fair-use limit | rehearse with the other customer; grants age out after 30 days |
+| stuck cases | cases running past the run TTL, or refunds `unknown`/`pending_reconciliation` | `make sweep` |
+| chaos and clock | always WARN in dev: the state lives in the API process | Demo controls → Reset, or restart the API |
+| LLM config | a role's provider has no key (never printed) | set it in `.env`; `make demo-check ARGS=--probe` to call each provider once |
+
 ## Reset
 
 | Goal | Command |
