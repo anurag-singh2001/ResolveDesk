@@ -249,3 +249,28 @@ Row counts did not change (orders 1061, cases 10, audit events 8221), and a seco
 In the browser (outlets business, refund ₹230, refund cap ₹770), the switch form now offers "Between ₹10.00 and ₹264.50. In place of a refund of ₹230.00, so it can be worth up to ₹264.50. Above ₹230.00, a different approver decides." That is ₹230 + 15%, and anything above the refund needs a second person.
 
 Risk noted in the S22.4 analysis: running `make refresh`, `make migrate` or `make seed` from a branch without the uplift keys would bring back the old pack. `main` has the keys now (`7da18ab`).
+
+## S22.5 evidence · 25 December 2026
+
+The leftover synthetic test business `t-df7295ef` (pack `test`, 38 rows, one per table) came from an isolation seed run when the test settings pointed at the app database. It was deleted on 25 December with owner approval.
+
+| Check | Result |
+| --- | --- |
+| Target rows | 38 before, 0 after |
+| Real tenants | Unchanged (6417 and 8317) |
+| Prevention | Tests now use `resolvedesk_test` |
+
+## S22.7 evidence · 25 December 2026
+
+The owner approved the disposition table on 25 December. EPICS.md carries the full wording.
+
+| Item | Disposition |
+| --- | --- |
+| S12.7 | Closed (9ae4a7c); owner browser-submit criterion dropped, it would change demo ROI |
+| S12.8 | Closed (2969c97) |
+| S12.11 | Closed as superseded by the v3 docs refresh (7615913, 8187a7a, 0178716); owner demo walk folded into S22.1b |
+| S13.3 | Limit note closed (8635408, 3f9245b, 14 rules-summary cases); live bc-wrong-002 dropped, S22.3 does not run it |
+| S13.4 | Staff mobile part closed; reseed, Spice Route ROI and offer-expiry criteria dropped (no evidence) |
+| S13.5 | Code closed (3f9245b, 53 web tests); demo sweep dropped |
+| E0.3 | Stays open, human-only (owner rotates the Neon owner password); not blocking v3 |
+| E7.2 | Agent part closed with S22.1a (0178716); owner `.env` AI-proposal check stays under S22.1a |

@@ -2,6 +2,13 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-25 · S22.5 test business removed and S22.7 carryover dispositions
+
+- **Change** — Deleted the leftover synthetic test business `t-df7295ef` (38 rows, owner approved). Closed or dropped S12.7, S12.8, S12.11, S13.3-S13.5 and the agent part of E7.2 in `docs/EPICS.md`; E0.3 stays open as a human-only item.
+- **Why** — The test business came from an old isolation seed when test settings pointed at the app database. The carryovers had code and tests but their last demo-only criteria had no evidence or would change demo data.
+- **Verification** — Target rows 38 to 0; real tenants unchanged. Dropped criteria are named in EPICS and `docs/sprints/sprint-22.md`.
+- **Next** — Owner rotates the Neon owner password (E0.3) and checks an AI proposal from a clean clone with their `.env`.
+
 ## 2026-12-25 · S22.4 Voucher uplift settings reloaded
 
 - **Change** — Reloaded only the `vertical_packs` rows from the released YAML (owner role, via `load_pack_into_db`). This made the voucher uplift settings live: 10% for the kitchen business and 15% for the outlets business, each at most twice in 90 days.
