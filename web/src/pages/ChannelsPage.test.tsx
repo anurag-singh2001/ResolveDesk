@@ -90,7 +90,7 @@ describe("channels page", () => {
     await userEvent.type(within(form).getByLabelText("Contact name"), "Made-up Person");
     await userEvent.type(within(form).getByLabelText("Email"), "person@example.test");
     await userEvent.click(within(form).getByRole("button", { name: /Send request/ }));
-    expect(await screen.findByText(/Request saved/)).toBeInTheDocument();
+    expect(await screen.findByText("Request saved.")).toBeInTheDocument();
     const post = calls.find((c) => c.method === "POST");
     expect(post?.path).toBe("/channels/chat_x/requests");
     expect(post?.body).toEqual({ contact_name: "Made-up Person", contact_email: "person@example.test", note: "" });

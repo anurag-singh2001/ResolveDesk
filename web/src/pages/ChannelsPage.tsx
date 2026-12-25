@@ -126,7 +126,7 @@ function ChannelCard({ c, demo, canRequest, onSent }: { c: Channel; demo: boolea
         <div className="mt-3">
           {sent || c.requested_at ? (
             <p className="text-sm text-muted-foreground" data-testid="requested">
-              {sent ? "Request saved. The ResolveDesk team will contact you." : `Requested on ${formatDateTime(c.requested_at)}`}
+              {sent ? "Request saved." : `Requested on ${formatDateTime(c.requested_at)}`}
             </p>
           ) : open ? (
             <RequestForm channel={c} onSent={() => { setSent(true); setOpen(false); onSent(); }} />

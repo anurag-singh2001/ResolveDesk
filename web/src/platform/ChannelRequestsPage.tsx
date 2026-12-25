@@ -25,7 +25,6 @@ export function ChannelRequestsPage() {
                 <th scope="col" className={thClass}>Business</th>
                 <th scope="col" className={thClass}>Channel</th>
                 <th scope="col" className={thClass}>Contact</th>
-                <th scope="col" className={thClass}>Note</th>
                 <th scope="col" className={thClass}>Requested</th>
               </tr>
             </thead>
@@ -39,7 +38,6 @@ export function ChannelRequestsPage() {
                     {r.contact_email && <div className="text-muted-foreground">{r.contact_email}</div>}
                     {r.contact_phone && <div className="text-muted-foreground">{r.contact_phone}</div>}
                   </td>
-                  <td className={cx(tdClass, "max-w-xs break-words")}>{r.note || "n/a"}</td>
                   <td className={cx(tdClass, "whitespace-nowrap")}>{formatDateTime(r.requested_at)}</td>
                 </tr>
               ))}

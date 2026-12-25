@@ -10,18 +10,20 @@ The list of requests is read only by the platform owner (GET /platform/channel-r
 
 import re
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_tenant_context, not_found, tenant_db
+from app.api.deps import get_clock, get_tenant_context, not_found, tenant_db
 from app.config import get_settings
 from app.connectors.base import registered_connectors
 from app.core import audit
 from app.core import channels as ch
+from app.core.business_time import business_date
 from app.core.models import ChannelRequest, Transaction
 from app.core.settings_resolver import effective_settings, tenant_pack
 from app.core.tenancy import TenantContext
@@ -31,6 +33,9 @@ router = APIRouter(prefix="/channels", tags=["channels"])
 CHANNEL_ROLES = frozenset({"hq_owner", "franchisee_owner"})
 _EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]+\.[^@\s]+$")
 _PHONE = re.compile(r"^\+?[0-9][0-9 ()-]{6,18}$")
+# Control characters (C0, DEL, C1). The note may keep line breaks and tabs; nothing else may.
+_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+_CONTROL_IN_NOTE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]")
 
 
 def require_channels(ctx: TenantContext = Depends(get_tenant_context)) -> TenantContext:
@@ -68,6 +73,20 @@ class ChannelRequestIn(BaseModel):
     contact_phone: str | None = Field(default=None, max_length=20)
     note: str = Field(default="", max_length=500)
 
+    @field_validator("contact_name", "contact_email", "contact_phone")
+    @classmethod
+    def _no_control_characters(cls, v: str | None) -> str | None:
+        if v is not None and _CONTROL.search(v):
+            raise ValueError("must not contain control characters")
+        return v
+
+    @field_validator("note")
+    @classmethod
+    def _note_has_no_control_characters(cls, v: str) -> str:
+        if _CONTROL_IN_NOTE.search(v):
+            raise ValueError("must not contain control characters")
+        return v
+
     @model_validator(mode="after")
     def _one_way_to_reach(self) -> "ChannelRequestIn":
         self.contact_email = self.contact_email or None
@@ -89,7 +108,8 @@ class ChannelRequestOut(BaseModel):
 def _catalogue(db: Session) -> tuple[list, dict]:
     pack = tenant_pack(db)
     settings = effective_settings(db, pack=pack)
-    return ch.visible_cards(pack.channels, settings.get("channels_hidden") or []), settings
+    hidden = ch.hidden_keys(settings.get("channels_hidden"))
+    return ch.visible_cards(pack.channels, hidden), settings
 
 
 @router.get("")
@@ -141,14 +161,23 @@ def list_channels(
 def request_channel(
     key: str,
     body: ChannelRequestIn,
+    response: Response,
     ctx: TenantContext = Depends(require_channels),
     db: Session = Depends(tenant_db),
+    now: datetime = Depends(get_clock),
 ) -> ChannelRequestOut:
+    """One request per channel per business day: a repeat returns the saved one (200) and
+    stores nothing, so the form cannot be used to flood the platform list."""
     if ctx.role != "hq_owner":
         raise HTTPException(status.HTTP_403_FORBIDDEN, "hq_owner only")
-    cards, _ = _catalogue(db)
+    cards, settings = _catalogue(db)
     if key not in {c.key for c in cards}:
         raise not_found()
+    day = business_date(now, settings)
+    existing = _request_on(db, key, day)
+    if existing is not None:
+        response.status_code = status.HTTP_200_OK
+        return ChannelRequestOut(channel_key=key, requested_at=existing.created_at)
     row = ChannelRequest(
         id=uuid.uuid4(),
         tenant_id=ctx.tenant_id,
@@ -157,9 +186,19 @@ def request_channel(
         contact_email=body.contact_email,
         contact_phone=body.contact_phone,
         note=body.note,
+        request_day=day,
         created_by=ctx.user_id,
     )
-    db.add(row)
+    try:
+        with db.begin_nested():  # a concurrent repeat hits the unique (channel, day) key
+            db.add(row)
+            db.flush()
+    except IntegrityError:
+        existing = _request_on(db, key, day)
+        if existing is None:
+            raise
+        response.status_code = status.HTTP_200_OK
+        return ChannelRequestOut(channel_key=key, requested_at=existing.created_at)
     # The redactor replaces every name, email, phone and note value before it is stored.
     audit.record(
         db,
@@ -180,3 +219,11 @@ def request_channel(
     db.flush()
     db.refresh(row)
     return ChannelRequestOut(channel_key=key, requested_at=row.created_at)
+
+
+def _request_on(db: Session, key: str, day: date) -> ChannelRequest | None:
+    return db.scalar(
+        select(ChannelRequest).where(
+            ChannelRequest.channel_key == key, ChannelRequest.request_day == day
+        )
+    )

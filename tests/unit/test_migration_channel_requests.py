@@ -45,6 +45,8 @@ def test_table_has_tenant_id_and_forced_rls_with_the_standard_policy():
     assert f"CREATE POLICY tenant_isolation ON channel_requests USING ({predicate})" in sql
     assert "contact_email IS NOT NULL OR contact_phone IS NOT NULL" in sql
     assert "char_length(note) <= 500" in sql
+    assert "request_day DATE NOT NULL" in sql
+    assert "CONSTRAINT uq_channel_requests_day UNIQUE (tenant_id, channel_key, request_day)" in sql
 
 
 def test_app_role_is_append_only_and_platform_has_no_table_grant():
@@ -60,7 +62,7 @@ def test_platform_reads_only_through_its_view():
     assert "REVOKE ALL ON platform_channel_requests_v FROM PUBLIC" in sql
     assert "GRANT SELECT ON platform_channel_requests_v TO resolvedesk_platform" in sql
     view = sql.split("CREATE VIEW platform_channel_requests_v", 1)[1].split("FROM public", 1)[0]
-    for hidden in ("r.id", "r.tenant_id", "r.created_by"):
+    for hidden in ("r.id", "r.tenant_id", "r.created_by", "note"):
         assert hidden not in view
 
 

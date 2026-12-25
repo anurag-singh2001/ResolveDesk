@@ -14,6 +14,7 @@ vertical pack. This module only decides the status, from evidence:
   decision 2026-12-25: never "Ready to set up" while the connector is only a mock).
 """
 
+import logging
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from datetime import datetime
@@ -25,6 +26,8 @@ from app.core.verticals import ChannelCard
 Status = Literal[
     "connected", "demo_data", "needs_approval", "ready_to_set_up", "available_on_request"
 ]
+
+log = logging.getLogger(__name__)
 
 CONNECTOR_KINDS = ("payment", "messaging", "orders", "vouchers")
 LIVE_ENVS = frozenset({"prod"})
@@ -92,6 +95,17 @@ def check_honest(status: Status, live_allowed: bool) -> Status:
     if status == "connected" and not live_allowed:
         raise DishonestStatus("connected is never shown in dev, test or demo")
     return status
+
+
+def hidden_keys(value: Any) -> list[str]:
+    """`channels_hidden` as a list of strings. Anything else (a bare string, a number, a list
+    with a non-string) is ignored with a warning, so a bad setting shows every card, never a 500."""
+    if value is None:
+        return []
+    if isinstance(value, list) and all(isinstance(k, str) for k in value):
+        return value
+    log.warning("channels_hidden ignored: expected a list of strings, got %s", type(value).__name__)
+    return []
 
 
 def visible_cards(cards: Collection[ChannelCard], hidden: Collection[str]) -> list[ChannelCard]:

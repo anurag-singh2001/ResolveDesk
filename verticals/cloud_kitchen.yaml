@@ -4,8 +4,8 @@ name: Cloud kitchen
 version: 1
 vocabulary: {location: kitchen, order: order, customer: customer}
 order_sources: [delivery_app]
-# swiggy/zomato: orders placed through a third-party delivery app (aggregator_order_sources).
-fulfilment_kinds: {delivery_app: delivery, swiggy: delivery, zomato: delivery}
+# swiggy/zomato/ondc: orders placed through a third-party delivery app (aggregator_order_sources).
+fulfilment_kinds: {delivery_app: delivery, swiggy: delivery, zomato: delivery, ondc: delivery}
 issue_categories:
   - status_question
   - late_delivery
@@ -105,7 +105,7 @@ settings:
   campaign_dual_approval_min_paise: {kind: limit, default: 0}
   # Order sources (transactions.source) placed through a third-party delivery app. The app
   # refunds those orders, so the refund option is hidden and a refund proposal is refused.
-  aggregator_order_sources: {kind: value, default: [swiggy, zomato]}
+  aggregator_order_sources: {kind: value, default: [swiggy, zomato, ondc]}
   refund_channel: {kind: value, default: tenant_gateway, allowed: [tenant_gateway, aggregator_only]}
   late_delivery_tiers:
     kind: value

@@ -1253,6 +1253,8 @@ class ChannelRequest(TenantOwned, Base):
             name="ck_channel_requests_contact",
         ),
         CheckConstraint("char_length(note) <= 500", name="ck_channel_requests_note"),
+        # One request per channel per business day (S23.C2 abuse limit).
+        UniqueConstraint("tenant_id", "channel_key", "request_day", name="uq_channel_requests_day"),
     )
 
     channel_key: Mapped[str] = mapped_column(String(32), nullable=False)
@@ -1260,6 +1262,7 @@ class ChannelRequest(TenantOwned, Base):
     contact_email: Mapped[str | None] = mapped_column(String(254), nullable=True)
     contact_phone: Mapped[str | None] = mapped_column(String(20), nullable=True)
     note: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    request_day: Mapped[date] = mapped_column(Date, nullable=False)  # tenant's local date
     created_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
 
 

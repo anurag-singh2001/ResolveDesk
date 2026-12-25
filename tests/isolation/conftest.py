@@ -434,6 +434,7 @@ def _seed_growth(s, t: SeededTenant, customer_id, now) -> None:
             channel_key="made_up_channel",
             contact_name="Made-up contact",
             contact_email="contact@example.test",
+            request_day=now.date(),
             created_by=t.user_id,
         )
     )

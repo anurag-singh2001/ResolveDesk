@@ -189,6 +189,7 @@ All 47 mapped tables from `app/core/models.py`. This describes the ORM. Read the
 | `contact_email` | `VARCHAR(254)` | No | — |
 | `contact_phone` | `VARCHAR(20)` | No | — |
 | `note` | `TEXT` | Yes | — |
+| `request_day` | `DATE` | Yes | — |
 | `created_by` | `UUID` | Yes | `users.id` |
 | `id` | `UUID` | Primary key | — |
 | `tenant_id` | `UUID` | Yes | `users.tenant_id` |

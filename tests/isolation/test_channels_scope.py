@@ -4,10 +4,13 @@ applied first). Tests never name a tenant: the `tenants` fixture makes two fresh
 one request row, see conftest), and tenant-user tests run over every folder under tenants/.
 """
 
+from datetime import date
+
 import pytest
 from sqlalchemy import delete, func, select, text
 from sqlalchemy.exc import ProgrammingError
 
+from app.api.routes_platform import CHANNEL_REQUESTS_PER_TENANT
 from app.core.db import tenant_session
 from app.core.models import ChannelRequest
 from app.core.tenancy import tenant_id_for
@@ -66,7 +69,15 @@ def test_other_tenant_request_never_shows_on_the_card(
     key = load_pack(cfg.vertical_pack).channels[0].key
     with tenant_session(other_tid, app_engine) as s:
         user_id = s.execute(text("SELECT id FROM users LIMIT 1")).scalar()
-        s.add(ChannelRequest(tenant_id=other_tid, channel_key=key, created_by=user_id, **REQUEST))
+        s.add(
+            ChannelRequest(
+                tenant_id=other_tid,
+                channel_key=key,
+                created_by=user_id,
+                request_day=date(2026, 12, 25),
+                **REQUEST,
+            )
+        )
     try:
         hq = next(u for u in cfg.users if u.role == "hq_owner")
         cards = papi.get("/channels", headers=login(papi, cfg.slug, hq.email)).json()["channels"]
@@ -139,3 +150,12 @@ def test_view_not_owned_by_the_platform_role(platform_engine):  # noqa: F811
             text("SELECT viewowner FROM pg_views WHERE viewname = :v"), {"v": VIEW}
         ).scalar()
     assert owner and owner != ROLE
+
+
+def test_platform_list_keeps_at_most_the_cap_per_tenant(papi, app_engine, tenants):  # noqa: F811
+    rows = papi.get("/platform/channel-requests", headers=_platform_headers(papi)).json()
+    per_tenant: dict[str, int] = {}
+    for r in rows:
+        per_tenant[r["tenant_slug"]] = per_tenant.get(r["tenant_slug"], 0) + 1
+        assert "note" not in r
+    assert all(n <= CHANNEL_REQUESTS_PER_TENANT for n in per_tenant.values())

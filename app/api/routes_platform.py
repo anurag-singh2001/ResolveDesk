@@ -140,6 +140,9 @@ class SchedulerRunRow(BaseModel):
     last_started_at: datetime | None
 
 
+CHANNEL_REQUESTS_PER_TENANT = 100  # newest requests shown per tenant on the platform list
+
+
 class ChannelRequestRow(BaseModel):
     tenant_slug: str
     tenant_name: str
@@ -147,7 +150,6 @@ class ChannelRequestRow(BaseModel):
     contact_name: str
     contact_email: str | None
     contact_phone: str | None
-    note: str
     requested_at: datetime
 
 
@@ -341,14 +343,17 @@ def channel_requests(
     actor: str = Depends(require_platform), engine: Engine = Depends(get_platform_engine)
 ) -> list[ChannelRequestRow]:
     """S23.C2: "we use this" requests from every tenant, newest first. Only the platform owner
-    reads these (tenant users never see the list); nothing is sent anywhere."""
+    reads these (tenant users never see the list); nothing is sent anywhere. At most
+    CHANNEL_REQUESTS_PER_TENANT per tenant, so one tenant cannot push the others out."""
     rows = _read(
         engine,
         actor,
         "GET /platform/channel-requests",
         "SELECT tenant_slug, tenant_name, channel_key, contact_name, contact_email, "
-        "contact_phone, note, requested_at FROM platform_channel_requests_v "
-        "ORDER BY requested_at DESC LIMIT 500",
+        "contact_phone, requested_at FROM ("
+        "SELECT *, row_number() OVER (PARTITION BY tenant_slug ORDER BY requested_at DESC) AS n "
+        "FROM platform_channel_requests_v) latest "
+        f"WHERE n <= {CHANNEL_REQUESTS_PER_TENANT} ORDER BY requested_at DESC",
     )
     return [ChannelRequestRow(**r) for r in rows]
 

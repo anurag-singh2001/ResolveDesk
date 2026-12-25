@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from fastapi.testclient import TestClient
 
 from app.api.routes_platform import (
+    CHANNEL_REQUESTS_PER_TENANT,
     PLATFORM_ROLE,
     get_platform_engine,
     require_platform,
@@ -24,7 +25,6 @@ ROW = {
     "contact_name": "A. Person",
     "contact_email": "a@example.test",
     "contact_phone": None,
-    "note": "We take most orders there.",
     "requested_at": datetime(2026, 12, 25, 9, 0, tzinfo=UTC),
 }
 
@@ -101,3 +101,14 @@ def test_refuses_to_read_as_any_role_but_the_platform_role():
 
 def test_needs_a_platform_token():
     assert _client(StubEngine(), authed=False).get("/platform/channel-requests").status_code == 401
+
+
+def test_list_is_capped_per_tenant_and_has_no_note():
+    engine = StubEngine()
+    body = _client(engine).get("/platform/channel-requests").json()
+    assert "note" not in body[0]
+    [sql] = [s for s in engine.sql if "platform_channel_requests_v" in s]
+    assert "PARTITION BY tenant_slug ORDER BY requested_at DESC" in sql
+    assert f"n <= {CHANNEL_REQUESTS_PER_TENANT}" in sql
+    assert "note" not in sql
+    assert 0 < CHANNEL_REQUESTS_PER_TENANT <= 500

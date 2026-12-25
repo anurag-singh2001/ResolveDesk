@@ -5,17 +5,21 @@ name); the status rules are pure functions; the request schema is Pydantic. "Con
 impossible today: no connector is real, and dev, test and demo deployments never show it.
 """
 
+import contextlib
+import logging
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import ClassVar
 
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
+from sqlalchemy.exc import IntegrityError
 
 import app.connectors.mock_connectors  # noqa: F401  (registers the mocks)
-from app.api.deps import get_tenant_context, tenant_db
+from app.api import routes_channels
+from app.api.deps import get_clock, get_tenant_context, tenant_db
 from app.api.routes_channels import ChannelRequestIn
 from app.connectors.base import MessagingConnector, registered_connectors
 from app.core import audit
@@ -265,7 +269,7 @@ def test_request_audit_payload_is_redacted():
 # --- Role gates (no database: the gate answers before any query) -------------------------------
 
 
-def _client(role: str) -> TestClient:
+def _client(role: str, db=None, now: datetime = NOW) -> TestClient:
     ctx = TenantContext(
         tenant_id=uuid.uuid4(),
         user_id=uuid.uuid4(),
@@ -276,7 +280,8 @@ def _client(role: str) -> TestClient:
     )
     app = create_app()
     app.dependency_overrides[get_tenant_context] = lambda: ctx
-    app.dependency_overrides[tenant_db] = lambda: None  # any query would fail loudly
+    app.dependency_overrides[tenant_db] = lambda: db  # None: any query would fail loudly
+    app.dependency_overrides[get_clock] = lambda: now
     return TestClient(app)
 
 
@@ -294,3 +299,145 @@ def test_only_hq_can_send_a_request(role):
 def test_request_with_a_password_field_is_422():
     res = _client("hq_owner").post("/channels/any_key/requests", json=_req(password="hunter2"))
     assert res.status_code == 422
+
+
+# --- Review fixes (2026-12-25) ------------------------------------------------------------------
+
+
+def test_every_delivery_app_source_is_an_aggregator_source(tenant):
+    """A delivery-app card says ResolveDesk does not refund its orders; the refund rule must
+    agree, so every such card's order sources are in the aggregator sources setting."""
+    pack = _pack(tenant)
+    aggregators = {str(x).lower() for x in _settings(tenant)["aggregator_order_sources"]}
+    for card in pack.channels:
+        if card.kind == "delivery_app":
+            assert card.order_sources, card.key
+            assert set(card.order_sources) <= aggregators, card.key
+            assert all(pack.fulfilment_kinds.get(src) == "delivery" for src in card.order_sources)
+
+
+@pytest.mark.parametrize("bad", ["one_key", 7, {"k": 1}, ["ok", 3], [None]])
+def test_bad_channels_hidden_falls_back_to_showing_every_card(tenant, bad, caplog):
+    pack = _pack(tenant)
+    with caplog.at_level(logging.WARNING, logger="app.core.channels"):
+        shown = ch.visible_cards(pack.channels, ch.hidden_keys(bad))
+    assert len(shown) == len(pack.channels)
+    assert "channels_hidden ignored" in caplog.text
+
+
+def test_good_or_missing_channels_hidden_is_used_as_is():
+    assert ch.hidden_keys(None) == []
+    assert ch.hidden_keys(["a", "b"]) == ["a", "b"]
+
+
+@pytest.mark.parametrize("field", ["contact_name", "contact_email", "contact_phone", "note"])
+@pytest.mark.parametrize("char", ["\x00", "\x07", "\x1b", "\x7f", "\x85"])
+def test_control_characters_are_rejected(field, char):
+    values = {
+        "contact_name": f"A{char}B",
+        "contact_email": f"a{char}@example.test",
+        "contact_phone": f"+91 98765{char}43210",
+        "note": f"line{char}more",
+    }
+    with pytest.raises(ValidationError):
+        ChannelRequestIn.model_validate(_req(**{field: values[field]}))
+
+
+def test_note_keeps_line_breaks_and_tabs():
+    assert ChannelRequestIn.model_validate(_req(note="one\ntwo\r\n\tthree")).note
+
+
+def test_control_character_request_is_422():
+    res = _client("hq_owner").post("/channels/k/requests", json=_req(contact_name="A\x00B"))
+    assert res.status_code == 422
+
+
+@pytest.fixture
+def catalogue(tenant, monkeypatch):
+    """The tenant's pack and settings without a database; returns a setter for overrides."""
+    pack = _pack(tenant)
+    state = {"org": load_tenant(tenant).settings.org}
+    monkeypatch.setattr(routes_channels, "tenant_pack", lambda db: pack)
+    monkeypatch.setattr(
+        routes_channels,
+        "effective_settings",
+        lambda db, pack=None: resolve(pack.settings, state["org"]),
+    )
+
+    def _set(**over):
+        state["org"] = {**state["org"], **over}
+
+    return pack, _set
+
+
+class FakeSession:
+    """Just enough of a Session for the request route. `found` answers each lookup in turn."""
+
+    def __init__(self, found=(), conflict=False):
+        self.found, self.conflict = list(found), conflict
+        self.added: list = []
+
+    def scalar(self, stmt):
+        return self.found.pop(0) if self.found else None
+
+    def add(self, obj):
+        self.added.append(obj)
+
+    def flush(self):
+        if self.conflict:
+            self.conflict = False
+            self.added.clear()
+            raise IntegrityError("INSERT", {}, Exception("uq_channel_requests_day"))
+
+    def refresh(self, obj):
+        obj.created_at = NOW
+
+    def begin_nested(self):
+        return contextlib.nullcontext()
+
+
+def test_hidden_card_cannot_be_requested(catalogue):
+    pack, set_settings = catalogue
+    key = pack.channels[0].key
+    set_settings(channels_hidden=[key])
+    res = _client("hq_owner").post(f"/channels/{key}/requests", json=_req())
+    assert res.status_code == 404
+
+
+def test_unknown_card_cannot_be_requested(catalogue):
+    res = _client("hq_owner").post("/channels/not_in_catalogue/requests", json=_req())
+    assert res.status_code == 404
+
+
+def test_first_request_of_the_day_is_saved_with_the_local_date(catalogue):
+    pack, _ = catalogue
+    key = pack.channels[0].key
+    db = FakeSession()
+    late = datetime(2026, 12, 25, 20, 0, tzinfo=UTC)  # already the 26th in an eastern zone
+    res = _client("hq_owner", db, now=late).post(f"/channels/{key}/requests", json=_req())
+    assert res.status_code == 201
+    [row] = [o for o in db.added if isinstance(o, routes_channels.ChannelRequest)]
+    tz_day = routes_channels.business_date(late, resolve(pack.settings))
+    assert row.request_day == tz_day and isinstance(tz_day, date)
+    assert any(getattr(o, "event", None) == "channel.requested" for o in db.added)
+
+
+def test_repeat_on_the_same_day_returns_the_saved_request_and_inserts_nothing(catalogue):
+    pack, _ = catalogue
+    key = pack.channels[0].key
+    saved = routes_channels.ChannelRequest(channel_key=key, created_at=NOW)
+    db = FakeSession(found=[saved])
+    res = _client("hq_owner", db).post(f"/channels/{key}/requests", json=_req())
+    assert res.status_code == 200
+    assert res.json()["requested_at"].startswith("2026-12-25T09:00")
+    assert db.added == []  # no row, no audit event
+
+
+def test_concurrent_repeat_falls_back_to_the_saved_request(catalogue):
+    pack, _ = catalogue
+    key = pack.channels[0].key
+    saved = routes_channels.ChannelRequest(channel_key=key, created_at=NOW)
+    db = FakeSession(found=[None, saved], conflict=True)
+    res = _client("hq_owner", db).post(f"/channels/{key}/requests", json=_req())
+    assert res.status_code == 200
+    assert db.added == []

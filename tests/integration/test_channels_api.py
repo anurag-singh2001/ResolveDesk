@@ -3,6 +3,8 @@ shared database was reserved for the v3 release; migration 0041 must be applied 
 every tenant folder and never names one: who may do what comes from the users' roles.
 """
 
+from datetime import date
+
 import pytest
 from sqlalchemy import delete, func, select, text
 from sqlalchemy.exc import DBAPIError
@@ -84,12 +86,45 @@ def test_hq_request_is_saved_audited_redacted_and_shown_as_a_date(
             select(AuditEvent)
             .where(AuditEvent.event == "channel.requested", AuditEvent.entity_id == row.id)
         ).one()  # fmt: skip
-    assert event.payload["channel_key"] == key
-    for field in ("contact_name", "contact_email", "note"):
-        assert event.payload[field] == "[redacted]"
-    assert REQUEST["contact_email"] not in str(event.payload)
+        payload = event.payload  # read while the session is open
+        assert payload["channel_key"] == key
+        for field in ("contact_name", "contact_email", "note"):
+            assert payload[field] == "[redacted]"
+        assert REQUEST["contact_email"] not in str(payload)
     cards = {c["key"]: c for c in api.get("/channels", headers=headers).json()["channels"]}
     assert cards[key]["requested_at"] is not None
+
+
+def test_a_repeat_on_the_same_day_returns_the_saved_request(
+    api, app_engine, seeded_history, tenant
+):
+    cfg = seeded_history[tenant.name]
+    tid = tenant_id_for(cfg.slug)
+    headers = _hq(api, cfg)
+    key = load_pack(cfg.vertical_pack).channels[0].key
+    first = api.post(f"/channels/{key}/requests", json=REQUEST, headers=headers)
+    assert first.status_code == 201, first.text
+    with tenant_session(tid, app_engine) as s:
+        rows = s.scalar(select(func.count()).select_from(ChannelRequest))
+        audits = s.scalar(
+            select(func.count())
+            .select_from(AuditEvent)
+            .where(AuditEvent.event == "channel.requested")
+        )
+    repeat = {**REQUEST, "note": "again"}
+    again = api.post(f"/channels/{key}/requests", json=repeat, headers=headers)
+    assert again.status_code == 200
+    assert again.json()["requested_at"] == first.json()["requested_at"]
+    with tenant_session(tid, app_engine) as s:
+        assert s.scalar(select(func.count()).select_from(ChannelRequest)) == rows
+        assert (
+            s.scalar(
+                select(func.count())
+                .select_from(AuditEvent)
+                .where(AuditEvent.event == "channel.requested")
+            )
+            == audits
+        )
 
 
 def test_franchisee_and_manager_cannot_request_and_never_see_the_date(api, seeded_history, tenant):
@@ -149,5 +184,13 @@ def test_no_contact_is_rejected_by_the_database_too(app_engine, seeded_history, 
         pytest.raises(DBAPIError, match="ck_channel_requests_contact"),
         tenant_session(tid, app_engine) as s,
     ):
-        s.add(ChannelRequest(tenant_id=tid, channel_key="k", contact_name="n", created_by=user_id))
+        s.add(
+            ChannelRequest(
+                tenant_id=tid,
+                channel_key="k",
+                contact_name="n",
+                created_by=user_id,
+                request_day=date(2026, 12, 25),
+            )
+        )
         s.flush()

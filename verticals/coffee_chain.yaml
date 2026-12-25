@@ -4,8 +4,8 @@ name: Coffee chain
 version: 1
 vocabulary: {location: outlet, order: order, customer: guest}
 order_sources: [pos, pickup_app]
-# swiggy/zomato: orders placed through a third-party delivery app (aggregator_order_sources).
-fulfilment_kinds: {pos: counter, pickup_app: pickup, swiggy: delivery, zomato: delivery}
+# swiggy/zomato/ondc: orders placed through a third-party delivery app (aggregator_order_sources).
+fulfilment_kinds: {pos: counter, pickup_app: pickup, swiggy: delivery, zomato: delivery, ondc: delivery}
 issue_categories:
   - status_question
   - wrong_order
@@ -105,7 +105,7 @@ settings:
   campaign_dual_approval_min_paise: {kind: limit, default: 0}
   # Order sources (transactions.source) placed through a third-party delivery app. The app
   # refunds those orders, so the refund option is hidden and a refund proposal is refused.
-  aggregator_order_sources: {kind: value, default: [swiggy, zomato]}
+  aggregator_order_sources: {kind: value, default: [swiggy, zomato, ondc]}
   refund_channel: {kind: value, default: tenant_gateway, allowed: [tenant_gateway, aggregator_only]}
   late_delivery_tiers:
     kind: value
