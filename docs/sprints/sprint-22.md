@@ -323,3 +323,16 @@ No production default changes yet. Next steps:
 - Run the OpenRouter models once the owner adds a key.
 - Run `core-v1` on the best two candidates per role.
 - Record `error_class` in benchmark rows, so that 503 and timeout are distinguished from other failures.
+
+## S22.2 DB checks · 25 December 2026
+
+These checks ran on the single Neon test database, one suite after another, against `feature/S22-carryovers` (timeout and benchmark fixes). Afterwards the affected tests were rerun on the integration head:
+
+| Suite | Result |
+| --- | --- |
+| Integration: LLM, graph, workflow, agent and case-question files | 199 passed, 1 failed, 2 errors, all in `test_case_questions.py` for the kitchen business |
+| Isolation | 385 passed, 1 known skip |
+| Chaos | 4 passed |
+| Rerun of the 3 case-question tests alone, on `feature/S22-integ` | 6 passed |
+
+Root cause of the failures: a deadlock between a case-question read and `tests/isolation/test_platform_admin.py`, which downgrades the schema to 0027 and upgrades it back, taking AccessExclusive locks. This happened because a diagnostic rerun overlapped the isolation suite. Run alone, every test passes. Rule reaffirmed: DB-backed suites never run at the same time.
