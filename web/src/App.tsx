@@ -2,6 +2,7 @@ import { lazy, Suspense, type ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useAuth } from "./auth/session";
 import { developerMode } from "./lib/developerMode";
+import { useClientMode } from "./lib/clientMode";
 import { AppShell } from "./components/AppShell";
 import { EmptyState, Loading } from "./components/ui";
 import { canOpen, canSeeGrowth, canSeeInsights, homePath, isStaff } from "./lib/roles";
@@ -44,6 +45,8 @@ function NotFound() {
  * business session. */
 export function App() {
   const { pathname } = useLocation();
+  // Reads ?client=1 / ?client=0 before any redirect drops the query (cosmetic only).
+  useClientMode();
   if (developerMode && DeveloperDocs && (pathname === "/docs" || pathname.startsWith("/docs/"))) {
     return <Suspense fallback={<Loading />}><DeveloperDocs /></Suspense>;
   }

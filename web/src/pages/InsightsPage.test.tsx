@@ -38,6 +38,37 @@ describe("insights page", () => {
     expect(within(table).getByText("n/a")).toBeInTheDocument(); // no decisions yet
   });
 
+  it("uses the sample floor the server sends, not the client constant", async () => {
+    seedSession();
+    mockFetch({
+      "GET /me": { body: makeMe("hq_owner") },
+      "GET /approvals": { body: [] },
+      "GET /insights/outlets": {
+        body: [
+          { ...row, location_id: "l-2", name: "Below floor", orders: 40, min_sample: 50 },
+          { ...row, location_id: "l-3", name: "Low floor", orders: 12, repeat_rate_bp: 2500, min_sample: 10 },
+        ],
+      },
+    });
+    renderApp("/insights");
+    const table = await screen.findByRole("table");
+    // 40 orders is above the old client constant (30) but below the server's floor of 50.
+    expect(within(within(table).getByText("Below floor").closest("tr")!).getByText("Too few cases to judge (n = 40)")).toBeInTheDocument();
+    // 12 orders is below 30 but at or above the server's floor of 10, so a rate shows.
+    expect(within(within(table).getByText("Low floor").closest("tr")!).getByText("25.0%")).toBeInTheDocument();
+  });
+
+  it("falls back to the client constant when the server sends no floor", async () => {
+    seedSession();
+    mockFetch({
+      "GET /me": { body: makeMe("hq_owner") },
+      "GET /approvals": { body: [] },
+      "GET /insights/outlets": { body: [{ ...row, orders: 12 }] },
+    });
+    renderApp("/insights");
+    expect(await within(await screen.findByRole("table")).findByText("Too few cases to judge (n = 12)")).toBeInTheDocument();
+  });
+
   it.each<Role>(["location_manager", "customer"])("%s has no nav item and gets page not found", async (role) => {
     const { calls } = setup(role);
     renderApp("/insights");

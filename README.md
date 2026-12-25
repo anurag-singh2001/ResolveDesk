@@ -166,6 +166,14 @@ missing-item orders for the demo customers, fair-use room for auto-approval, stu
 payments, chaos and clock, and LLM configuration. It exits 1 on any FAIL. Add `ARGS=--probe` to
 call each LLM provider once with a synthetic prompt.
 
+**Turn on client mode with `?client=1` before a client demo** (add it to any URL, e.g.
+`http://localhost:5173/login?client=1`; `?client=0` turns it off; the choice is remembered in the
+browser). It hides developer-facing UI: the demo accounts panel on the sign-in page, the
+Developer docs link and the Demo controls menu item. A small "Client view" marker in the footer
+shows it is on. A build can default to it with `VITE_CLIENT_MODE=1`. It is cosmetic only: the API
+and its auth are unchanged, and `/demo` still opens by URL for an HQ owner when the API serves
+`/admin`.
+
 The chaos step (a payment that times out after accepting) and the repeat-complainer step are
 covered by the chaos and fair-use test suites; walk through them once before showing them live.
 As HQ, the **Demo controls** page (left menu, dev only) has the chaos presets and a **Run

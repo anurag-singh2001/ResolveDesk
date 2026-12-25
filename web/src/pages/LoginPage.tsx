@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { developerMode } from "../lib/developerMode";
+import { ClientModeIndicator, useClientMode } from "../lib/clientMode";
 import type { FormEvent } from "react";
 import { ApiError, errorMessage } from "../api/client";
 import { api } from "../api/endpoints";
@@ -15,6 +16,7 @@ export const TOO_MANY_ATTEMPTS = "Too many attempts, try again in a few minutes.
 
 export function LoginPage() {
   const { signIn, notice } = useAuth();
+  const clientMode = useClientMode();
   const [businesses, setBusinesses] = useState<Business[] | null>(null);
   const [businessesFailed, setBusinessesFailed] = useState(false);
   const [demo, setDemo] = useState<DemoAccount[]>([]);
@@ -109,11 +111,13 @@ export function LoginPage() {
               Sign in
             </Button>
           </form>
-          {developerMode && <Link className="mt-5 inline-block text-sm underline underline-offset-4" to="/docs">Developer docs</Link>}
+          {developerMode && !clientMode && <Link className="mt-5 inline-block text-sm underline underline-offset-4" to="/docs">Developer docs</Link>}
+          {clientMode && <div className="mt-8"><ClientModeIndicator /></div>}
         </div>
       </div>
 
-      {demo.length > 0 && (
+      {/* Client mode hides the quick-fill panel; the API still decides whether it exists. */}
+      {demo.length > 0 && !clientMode && (
         <aside aria-labelledby="demo-heading" className="border-t border-border px-4 py-8 sm:px-6 lg:w-[28rem] lg:border-l lg:border-t-0 lg:py-10">
           <div className="mx-auto max-w-md">
             <div className="flex items-center gap-2">

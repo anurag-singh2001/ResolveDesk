@@ -47,6 +47,9 @@ class OutletInsight(BaseModel):
     median_decision_minutes: float | None
     orders: int
     repeat_rate_bp: int | None  # basis points of orders that were repeats; None with no orders
+    # Below this many orders the repeat rate reads "too few to judge", never a percentage. The
+    # same floor /insights/metrics returns; sent per row so the list response keeps its shape.
+    min_sample: int = MIN_SAMPLE
 
 
 # Cases (and so their proposals) belong to a location through their order. A case or refund
@@ -122,6 +125,7 @@ def outlet_insights(
                 median_decision_minutes=round(float(d.median_min), 1) if d else None,
                 orders=orders,
                 repeat_rate_bp=round(repeats * 10000 / orders) if orders else None,
+                min_sample=MIN_SAMPLE,
             )
         )
     return out

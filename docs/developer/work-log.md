@@ -2,12 +2,19 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-25 · S22 Client mode and the Insights sample floor from the server
+
+- **Change** — Web client mode (`web/src/lib/clientMode.tsx`): `?client=1` / `?client=0` on any URL, remembered in localStorage (`resolvedesk.clientMode`), else the build setting `VITE_CLIENT_MODE=1`; default off. When on, the sign-in page hides the demo accounts quick-fill panel and the Developer docs link, the shell drops the Demo controls nav item, the Demo controls page hides its Developer docs link, and a small "Client view" marker shows in the footer (and under the sign-in form). The theme "System" option was checked and kept, because it is the light/dark preference, not a developer surface. `GET /insights/outlets` rows now carry `min_sample` (the `MIN_SAMPLE` constant `/insights/metrics` already returns), and `InsightsPage` uses it, keeping `DEFAULT_MIN_SAMPLE` only as a fallback when the field is absent.
+- **Why** — Client-demo readiness: developer wording ("Dev only", "Demo accounts", Developer docs) should not show on a client screen. The floor was sent per row so the list response keeps its shape for existing callers. Client mode is cosmetic only: no server behaviour, auth or route guard changed, and `/demo` still opens by URL for an HQ owner where the API serves `/admin`.
+- **Verification** — Vitest `src/lib/clientMode.test.tsx` (11: query on/off, env, remembered across the signed-out redirect, sign-in panel and docs link hidden, nav item hidden, indicator shown) and 2 new cases in `src/pages/InsightsPage.test.tsx` (server floor used, fallback). Full web suite 44 files, 399 tests passed; `tsc --noEmit` clean. Unit test `tests/unit/test_insights_min_sample.py` (2); unit suite 2583 passed, 5 skipped, 10 xfailed; ruff clean. DB test written but not run (shared test DB busy): `tests/integration/test_insights_api.py::test_outlets_carry_the_same_sample_floor_as_metrics`.
+- **Next** — Run that integration test when the Neon test database is free, and walk the sign-in and HQ screens with `?client=1` in the local web app before the client demo.
+
 ## 2026-12-25 · S22 Review fixes for the demo builds
 
 - **Change** — The approval card reads the case status with `GET /cases/{id}?contact=false`, which leaves out the customer block, so opening an approval no longer records a contact view. `make demo-check` stops before any tenant read if the database role can bypass RLS. The ops panel says when the per-location breakdown is loading or failed, instead of showing an empty table. `read_only_tenant_session` documents that callers must not commit. The read-only DB test now matches the read-only error.
 - **Why** — Low findings from the safety review of the approval, dashboard and preflight builds. An audit row saying staff viewed contact details they never saw is inaccurate, and cross-tenant counts under a bypassing role would mislead.
 - **Verification** — New `test_status_only_read_returns_no_contact_and_audits_no_view` (integration, run with the S22 DB checks), `test_a_role_that_bypasses_rls_stops_before_any_tenant_read` (unit) and a dashboard vitest for the failed breakdown. Unit suite, ruff, affected web tests and tsc pass.
-- **Next** — `/insights/outlets` still uses a client constant for the 30-case floor; return `min_sample` from the server in a later sprint.
+- **Next** — `/insights/outlets` still uses a client constant for the 30-case floor; return `min_sample` from the server in a later sprint (done later the same day, see the client mode entry).
 
 ## 2026-12-25 · S22.4 Voucher uplift cap rounded down to a whole rupee
 

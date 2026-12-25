@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { developerMode } from "../lib/developerMode";
+import { useClientMode } from "../lib/clientMode";
 import { api } from "../api/endpoints";
 import { errorMessage } from "../api/client";
 import type { ChaosSettings, ClockState, SweepReport } from "../api/types";
@@ -180,6 +181,7 @@ function ClockCard() {
 }
 
 export function DevPage() {
+  const clientMode = useClientMode();
   const { data, error, loading, reload } = useApi(() => api.chaos(), []);
   const [sweeping, setSweeping] = useState(false);
   const [report, setReport] = useState<SweepReport | null>(null);
@@ -211,7 +213,7 @@ export function DevPage() {
   return (
     <>
       <PageHeader title="Demo controls" subtitle="For demos only. Break the pretend providers on purpose and watch the system recover. Each control says what it changes. Affects your business only." />
-      {developerMode && <Link className="mb-4 inline-block text-sm underline underline-offset-4" to="/docs">Developer docs</Link>}
+      {developerMode && !clientMode && <Link className="mb-4 inline-block text-sm underline underline-offset-4" to="/docs">Developer docs</Link>}
       {loading ? (
         <Loading label="Loading demo controls…" />
       ) : error ? (
