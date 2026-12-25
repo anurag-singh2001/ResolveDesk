@@ -32,7 +32,7 @@ Two demo tenants run on the same code, configured only by data:
 - **Voucher sizing limits.** A voucher that replaces a refund is measured against that refund, not
   the order's refund cap. It may exceed the refund only by a small uplift, which is a per-vertical
   setting with its own limit per 90 days. The switch form shows the range, for example "in place of
-  a refund of ₹230.00, so it can be worth up to ₹264.50".
+  a refund of ₹230.00, so it can be worth up to ₹264.00" (rounded down to the rupee).
 - **Sign-in landing per role.** After sign-in each role lands on its own home. A staff page left
   open in the tab no longer sends a customer to "Page not found", and the reverse also holds.
 

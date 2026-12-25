@@ -135,7 +135,7 @@ As an approver I want the configured voucher uplift to apply so that the switch 
 Owner: backend builder then coordinator for browser. Dependencies: S22.1c not required. Safety review required (touches money settings and stored packs).
 
 - Given stored pack rows that predate `voucher_uplift_max_pct`, when the reload runs, then it is idempotent (second run changes nothing), touches only the pack settings, and leaves seeded demo data, orders and `DEMO-BELL-01` untouched.
-- Given the multi-brand kitchen (10%) and the outlets business (15%), when a refund of ₹230 is switched to a voucher in the browser, then the range tops out at ₹253 and ₹264 respectively (rounded down to the rupee per policy), the uplift applies only when the customer chose the voucher, and a second uplift within 90 days is capped at the refund.
+- Given the multi-brand kitchen (10%) and the outlets business (15%), when a refund of ₹230 is switched to a voucher in the browser, then the range tops out at ₹253 and ₹264 respectively (rounded down to the rupee, never below the refund itself; owner decision 2026-12-25, `uplift_cap_paise`), the uplift applies only when the customer chose the voucher, and a second uplift within 90 days is capped at the refund.
 - Given an uplifted voucher, then it always waits for a person, and the switcher cannot approve it.
 - Record screenshots as `S22-B3-uplift-<shape>.gif`.
 
@@ -271,6 +271,8 @@ Row counts did not change (orders 1061, cases 10, audit events 8221), and a seco
 
 In the browser (outlets business, refund ₹230, refund cap ₹770), the switch form now offers "Between ₹10.00 and ₹264.50. In place of a refund of ₹230.00, so it can be worth up to ₹264.50. Above ₹230.00, a different approver decides." That is ₹230 + 15%, and anything above the refund needs a second person.
 
+Owner decision 2026-12-25: the cap is now rounded down to a whole rupee (never below the refund), so the same case offers up to ₹264.00 (`feature/S22-voucher-round`). The browser check must be repeated with the new build.
+
 Risk noted in the S22.4 analysis: running `make refresh`, `make migrate` or `make seed` from a branch without the uplift keys would bring back the old pack. `main` has the keys now (`7da18ab`).
 
 ## S22.5 evidence · 25 December 2026
@@ -365,7 +367,7 @@ Held before the planned 26 December kickoff, after the first batch of merges. He
 
 **Open points.**
 
-- S22.4: the criterion expects a top of ₹264 (rounded down to the rupee), but the switch form showed ₹264.50. Decide whether the code or the criterion is wrong before ticking. The kitchen business check (₹253 expected) and the screenshots are also missing.
+- S22.4: the criterion expects a top of ₹264 (rounded down to the rupee), but the switch form showed ₹264.50. Settled 2026-12-25: the owner chose the criterion, and the code now rounds the cap down to a whole rupee (never below the refund). Re-check in the browser before ticking. The kitchen business check (₹253 expected) and the screenshots are also missing.
 - E7.2 is ticked in EPICS, but the S22.1a definition of done says to tick it only after the owner's `.env` step. That step is still open under S22.1a.
 - S22.5 is ticked, but no safety review is recorded for it. It stays on the release gate checklist.
 
@@ -422,7 +424,7 @@ Scope: `git diff main...feature/S22-carryovers` over `app`, `evals`, `migrations
 
 - The pack values (kitchen 10%, coffee 15%, 2 per 90 days, `kind: limit`) reached `main` in `066741d`. `resolve` still takes the minimum for limits, so lower levels can only tighten.
 - `plus_percent` is integer floor arithmetic: 23000 paise at 15% is 26450, and at 10% is 25300. A voucher above the refund is never auto-approved.
-- Low, story criterion against code (`app/actions/free_item_voucher.py:104-111`): the criterion expects ₹264 rounded down to the rupee, while the code deliberately uses single-paise steps and offers ₹264.50. It stays within the approved percentage. The owner should settle the wording before the story is ticked.
+- Low, story criterion against code (`app/actions/free_item_voucher.py:104-111`): the criterion expects ₹264 rounded down to the rupee, while the code deliberately uses single-paise steps and offers ₹264.50. It stays within the approved percentage. The owner should settle the wording before the story is ticked. Settled 2026-12-25: rounded down to a whole rupee in `uplift_cap_paise`, 1-paisa steps kept.
 - The stored-pack reload was a data step run outside the repo. It is assessed here only from the S22.4 evidence table.
 
 **S22.5: no repo code changed.** The deletion was a one-off through a scratch script that is not in the repo, so the script and its tenant scoping could not be reviewed. The only evidence is the S22.5 table above and the recorded owner approval.

@@ -125,7 +125,7 @@ completed demo order `DEMO-BELL-01`.
 4. **B3, reject and switch.** On a `DMISS-` order, report a missing item. The refund waits for a
    person. As the manager, use **Switch remedy** to change it to a voucher. The form shows the
    range measured against the refund it replaces, for example "in place of a refund of ₹230.00, so
-   it can be worth up to ₹264.50". The switched remedy needs its own decision from another
+   it can be worth up to ₹264.00" (rounded down to the rupee). The switched remedy needs its own decision from another
    authorized person, because the earlier approval does not carry over. Reject one proposal and
    check that the customer's message is plain and honest.
 5. **B4, payment timeout.** As an HQ owner (*Asha Kulkarni* or *Meera Iyer*), open **Demo

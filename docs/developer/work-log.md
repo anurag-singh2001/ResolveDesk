@@ -2,6 +2,13 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-25 · S22.4 Voucher uplift cap rounded down to a whole rupee
+
+- **Change** — New `uplift_cap_paise(refund, pct)` in `app/core/money.py`: `max(refund, floor_to_rupee(refund × (100 + pct) // 100))`. `replacement_cap_paise` in `app/actions/free_item_voucher.py` now uses it, so validation, the switch range (still 1-paisa steps), the second-approver check and the resolver's sizing share one bound. A ₹230 refund at 15% now tops out at ₹264.00 instead of ₹264.50. The DB-backed tests that recompute the bound now call the same helper. Copy in the role guides, README and demo script now shows ₹37.00 and ₹264.00.
+- **Why** — Owner decision 2026-12-25 (see DECISIONS): a simpler customer-facing number that never exceeds the exact uplift and never falls below the refund.
+- **Verification** — `tests/unit/test_voucher_sizing.py` adds the helper examples (₹230/15% → 26400, ₹34.50/10% → 3700, ₹10.50/1% → 1050) and the floor-below-refund case for both tenant packs. Unit suite, ruff, web tests and `tsc` were clean. The DB-backed suites were not run (the test database was in use).
+- **Next** — Run the voucher integration files (`test_switch_remedy.py`, `test_remedy_choice.py`, `test_rules_summary.py` and related) on the test database, then re-check the S22.4 browser range (₹253 kitchen, ₹264 outlets).
+
 ## 2026-12-25 · S22 Benchmark gates v5 (safety review finding 1)
 
 - **Change** — `evals/benchmark/gates.py` `_tenant_gate` replaces each own marker with ` ownmark` instead of a space, so a foreign number glued to the customer's own name still reads as an identifier token. `GATES_VERSION` is now `benchmark-gates-v5`. The run and comparison fixtures were regenerated (only version and ids changed).

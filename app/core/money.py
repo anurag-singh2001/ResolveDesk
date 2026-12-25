@@ -29,6 +29,15 @@ def plus_percent(amount_paise: int, percent: int) -> int:
     return amount_paise * (100 + percent) // 100
 
 
+def uplift_cap_paise(amount_paise: int, percent: int) -> int:
+    """The most a voucher in place of a refund of `amount_paise` may be: the refund plus
+    `percent`, rounded DOWN to a whole rupee, but never below the refund itself (owner
+    decision 2026-12-25). Rs 230 at 15% -> 26450 -> Rs 264.00; Rs 10.50 at 1% -> 1060 ->
+    1000 -> the refund, 1050. Integer arithmetic only; the one place this bound is computed."""
+    uplifted = plus_percent(amount_paise, percent)
+    return max(amount_paise, uplifted - uplifted % PAISE_PER_RUPEE)
+
+
 def format_inr(amount_paise: int) -> str:
     """₹1,234.50 style, Indian digit grouping (12,34,567.00)."""
     require_paise(amount_paise)
