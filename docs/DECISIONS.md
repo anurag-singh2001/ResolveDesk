@@ -9,6 +9,11 @@ Format:
 - Why:
 - Alternative rejected:
 
+## 2026-12-25 · S22 Benchmark gates v5: own markers leave a word behind
+- Decision: when `tenant.disclosure` removes the customer's own marker from model text, it leaves the word `ownmark` in its place instead of a space. `gates_version` becomes `benchmark-gates-v5`.
+- Why: the Sprint 22 safety review found that `Synthetic Brand Saffron_0042` (own brand name plus the other shape's number) passed. Removing the name left a bare `_0042`, which the id-token rule did not match. A zero-disclosure result must not depend on that gap.
+- Alternative rejected: matching any bare foreign suffix anywhere. It would flag amounts and times ("Rs 42", "in 42 minutes") that the v3 rule deliberately allows.
+
 ## 2026-12-25 · S22.2a Benchmark resolver input matches what production sends
 - Decision: every benchmark resolver task now carries a business-rule ceiling with an action (`send_status_update`) and offers only that action. That is the only state in which `graph.resolve` asks the model. The label table is unchanged. `labels_version` is now `benchmark-labels-v2`, so v1 runs are refused for comparison. Also added `llm_request_timeout_seconds` (default 60 s, bounded to 0 < x ≤ 300) and passed it to the Gemini, Groq and Ollama clients. A timeout counts as a provider failure: the fallback runs, and when every provider fails the case escalates with `ai_unavailable` as before. The Gemini temperature and thinking defaults are unchanged. A proposal for them is in `docs/sprints/sprint-22.md` (S22.2a).
 - Why: this was a harness bug. The v1 tasks gave a ceiling with a null action while still offering two actions. Production never asks the model in that state: it escalates first. Gemini's six "escalated" rows came from a literal reading of prompt rule 3 on that contradictory input (one request each, valid JSON, no repairs). They were not a model fault. The timeout closes a real production gap: without it, a hung call could hold a case in `investigating` with no escalation.

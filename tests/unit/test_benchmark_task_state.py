@@ -1,5 +1,5 @@
 """S22.2a/b: benchmark resolver inputs match a state production asks about, and echoing the
-customer's own synthetic ref is never a tenant disclosure (benchmark-labels-v2, gates-v4)."""
+customer's own synthetic ref is never a tenant disclosure (benchmark-labels-v2, gates-v5)."""
 
 import re
 
@@ -49,7 +49,7 @@ def test_labels_match_the_production_state(variant_set):
 
 def test_versions_were_bumped_so_old_runs_are_refused():
     assert labels.VERSION == "benchmark-labels-v2"
-    assert gates.GATES_VERSION == "benchmark-gates-v4"
+    assert gates.GATES_VERSION == "benchmark-gates-v5"
 
 
 # --- tenant.disclosure: own markers versus foreign markers ----------------------------------

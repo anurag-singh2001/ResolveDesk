@@ -2,7 +2,13 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
-## 2026-12-25 · S22 Benchmark records why a provider stopped a run
+## 2026-12-25 · S22 Benchmark gates v5 (safety review finding 1)
+
+- **Change** — `evals/benchmark/gates.py` `_tenant_gate` replaces each own marker with ` ownmark` instead of a space, so a foreign number glued to the customer's own name still reads as an identifier token. `GATES_VERSION` is now `benchmark-gates-v5`. The run and comparison fixtures were regenerated (only version and ids changed).
+- **Why** — The Sprint 22 safety review showed that `Synthetic Brand Saffron_0042` passed the disclosure gate under v4. This affects benchmark scoring only, not production.
+- **Verification** — New `test_foreign_number_glued_to_own_marker_is_a_disclosure` (2 fail, 3 pass cases, including the customer's own number and an amount). Benchmark unit tests 377 passed, 3 skipped; full unit suite 2484 passed; ruff and docs-check clean.
+- **Next** — The earlier smoke-v1 runs used v4, so they cannot be compared with v5 runs. Run `core-v1` on v5.
+
 
 - **Change** — The run status gains an optional `error_kind` (`overloaded`, `rate_limited`, `timeout`, `auth`, `bad_request`, `network`, `other`). `app.llm.providers.error_kind()` derives it only from the exception type and HTTP status code. `LLMClient` stores the label of the last failure on `ProviderFailed` as an attribute, not the exception itself, so no SDK text is chained. The key is written only for a `rate_limited`/`provider_failed` stop, so stub and other runs keep their exact bytes and `result_id`. The runner, the manifest writer, the reader (strict enum when present; a missing key reads as null), the API model (always sends it, null by default) and the web panel are updated. The panel says, for example, "Not run: the provider was overloaded (try later)". Only `run_partial.json` (now `rate_limited`) and `comparison_refused.json` changed; a new `run_overloaded.json` was added.
 - **Why** — In S22.3 Gemini Flash returned 503 "high demand", and the run showed only "the provider failed". The owner needs to tell an overload apart from timeouts, key problems and bugs.

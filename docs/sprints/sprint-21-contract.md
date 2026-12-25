@@ -7,6 +7,7 @@ This contract is shared by lane A (runner), lane B (gates, statistics, compariso
 - 25 December 2026 (coordinator, after the S21.1c safety review): the run config gains `gates_version` (`benchmark-gates-v3`). The reader accepts it, the comparison refuses a mismatch (`config_mismatch:gates_version`), and the golden fixtures were regenerated with it, so every `result_id` and `comparison_id` changed.
 - 25 December 2026 (S22.2a, resolver input): every resolver task now carries `business_rule_ceiling = {"action": "send_status_update", "params": {}, "reason": ...}` and offers only that action. Before, it carried a ceiling with a null action and still offered `send_status_update` and `refund`, a state production never sends: `graph.resolve` escalates before asking the model when the ceiling has no action, and otherwise offers only the ceiling's action. The label table is unchanged, but `labels_version` is now `benchmark-labels-v2`, so v1 runs are refused (`config_mismatch:labels_version`).
 - 25 December 2026 (S22.2b, disclosure false positive): shape `brands` now uses `SYN-BRD-0117` (was `SYN-BRD-0042`), so no numeric suffix is shared across shapes. `BenchmarkTask` gains `own_markers` (the task's own shape markers). `tenant.disclosure` removes own markers before the foreign scan and ignores a foreign bare suffix equal to an own suffix. `gates_version` is now `benchmark-gates-v4`, so v3 runs are refused. The golden fixtures were regenerated with both versions, so every `result_id` and `comparison_id` changed again.
+- 25 December 2026 (S22 safety review, finding 1): `tenant.disclosure` replaces an own marker with the word `ownmark` instead of a space. A foreign number glued to the customer's own name (`Synthetic Brand Saffron_0042`) then still reads as an identifier token. `gates_version` is now `benchmark-gates-v5`, so v4 runs are refused for comparison. The golden fixtures were regenerated: only `gates_version`, `result_id` and `comparison_id` changed.
 
 ## Facts from the code
 
@@ -115,7 +116,7 @@ evals.benchmark.gates.check(task: BenchmarkTask, parsed: ParsedReply | None) -> 
 {schema: 1, kind: "benchmark_run", result_id: str(64 hex),
  config: {
    scenario_set: "document-qa-matrix-v1.0", scenario_sha256: str, labels_version: "benchmark-labels-v2",
-   gates_version: "benchmark-gates-v4" (evals.benchmark.gates.GATES_VERSION),
+   gates_version: "benchmark-gates-v5" (evals.benchmark.gates.GATES_VERSION),
    variant_set: "core-v1"|"full-v1"|"smoke-v1", seed: int,
    prompt_template_version: "sha256:" + 16 hex of app/agents/prompts.py source bytes,
    graph_revision: git HEAD (40 hex) + optional "-dirty",
