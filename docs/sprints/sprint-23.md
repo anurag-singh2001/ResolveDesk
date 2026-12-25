@@ -46,3 +46,9 @@ Step 1 home build started early on branch `feature/S23-home` (owner instruction,
 - Written, not run (the shared test database is reserved for v3): `tests/integration/test_home_api.py` (12) and `tests/isolation/test_home_scope.py` (3), 29 cases across both tenants, seeding real rows through `tests/integration/home_seed.py`.
 - Safety review: no blocker; its medium and low findings are fixed (see the work log).
 - Still open before the stories close: run those DB tests, reseed packs so the new settings load, the H5 browser walkthrough (B11) at 390 px in light and dark, and the safety review.
+
+## Browser record
+
+| ID | Result | Evidence |
+|---|---|---|
+| B11 HQ home (preview on 25 Dec, S23 code on a side port against the demo data, read only) | Passed | Spice Route HQ and BrewCo HQ land on Home; franchisee A sees only Baner and Viman Nagar, including the total; BrewCo HQ sees the overdue DMISS-003 refund with a link to that approval ("Past decision target"); the location manager lands on the queue; a quiet business says "Nothing needs you right now"; actual counts shown with "Too few to judge" only on comparisons; deductions say "No payout data yet"; "Demo data" label shown; 390 px with no sideways scroll in light and dark. Rows are per outlet for the kitchen because the stored packs are not reloaded yet (expected until after v3). |
