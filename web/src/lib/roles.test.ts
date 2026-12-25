@@ -26,6 +26,10 @@ describe("canOpen: where a person may land after signing in", () => {
     expect(canOpen("/privacy-requests", "franchisee_owner")).toBe(false);
     expect(canOpen("/insights", "franchisee_owner")).toBe(true);
     expect(canOpen("/insights", "location_manager")).toBe(false);
+    expect(canOpen("/channels", "hq_owner")).toBe(true);
+    expect(canOpen("/channels", "franchisee_owner")).toBe(true);
+    expect(canOpen("/channels", "location_manager")).toBe(false);
+    expect(canOpen("/channels", "customer")).toBe(false);
     expect(canOpen("/growth", "hq_owner", false)).toBe(false);
     expect(canOpen("/growth", "hq_owner", true)).toBe(true);
     expect(canOpen("/growth/brands", "franchisee_owner", true)).toBe(false);

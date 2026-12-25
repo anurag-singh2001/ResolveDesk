@@ -6,6 +6,7 @@ import { Logo } from "../components/AppShell";
 import { ThemeSwitcher } from "../components/theme";
 import { Alert, Button, EmptyState, Field, cx, inputClass } from "../components/ui";
 import { AiPage } from "./AiPage";
+import { ChannelRequestsPage } from "./ChannelRequestsPage";
 import { HealthPage } from "./HealthPage";
 import { JobsPage } from "./JobsPage";
 import { LabPage } from "./LabPage";
@@ -20,6 +21,7 @@ const NAV = [
   { to: "/platform/logs", label: "Logs and alerts", end: false },
   { to: "/platform/ai", label: "AI performance", end: false },
   { to: "/platform/lab", label: "Scenario lab", end: false },
+  { to: "/platform/channel-requests", label: "Channel requests", end: false },
 ];
 
 function NotEnabled() {
@@ -103,6 +105,7 @@ function Shell() {
           <Route path="/platform/logs" element={<LogsPage />} />
           <Route path="/platform/ai" element={<AiPage />} />
           <Route path="/platform/lab" element={<LabPage />} />
+          <Route path="/platform/channel-requests" element={<ChannelRequestsPage />} />
           <Route path="*" element={<EmptyState title="Page not found">That portal page does not exist.</EmptyState>} />
         </Routes>
       </main>

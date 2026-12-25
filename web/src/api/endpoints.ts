@@ -16,6 +16,8 @@ import type {
   CaseAnswer,
   GrowthSignal,
   BrandSignalsResponse,
+  ChannelRequestBody,
+  ChannelsResponse,
   LocationRef,
   RerunAiResult,
   OutletInsight,
@@ -210,6 +212,9 @@ export const api = {
   cohorts: (brandId?: string) =>
     request<CohortsResponse>(`/insights/cohorts${brandId ? `?brand_id=${enc(brandId)}` : ""}`),
   brandSignals: () => request<BrandSignalsResponse>("/growth/brand-signals"),
+  channels: () => request<ChannelsResponse>("/channels"),
+  requestChannel: (key: string, body: ChannelRequestBody) =>
+    request<{ channel_key: string; requested_at: string }>(`/channels/${enc(key)}/requests`, { method: "POST", body }),
   growthCalendar: () => request<CalendarResponse>("/growth/calendar"),
   growthSignals: () => request<GrowthSignal[]>("/growth/signals"),
   refreshSignals: () => request<GrowthSignal[]>("/growth/signals/refresh", { method: "POST" }),
