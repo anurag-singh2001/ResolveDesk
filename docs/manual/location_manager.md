@@ -54,7 +54,7 @@ The review page shows everything you need to decide:
    by default). After you approve, it shows the exact time the approval is valid until; past that
    time it says **Expired, needs a fresh decision**. **Open the case** shows the customer's view
    and the audit trail.
-   The case page also shows an **Order** card (items ordered vs received, total, times, outlet, brand) and **Customer said** with the customer's exact words.
+   The case page also shows an **Order** card (items ordered vs received, total, times, outlet, brand, and the **Channel**; a delivery-app order such as Swiggy says the app handles refunds for it, so no refund can be proposed) and **Customer said** with the customer's exact words.
 
 ## Approving or rejecting
 

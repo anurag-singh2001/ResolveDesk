@@ -6,6 +6,20 @@ export function humanize(slug: string | null | undefined): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
+// Generic vertical-pack order sources; any other source (a delivery app such as "swiggy") is
+// shown by its own name.
+const CHANNEL_NAMES: Record<string, string> = {
+  pos: "In store",
+  pickup_app: "Pickup app",
+  delivery_app: "Own delivery app",
+};
+
+/** Where an order was placed, for people: "In store", "Swiggy". Null when unknown. */
+export function channelLabel(source: string | null | undefined): string | null {
+  if (!source) return null;
+  return CHANNEL_NAMES[source] ?? humanize(source);
+}
+
 export function categoryLabel(slug: string | null | undefined): string {
   return slug ? humanize(slug) : "Not categorised yet";
 }

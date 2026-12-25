@@ -2,16 +2,23 @@ import { useApi } from "../lib/useApi";
 import { api } from "../api/endpoints";
 import type { CustomerMessage, Language } from "../api/types";
 import { Card, Dl, ErrorState, Loading, cx, numClass, tableClass, tdClass, thClass } from "./ui";
-import { formatDateTime } from "../lib/format";
+import { channelLabel, formatDateTime } from "../lib/format";
 import { formatPaise } from "../lib/money";
 
 /** The order behind a case: items ordered vs received, total, times, outlet and brand.
  * Uses GET /orders/{id}, which is already scoped to what the caller may see. */
 const LABELS = {
-  en: { order: "Order", brand: "Brand", outlet: "Outlet", placed: "Placed", promised: "Promised by", delivered: "Delivered", none: "No items on this order.", item: "Item", ordered: "Ordered", received: "Received", price: "Price" },
-  "hi-Latn": { order: "Order", brand: "Brand", outlet: "Outlet", placed: "Order kiya", promised: "Vaada kiya gaya samay", delivered: "Pahuncha", none: "Is order mein koi item nahin.", item: "Item", ordered: "Order kiya", received: "Mila", price: "Keemat" },
-  hi: { order: "ऑर्डर", brand: "ब्रांड", outlet: "आउटलेट", placed: "ऑर्डर किया", promised: "वादा किया गया समय", delivered: "पहुँचा", none: "इस ऑर्डर में कोई आइटम नहीं।", item: "आइटम", ordered: "ऑर्डर किया", received: "मिला", price: "क़ीमत" },
+  en: { channel: "Channel", viaApp: (n: string) => `${n} (delivery app: ${n} handles refunds for this order)`, order: "Order", brand: "Brand", outlet: "Outlet", placed: "Placed", promised: "Promised by", delivered: "Delivered", none: "No items on this order.", item: "Item", ordered: "Ordered", received: "Received", price: "Price" },
+  "hi-Latn": { channel: "Channel", viaApp: (n: string) => `${n} (delivery app: is order ka refund ${n} karta hai)`, order: "Order", brand: "Brand", outlet: "Outlet", placed: "Order kiya", promised: "Vaada kiya gaya samay", delivered: "Pahuncha", none: "Is order mein koi item nahin.", item: "Item", ordered: "Order kiya", received: "Mila", price: "Keemat" },
+  hi: { channel: "चैनल", viaApp: (n: string) => `${n} (डिलीवरी ऐप: इस ऑर्डर का रिफ़ंड ${n} करता है)`, order: "ऑर्डर", brand: "ब्रांड", outlet: "आउटलेट", placed: "ऑर्डर किया", promised: "वादा किया गया समय", delivered: "पहुँचा", none: "इस ऑर्डर में कोई आइटम नहीं।", item: "आइटम", ordered: "ऑर्डर किया", received: "मिला", price: "क़ीमत" },
 };
+
+/** The Channel row, or none when the API sent no source. */
+function channelRow(source: string | null | undefined, via: boolean | undefined, L: { channel: string; viaApp: (n: string) => string }): [string, string][] {
+  const name = channelLabel(source);
+  if (!name) return [];
+  return [[L.channel, via ? L.viaApp(name) : name]];
+}
 
 export function OrderCard({ orderId, language = "en" }: { orderId: string; language?: Language }) {
   const L = LABELS[language] ?? LABELS.en;
@@ -35,6 +42,7 @@ export function OrderCard({ orderId, language = "en" }: { orderId: string; langu
               items={[
                 [L.brand, o.brand_name],
                 [L.outlet, o.location_name],
+                ...channelRow(o.source, o.via_delivery_app, L),
                 [L.placed, formatDateTime(o.placed_at)],
                 [L.promised, formatDateTime(o.promised_at)],
                 [L.delivered, formatDateTime(o.completed_at)],

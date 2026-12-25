@@ -14,6 +14,10 @@ showing it to anyone.
 1. `.env` has `APP_ENV=dev`, `DEMO_AUTH=true`, `ENGINE_MODE=agents` and working LLM keys.
    `MOCK_STATE_FILE=var/mock_state.json` keeps mock refunds across an API restart.
 2. `make migrate`, `make seed TENANT=all`, `make api` (terminal 1), `make web` (terminal 2).
+   On the shared demo database never reseed: run `make demo-refresh` before a demo instead. It
+   adds recent orders up to today (so Insights and the 30-day Dashboard have data) and six
+   Swiggy/Zomato orders (`AGG-001`..`AGG-006`) for the demo customers. Their order cards show the
+   channel; a report on one gets a voucher or a person, never a refund.
 3. Open http://localhost:5173. The login page lists the demo accounts; pick one.
 4. Optional, for the platform portal: set the four platform variables from the RUNBOOK and run
    `APP_ENV=dev uv run python -m scripts.seed_portal_demo` once. Those portal rows are labelled

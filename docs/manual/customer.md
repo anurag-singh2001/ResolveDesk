@@ -26,7 +26,10 @@ when you are done on a shared computer.
 - the **brand and outlet** that made it,
 - the **date and time** you placed it,
 - the **total** in rupees,
-- the order's **status** (for example *Delivered*).
+- the order's **status** (for example *Delivered*),
+- where you placed it, the **channel** (for example *In store*). An order placed on a delivery app
+  such as Swiggy or Zomato says **Ordered on Swiggy · delivery app**: that app took your payment
+  and handles refunds for it, so we offer a voucher or pass your report to a person instead.
 
 Click a card to open the order. The order page shows:
 

@@ -221,6 +221,8 @@ export interface Order {
   placed_at: string;
   total_paise: number;
   status: string;
+  source?: string | null; // S22: the order channel (transactions.source)
+  via_delivery_app?: boolean; // S22: placed through a third-party delivery app, which refunds it
 }
 
 export interface OrderItem {
