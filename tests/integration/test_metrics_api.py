@@ -196,3 +196,48 @@ def test_bad_parameters_are_422(api, seeded_history, tenant):
     assert api.get(URL, params={"granularity": "month"}, headers=hq).status_code == 422
     assert api.get(URL, params={"days": 0}, headers=hq).status_code == 422
     assert api.get(URL, params={"days": 5000}, headers=hq).status_code == 422
+
+
+def test_group_summary_is_integer_sums_with_sample_sizes(api, seeded_history, tenant):
+    hq = _hdr(api, seeded_history[tenant.name], "hq_owner")
+    end = seeded_history[tenant.name].simulation.end_date
+    api.app.dependency_overrides[get_clock] = lambda: datetime.combine(end, time.min, tzinfo=UTC)
+    body = api.get(URL, params={"days": 60, "group_by": "location"}, headers=hq).json()
+    floor = body["min_sample"]
+    assert type(floor) is int and floor > 0
+    for g in body["groups"]:
+        s = g["summary"]
+        for key in ("orders", "revenue_paise", "remedy_spend_paise", "cases_opened"):
+            assert type(s[key]) is int and s[key] == _total(g, key), key
+        assert sum(s["cases_by_category"].values()) == s["cases_opened"]
+        if s["revenue_paise"]:
+            want = (s["remedy_spend_paise"] * 2000 + s["revenue_paise"]) // (2 * s["revenue_paise"])
+            assert s["remedy_share_tenths"] == want
+            assert s["remedy_share_label"] == f"{want // 10}.{want % 10}%"
+        else:
+            assert s["remedy_share_tenths"] is None and s["remedy_share_label"] is None
+        for name, n in (
+            ("ai_accuracy", _total(g, "ai_decided")),
+            ("sla_met", _total(g, "decisions")),
+            ("repeat_rate", s["orders"]),
+        ):
+            m = s[name]
+            if n == 0:
+                assert m["state"] == "unknown" and m["percent_tenths"] is None, name
+            elif n < floor:
+                assert m["state"] == "low_sample" and m["percent_tenths"] is None, name
+                assert m["denominator"] == n
+            else:
+                assert m["state"] in ("measured", "zero") and m["denominator"] == n, name
+
+
+def test_empty_window_summary_has_no_percentages(api, seeded_history, tenant):
+    hq = _hdr(api, seeded_history[tenant.name], "hq_owner")
+    # A clock long before any seeded history: the window holds nothing at all.
+    api.app.dependency_overrides[get_clock] = lambda: datetime(2000, 1, 8, tzinfo=UTC)
+    body = api.get(URL, params={"days": 7}, headers=hq).json()
+    s = body["groups"][0]["summary"]
+    assert s["orders"] == 0 and s["revenue_paise"] == 0 and s["cases_by_category"] == {}
+    assert s["remedy_share_tenths"] is None
+    for name in ("ai_accuracy", "sla_met", "repeat_rate"):
+        assert s[name]["state"] == "unknown" and s[name]["percent_tenths"] is None

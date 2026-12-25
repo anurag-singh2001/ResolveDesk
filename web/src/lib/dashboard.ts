@@ -1,4 +1,4 @@
-import type { MetricPoint, MetricsResponse } from "../api/types";
+import type { MetricPoint, MetricsResponse, SampleMetric } from "../api/types";
 
 export const NO_DATA = "No data";
 
@@ -60,4 +60,42 @@ export function totalsOf(points: MetricPoint[]): GroupTotals {
     }),
     { cases: 0, remedyPaise: 0, orders: 0, revenuePaise: 0 },
   );
+}
+
+// --- Sample sizes (S22) --------------------------------------------------------------------
+// The same states as the platform quality view (S20): a rate under the sample floor is
+// "too few to judge" with its count, never a percentage; no cases at all is not 0%.
+
+/** The server's floor; this copy is only a fallback for responses that predate it. */
+export const DEFAULT_MIN_SAMPLE = 30;
+export const NO_ORDERS = "No orders in this period";
+
+export function tooFewText(n: number): string {
+  return `Too few cases to judge (n = ${n})`;
+}
+
+/** Tenths of a percent → "73.4%", integer maths only. */
+export function formatTenths(tenths: number): string {
+  return `${Math.floor(tenths / 10)}.${tenths % 10}%`;
+}
+
+/** A window rate with its sample size: "90.0% (n = 40)", or the too-few / no-data words. */
+export function sampleMetricText(m: SampleMetric): string {
+  const n = m.denominator ?? 0;
+  if ((m.state === "measured" || m.state === "zero") && m.percent_tenths !== null) return `${formatTenths(m.percent_tenths)} (n = ${n})`;
+  if (m.state === "low_sample") return tooFewText(n);
+  if (m.state === "not_applicable") return "N/A";
+  return NO_DATA;
+}
+
+/** One bucket's rate (basis points) with the count it was measured on. */
+export function bucketRateText(bp: number | null | undefined, n: number, floor: number): string {
+  if (!n || bp === null || bp === undefined) return NO_DATA;
+  if (n < floor) return tooFewText(n);
+  return `${formatBp(bp)} (n = ${n})`;
+}
+
+/** The plotted value: a bucket under the floor is a gap in the line, not a percentage. */
+export function plottedRate(bp: number | null | undefined, n: number, floor: number): number | null {
+  return bp === null || bp === undefined || n < floor ? null : bp;
 }
