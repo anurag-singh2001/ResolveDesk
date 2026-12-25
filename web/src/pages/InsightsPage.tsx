@@ -1,5 +1,6 @@
 import { api } from "../api/endpoints";
 import { Button, EmptyState, ErrorState, Loading, PageHeader, numClass, tableClass, tableWrapClass, tdClass, thClass } from "../components/ui";
+import { DEFAULT_MIN_SAMPLE, tooFewText } from "../lib/dashboard";
 import { formatPaise } from "../lib/money";
 import { useApi } from "../lib/useApi";
 
@@ -60,8 +61,16 @@ export function InsightsPage() {
                   <td className={`${tdClass} ${numClass} text-right`}>{formatPaise(r.vouchers_issued_paise)}</td>
                   <td className={`${tdClass} ${numClass} text-right`}>{minutes(r.median_decision_minutes)}</td>
                   <td className={`${tdClass} ${numClass} text-right`}>
-                    {percentFromBp(r.repeat_rate_bp)}
-                    <span className="block text-xs text-muted-foreground">of {r.orders} orders</span>
+                    {r.orders === 0 ? (
+                      "No orders"
+                    ) : r.orders < DEFAULT_MIN_SAMPLE ? (
+                      tooFewText(r.orders)
+                    ) : (
+                      <>
+                        {percentFromBp(r.repeat_rate_bp)}
+                        <span className="block text-xs text-muted-foreground">n = {r.orders} orders</span>
+                      </>
+                    )}
                   </td>
                 </tr>
               ))}

@@ -125,7 +125,7 @@ It also has an **Order** card (items ordered vs received, total, times, outlet, 
 
 **Insights** (menu) is a read-only table with one row per outlet for the last 30 days: cases
 opened, refunds confirmed (count and total), vouchers issued (count and total), median time to
-decision, and the repeat-customer rate. Money is shown in rupees; **-** means no data yet.
+decision, and the repeat-customer rate (with the number of orders it is based on; under 30 orders it reads **Too few cases to judge**). Money is shown in rupees; **-** means no data yet.
 
 ## Growth
 
@@ -145,7 +145,9 @@ saved to the playbook. "Possible causes" are hints, not confirmed facts.
 - At the top, **Day** or **Week** sets the size of each bar or point, and **Period** sets how far back to look (last 7, 14, 30, 90, 180 or 366 days; 30 is the default, and periods over 90 days start weekly). Your choices stay in the page address.
 - Charts: **Cases opened**, **Remedy spend** (refunds and vouchers, by when they succeeded), **Median decision time** (minutes from proposal to a person's decision, with a dashed line at the decision target of 240 minutes), **Decisions within SLA**, **Repeat rate**, **AI accuracy** (share of AI proposals staff did not override), **Orders** and **Average order value**. Under each chart, **Table view** shows the same numbers as a table. A gap in a line means there was no data for that period, not zero.
 - **By brand** and **By location** tables list cases, remedy spend, orders and revenue for the period. Click a brand or location name to drill in; **All in scope** at the top takes you back.
-- If the period has no activity the page says so; try a longer period.
+- **Ops view** sits above the tables. It shows **Remedy spend as share of revenue** for the period (for example 2.3%, with the rupee amounts and order count under it), worked out by the server from whole-paise totals, and a table of complaint categories by location with each location's cases, remedy spend and share of revenue. A location with no orders in the period shows **No orders**, never 0%.
+- Every rate shows how many cases it is based on, for example **90.5% (n = 42)**. With fewer than 30 cases the page says **Too few cases to judge (n = 12)** instead of a percentage, and those days or weeks are left out of the line. This is the same rule the platform's AI quality view uses.
+- If the period has no orders the page says **No orders in this period** and suggests a longer range, rather than showing zeros that look like real figures.
 - Times are in the business's own time zone, shown under the title.
 
 ## Segments

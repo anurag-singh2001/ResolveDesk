@@ -44,3 +44,22 @@ def format_inr(amount_paise: int) -> str:
             groups.insert(0, head)
         digits = ",".join([*groups, tail])
     return f"₹{digits}.{paise:02d}"
+
+
+def share_tenths(part_paise: int, whole_paise: int) -> int | None:
+    """part / whole in tenths of a percent, rounded half up with integer maths only.
+
+    None when the whole is zero: "no revenue" must never read as 0%. 23 means 2.3%.
+    """
+    require_paise(part_paise)
+    require_paise(whole_paise)
+    if whole_paise == 0:
+        return None
+    return (part_paise * 2000 + whole_paise) // (2 * whole_paise)
+
+
+def format_tenths_percent(tenths: int) -> str:
+    """23 -> "2.3%", from integer tenths of a percent (no float formatting)."""
+    if type(tenths) is not int or tenths < 0:
+        raise ValueError("tenths must be a non-negative integer")
+    return f"{tenths // 10}.{tenths % 10}%"
