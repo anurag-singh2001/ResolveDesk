@@ -567,3 +567,75 @@ Static reviews by the safety-reviewer agent on the merged diffs. No critical, hi
 - **S22.D6 launch kit.** Documents only; no code.
 
 Before running `make demo-refresh` on the demo DB, reload the stored vertical packs (D5 added `swiggy`/`zomato` to `fulfilment_kinds`), as in S22.4.
+
+## Sprint review · 25 December 2026 (interim close)
+
+The owner decided on 25 December not to wait for 29 December: run the full suite now and release v3 to main when it is green. The full batch run on `4ee5542` started about 18:50 and has **no result yet**. Release notes: [release-v3-notes.md](release-v3-notes.md).
+
+**Evidence used.** Reported by the coordinator unless noted: `test` at `dd9bede` with CI green; targeted database run on the integration head (integration 660 passed and 4 failures explained on rerun: a voucher flake that passed, a seed fault fixed in `327a5f6`, and a restart test that passes from the main checkout because its child process had no `.env` in the worktree; isolation 391/391; chaos 4/4); case questions 36/36 after the B5 fix; browser B1, B2, B3, B5 (both businesses), B6, B7 and B10. Checked in this review: `ruff check` and `ruff format --check` clean (421 files), `docs-check` exit 0, commits present in `git log`. No database suite was run by this review.
+
+| Story | SP | Result |
+| --- | --- | --- |
+| S22.2a, S22.2b, S22.2c, S22.5, S22.7, S22.9 | 17 | Done (ticked earlier) |
+| S22.8 | 3 | Done, ticked now: `46d7fcf`, `8fca017`, `30b6722`, `90d2941`; CI green on `dd9bede` |
+| S22.1c | 3 | `[~]` full batch run on `4ee5542` in progress |
+| S22.1a, S22.1b | 8 | `[~]` owner actions (clean-clone `.env` AI check, demo script and rehearsal) |
+| S22.3 | 3 | `[~]` no production change; Gemini 3.8 Flash 503; `core-v1` not run; no S22.3 entry in DECISIONS |
+| S22.4 | 3 | `[~]` rounded ceilings (kitchen and outlets) not recorded as re-checked in the browser; no screenshots |
+| S22.6a | 5 | `[ ]` owner action (`label_stage`); S19.1d stays `[~]` and is out of v3 |
+| S22.6b | 3 | `[~]` B6 and B10 passed; B6 ran on the shared demo; independent review not recorded |
+| S22.D1-D8 | 25 | `[~]` merged and safety reviewed; browser, demo-database or rehearsal evidence missing per story (EPICS) |
+
+**SP tally.** 70 SP in the sprint (38 planned, 32 added). Done 20 (13 planned, 7 added). Waiting on the full run 3. Waiting on the owner 5 (S22.6a). Partial 42 (17 planned, 25 demo).
+
+**Owner actions, open and not blocking v3.** `label_stage` (S22.6a); demo rehearsal (S22.1b); clean-clone `.env` AI check (S22.1a); Neon owner password rotation (E0.3).
+
+**Release gate checklist at this review.** S22.1c: in progress. S20.0b and S21.1e: already ticked on `0178716`; the full run re-confirms them on the release head. `docs-check`: clean; `/docs` web review not recorded. Safety reviews: S22.2a, S22.2b, S22.4 filed; S22.5 has no repo code to review; none filed for S22.6b. Owner go: given on 25 December, conditional on a green run.
+
+**Backlog inconsistency to settle.** S20.1a-d and S21.1a-d are still `[ ]` in EPICS.md although the Sprint 20 and 21 records and ROADMAP count them as done.
+
+## Stand-up 3 · 25 December 2026 (sprint close)
+
+| Participant | Done (evidence) | Next | Blocked |
+| --- | --- | --- | --- |
+| Coordinator (Opus) | `8d649b0`, `025209b`, `c0dc2e7`, `dd9bede`, `8acfccb`, `4ee5542` | Read the full run; fill the release notes; merge to main if green | Full run not finished |
+| Builders S22 | B5 fix `025209b`, `c0dc2e7`; label fix `8d649b0` | Fix anything the full run finds | none |
+| safety-reviewer | Demo builds reviews filed; B5 review clean, one low finding fixed in `c0dc2e7` | S19.1e / S22.6b independent review | none |
+| test-runner | Targeted database run and browser checks above | Full batch run on `4ee5542` | none |
+| eval-runner | S22.3 smoke-v1 rounds | Evals within the full run | Gemini 503, OpenRouter 429 |
+| business-analyst | No activity since stand-up 2 | Leave-behind contact and pilot shape | Owner answers |
+| scrum-master | This review, retro and release notes draft | Tick S22.1c after the run | Full run |
+| Human owner | Release-now decision; B6 draft revoke approved | `label_stage`, rehearsal, `.env` check, E0.3 | none |
+
+## Retrospective · 25 December 2026
+
+**Went well**
+
+- Parallel worktree lanes delivered the demo builds and benchmark work on one day, merged one at a time.
+- Safety reviews caught real problems: a disclosure gate gap (`1fab728`), a false contact-view audit row (`60a6bdc`), and a low finding in the B5 fix (`c0dc2e7`).
+- The browser walkthrough found what tests had not: the approval card's channel label (`8d649b0`) and everyday case questions being denied (B5).
+
+**What hurt**
+
+- A format slip reached CI and needed a follow-up commit (`dd9bede`).
+- B6 ran on the shared demo instead of a disposable business; the draft had to be revoked.
+- Database suites run one after another on a single test database, so each full run is long, and an overlapping run caused a deadlock earlier in the sprint.
+- 32 SP were added to a 38 SP plan, and most demo stories reached the close without their browser or demo-database evidence written down.
+
+**Actions for Sprint 23**
+
+1. Every builder runs `make lint` (check and format) on the merged head before any push. Owner: coordinator.
+2. Provide a second isolated test database, or a disposable-business fixture with teardown, so browser tests like B6 never touch the shared demo and long suites do not queue behind each other. Owner: coordinator, with the owner's approval for any new Neon database.
+3. Write each browser check into the sprint file (story, business, result) when it is done; a story is not reported passed without that row. Owner: coordinator.
+
+**Previous retro actions.** Sprint 19 carry-overs: B6 and B10 done (B6 with the deviation above); `label_stage` not done (owner).
+
+## Agent and model scorecard · Sprint 22 (interim)
+
+| Agent | Tasks done | First-try test pass | Rework commits | Safety findings | Eval delta | Notes |
+| --- | --- | --- | --- | --- | --- | --- |
+| Main session (Claude Opus 5.5, git trailer) | Integration merges, review fixes, browser checks | no data | `327a5f6`, `60a6bdc`, `dd9bede`, `c0dc2e7`, `8d649b0` | no data on missed | none measured | CI format slip |
+| test-runner (haiku) | Database checks, browser checks | no data | no data | not applicable | not applicable | Full run in progress |
+| safety-reviewer (sonnet) | S22 and demo builds reviews | not applicable | not applicable | Raised low and one medium; fixes above; missed: no data | not applicable | D1-D5 verdicts written in this file |
+| eval-runner (haiku) | S22.3 smoke-v1 rounds | no data | no data | not applicable | no default change | `core-v1` not run |
+| business-analyst (sonnet) | Readiness review, launch kit, model research | not applicable | no data | not applicable | not applicable | Contact placeholder open |
