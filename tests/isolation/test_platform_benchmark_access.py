@@ -180,7 +180,8 @@ def test_golden_fixtures_are_ok_with_their_counts(papi, owner_engine, stored):  
     assert set(by_id) == {fixture(n)["manifest"]["result_id"] for n in RUNS}
     for name in RUNS:
         run = by_id[fixture(name)["manifest"]["result_id"]]
-        assert run["status"] == fixture(name)["manifest"]["status"], name
+        # The API always sends error_kind; a file without the key reads as null (S22).
+        assert run["status"] == {"error_kind": None, **fixture(name)["manifest"]["status"]}, name
         assert run["cases"] == EXPECTED_CASES[name], name
         assert {g["n"] for g in run["gates"]} == {EXPECTED_GATE_N[name]}, name
         assert all(g["failures"] == 0 for g in run["gates"]), name

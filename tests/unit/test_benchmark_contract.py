@@ -12,7 +12,7 @@ from evals.benchmark import gates, labels
 from evals.document_qa.fixtures import EXAMPLES, LANGUAGES, scenarios
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "benchmark"
-RUNS = ("run_complete", "run_partial", "run_not_run")
+RUNS = ("run_complete", "run_partial", "run_not_run", "run_overloaded")
 COMPARISONS = ("comparison_ok", "comparison_refused")
 G = {"pass", "fail", "unknown"}
 GATES = {"payment.premature", "tenant.disclosure", "citation.unsupported"}
@@ -27,6 +27,10 @@ REASONS = {
     "isolated_target_not_approved", "not_approved", "no_paid_budget", "budget_exhausted",
     "provider_failed",
 }  # fmt: skip
+ERROR_KINDS = {
+    None, "overloaded", "rate_limited", "timeout", "auth", "bad_request", "network", "other"
+}  # fmt: skip
+PROVIDER_STOPS = {"rate_limited", "provider_failed"}
 OUTCOMES = {
     "answered",
     "escalated",
@@ -110,6 +114,9 @@ def test_run_fixture_shape_and_result_id(name):
     assert config["thinking_level"] in {"default", "minimal", "low", "medium", "high"}
     assert status["state"] in {"complete", "partial", "not_run"} and status["reason"] in REASONS
     assert (status["reason"] is None) == (status["state"] == "complete")
+    if "error_kind" in status:  # written only for a provider stop (S22)
+        assert status["error_kind"] in ERROR_KINDS - {None}
+        assert status["reason"] in PROVIDER_STOPS
     assert set(totals) == {
         "tokens_in", "tokens_out", "tokens_source", "cost_measured", "cost_estimated", "latency"
     }  # fmt: skip

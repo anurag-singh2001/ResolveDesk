@@ -139,7 +139,7 @@ def test_stub_output_matches_the_golden_run_structure(tmp_path):
     assert str(tmp_path) not in raw
 
 
-@pytest.mark.parametrize("name", ["run_complete", "run_partial", "run_not_run"])
+@pytest.mark.parametrize("name", ["run_complete", "run_partial", "run_not_run", "run_overloaded"])
 def test_golden_runs_are_reproduced_from_their_parts(name):
     raw = (FIXTURES / f"{name}.json").read_bytes()
     golden = manifest.loads(raw)
@@ -150,7 +150,9 @@ def test_golden_runs_are_reproduced_from_their_parts(name):
         g["config"]["mode"], g["config"]["target"], s,
     )  # fmt: skip
     rows = golden["rows"]
-    assert manifest.status(rows, g["status"]["reason"]) == g["status"]
+    assert (
+        manifest.status(rows, g["status"]["reason"], g["status"].get("error_kind")) == g["status"]
+    )
     assert manifest.totals(rows, candidate) == g["totals"]
     built, ordered = manifest.build(g["config"], g["status"], g["totals"], list(reversed(rows)))
     assert manifest.dumps({"manifest": built, "rows": ordered}) == raw
@@ -237,6 +239,7 @@ def test_rate_limit_stops_the_provider_and_keeps_a_partial_run(fake_provider):
     m, rows = runner.run(candidate, labels.SMOKE, reason=reason)
     st = m["status"]
     assert (st["state"], st["reason"], st["variants_run"]) == ("partial", "rate_limited", 3)
+    assert st["error_kind"] == "rate_limited"
     # 3 answered + the first refused request and its one retry; nothing after the stop.
     assert len(fake_provider.calls) == 5
     limited = [r for r in rows if r["outcome"] == "rate_limited"]
@@ -254,6 +257,35 @@ def test_rate_limit_stops_the_provider_and_keeps_a_partial_run(fake_provider):
     assert t["latency"]["state"] == "measured"
     assert t["cost_estimated"]["state"] == "unknown"  # not in the price table
     assert t["cost_measured"] == {"state": "unknown", "micro_paise": None}
+
+
+class Status503(Exception):
+    status_code = 503
+
+
+def test_overloaded_provider_stops_the_run_with_error_kind(fake_provider, monkeypatch):
+    def overloaded(self, messages, stop=None, run_manager=None, **kwargs):
+        self.calls.append(1)
+        raise Status503("secret-key-in-message")  # the message text is never read or stored
+
+    monkeypatch.setattr(FakeProvider, "_generate", overloaded)
+    candidate, reason = live_groq()
+    m, rows = runner.run(candidate, labels.SMOKE, reason=reason)
+    st = m["status"]
+    assert (st["state"], st["reason"], st["error_kind"]) == ("not_run", "provider_failed",
+                                                             "overloaded")  # fmt: skip
+    assert len(fake_provider.calls) == 1  # 503 is not retried; the provider is stopped
+    assert sum(r["outcome"] == "provider_failed" for r in rows) == 1
+    assert "secret-key-in-message" not in json.dumps([m, rows])
+
+
+def test_guard_and_budget_stops_have_no_error_kind():
+    rows = [{"case_id": "c", "ran": False}]
+    assert "error_kind" not in manifest.status(rows, "provider_not_configured", None)
+    assert "error_kind" not in manifest.status(rows, "budget_exhausted", "other")
+    assert "error_kind" not in manifest.status(rows, "provider_failed", None)
+    done = [{"case_id": "c", "ran": True}]
+    assert "error_kind" not in manifest.status(done, None, "overloaded")
 
 
 def test_priced_at_zero_gives_an_estimated_cost(fake_provider):

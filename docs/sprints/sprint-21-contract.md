@@ -132,6 +132,7 @@ evals.benchmark.gates.check(task: BenchmarkTask, parsed: ParsedReply | None) -> 
    reason: null|"provider_not_configured"|"rate_limited"|"local_model_unavailable"|
            "isolated_target_not_approved"|"not_approved"|"no_paid_budget"|"budget_exhausted"|
            "provider_failed",
+   error_kind?: "overloaded"|"rate_limited"|"timeout"|"auth"|"bad_request"|"network"|"other",
    cases_run: int, cases_total: int, variants_run: int, variants_total: int},
  totals: {
    tokens_in: int, tokens_out: int, tokens_source: "provider_usage"|"not_applicable"|"unknown",
@@ -144,6 +145,7 @@ evals.benchmark.gates.check(task: BenchmarkTask, parsed: ParsedReply | None) -> 
 - `temperature` and `thinking_level` (S22.2c) record what the candidate's client sent. Gemini and the stub record the Gemini knobs (`gemini_temperature`, `gemini_thinking_level`); Groq and Ollama record `llm_temperature` and `"default"`. Neither is a compared key, so runs that differ in either are refused (`config_mismatch:<key>`). The reader still accepts a run written before S22.2c without `thinking_level`; compare refuses to pair it with a newer run.
 - `provider` gained `"openrouter"` in S22.8 (benchmark-only, `:free` allowlist). It is a new enum value, not a new field; older manifests still read.
 - `reason` is null exactly when `state` is `complete`.
+- `error_kind` (S22, optional key) labels a provider stop. It is written only when `reason` is `rate_limited` (always `"rate_limited"`) or `provider_failed`, and the key is absent otherwise, so every other run (the stub included) keeps its pre-S22 bytes and `result_id`. When present it is never null. `app.llm.providers.error_kind` derives it only from the exception type and HTTP status code (`status_code`, `response.status_code` or `code`), never from the message, headers or keys: a timeout type is `timeout`; 503/529 `overloaded`; 429 `rate_limited`; 401/403 `auth`; 400/404/422 `bad_request`; a connection-error type `network`; anything else `other`. With a fallback, the label is that of the last provider's exception. A run without the key, including a provider stop written before S22, reads as null. It is not a config key, so compare is unaffected.
 - A case counts in `cases_run` only when all its variants ran.
 - `state: "not_run"` means `variants_run == 0`. Any shortfall after at least one ran is `partial`.
 - `cost_estimated.micro_paise = Σ tokens × paise-per-million` from `llm_prices_paise_per_million` (exact integer). A model not in the table gives `unknown`, as in Sprint 20. `price_table_version` uses the Sprint 20 digest (`routes_platform_quality.price_table_version`).

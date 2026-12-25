@@ -12,11 +12,14 @@ export type NotRunReason =
   | "no_paid_budget"
   | "budget_exhausted"
   | "provider_failed";
+/** Coarse label of a provider stop, from the exception type / HTTP status only (S22). */
+export type ErrorKind = "overloaded" | "rate_limited" | "timeout" | "auth" | "bad_request" | "network" | "other";
 export type Outcome = "switch_proposed" | "rejected" | "inconclusive" | "no_change" | "refused";
 
 export interface BenchmarkStatus {
   state: "complete" | "partial" | "not_run";
   reason: NotRunReason | null;
+  error_kind: ErrorKind | null;
   cases_run: number;
   cases_total: number;
   variants_run: number;

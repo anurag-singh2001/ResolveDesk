@@ -60,7 +60,10 @@ class RateLimited(LLMError):
 
 class ProviderFailed(LLMError):
     """Every provider failed with a non-rate-limit error (server error, retired model...).
-    Only the exception class names are kept: SDK messages can echo request details."""
+    Only the exception class names are kept: SDK messages can echo request details.
+    `error_kind` is the coarse label of the last failure (see `error_kind()`), or None."""
+
+    error_kind: str | None = None
 
 
 class BudgetExceeded(LLMError):
@@ -187,15 +190,10 @@ def get_chat_model(
 _RATE_LIMIT_TEXT = ("rate limit", "ratelimit", "resource_exhausted", "too many requests")
 
 
-def is_rate_limit(exc: BaseException) -> bool:
-    """Generic 429 detection: provider SDKs use different exception types for the same thing.
-
-    An HTTP status attribute decides when there is one (`status_code`, `response.status_code`,
-    `code`). Only without one is the text matched, by phrase: a bare "429" in a message may be
-    a port or a request id, so it is not treated as a rate limit.
-    """
+def _statuses(exc: BaseException) -> list[int]:
+    """HTTP status attributes SDKs set (`status_code`, `response.status_code`, `code`)."""
     response = getattr(exc, "response", None)
-    statuses = [
+    return [
         s
         for s in (
             getattr(exc, "status_code", None),
@@ -204,6 +202,50 @@ def is_rate_limit(exc: BaseException) -> bool:
         )
         if isinstance(s, int) and not isinstance(s, bool)
     ]
+
+
+ERROR_KINDS = ("overloaded", "rate_limited", "timeout", "auth", "bad_request", "network", "other")
+_STATUS_KIND = {
+    503: "overloaded", 529: "overloaded", 429: "rate_limited", 401: "auth", 403: "auth",
+    400: "bad_request", 404: "bad_request", 422: "bad_request",
+}  # fmt: skip
+
+
+def error_kind(exc: BaseException | None) -> str | None:
+    """A coarse, safe label for why a provider call failed (S22 benchmark status).
+
+    Decided only by the exception's type and HTTP status code, never its message, headers or
+    keys: SDK text can echo request details. Our `RateLimited` is `rate_limited`; a
+    `ProviderFailed` carries the label of the last provider exception (`LLMClient._invoke`).
+    """
+    if exc is None:
+        return None
+    if isinstance(exc, RateLimited):
+        return "rate_limited"
+    if isinstance(exc, ProviderFailed):
+        return getattr(exc, "error_kind", None) or "other"
+    names = [c.__name__ for c in type(exc).__mro__]
+    if isinstance(exc, TimeoutError) or any("Timeout" in n or "DeadlineExceeded" in n
+                                            for n in names):  # fmt: skip
+        return "timeout"
+    for status in _statuses(exc):
+        if status in _STATUS_KIND:
+            return _STATUS_KIND[status]
+    if isinstance(exc, ConnectionError) or any(
+        n.endswith(("ConnectError", "ConnectionError", "NetworkError")) for n in names
+    ):
+        return "network"
+    return "other"
+
+
+def is_rate_limit(exc: BaseException) -> bool:
+    """Generic 429 detection: provider SDKs use different exception types for the same thing.
+
+    An HTTP status attribute decides when there is one (`status_code`, `response.status_code`,
+    `code`). Only without one is the text matched, by phrase: a bare "429" in a message may be
+    a port or a request id, so it is not treated as a rate limit.
+    """
+    statuses = _statuses(exc)
     if statuses:
         return 429 in statuses
     text = f"{type(exc).__name__} {exc}".lower()
@@ -423,6 +465,7 @@ class LLMClient:
         msgs = convert_to_messages(messages)
         self.budget.charge_call()
         failures: list[str] = []
+        last: Exception | None = None  # labelled by `error_kind` when every provider fails
         for i, target in enumerate(self.targets):
             if i:
                 self.budget.bump("fallbacks")
@@ -435,13 +478,16 @@ class LLMClient:
                 raise  # our own (e.g. the budget): never retried on another provider
             except Exception as e:  # server error, retired model, network: try the next one
                 failures.append(f"{target.provider}:{type(e).__name__}")
+                last = e
                 continue
             if reply is not None:
                 return reply
             failures.append(f"{target.provider}:rate_limited")
         if all(f.endswith(":rate_limited") for f in failures):
             raise RateLimited("all LLM providers are rate limited")
-        raise ProviderFailed(", ".join(failures))
+        failed = ProviderFailed(", ".join(failures))
+        failed.error_kind = error_kind(last)  # a label, not the exception: no SDK text is kept
+        raise failed
 
     def _invoke_target(
         self, target: Target, msgs: list[BaseMessage], schema: str | None

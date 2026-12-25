@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderApp } from "../test/utils";
 import { PLATFORM_KEY } from "./session";
-import type { BenchmarkComparison, BenchmarkComparisonItem, BenchmarkRun, BenchmarkRunsPage, NotRunReason } from "./benchmarkTypes";
+import type { BenchmarkComparison, BenchmarkComparisonItem, BenchmarkRun, BenchmarkRunsPage, ErrorKind, NotRunReason } from "./benchmarkTypes";
 
 type Reply = { status?: number; body?: unknown };
 
@@ -31,7 +31,7 @@ function run(over: Partial<BenchmarkRun> = {}): BenchmarkRun {
     variant_set: "smoke-v1",
     mode: "live",
     labels_version: "benchmark-labels-v1",
-    status: { state: "complete", reason: null, cases_run: 3, cases_total: 3, variants_run: 6, variants_total: 6 },
+    status: { state: "complete", reason: null, error_kind: null, cases_run: 3, cases_total: 3, variants_run: 6, variants_total: 6 },
     gates: gates(3),
     cases: { n: 3, passed: 2, failed: 1, unknown: 0 },
     tokens_in: 720,
@@ -48,7 +48,7 @@ const notRun = (reason: NotRunReason, result_id: string, model: string) =>
   run({
     result_id,
     model,
-    status: { state: "not_run", reason, cases_run: 0, cases_total: 3, variants_run: 0, variants_total: 6 },
+    status: { state: "not_run", reason, error_kind: null, cases_run: 0, cases_total: 3, variants_run: 0, variants_total: 6 },
     gates: gates(0),
     cases: { n: 3, passed: 0, failed: 0, unknown: 3 },
     latency: { state: "not_applicable", p50_ms: null, p95_ms: null },
@@ -58,7 +58,7 @@ const partial = run({
   result_id: CAND,
   provider: "gemini",
   model: "model-beta",
-  status: { state: "partial", reason: "rate_limited", cases_run: 1, cases_total: 32, variants_run: 3, variants_total: 66 },
+  status: { state: "partial", reason: "rate_limited", error_kind: "rate_limited", cases_run: 1, cases_total: 32, variants_run: 3, variants_total: 66 },
   cases: { n: 32, passed: 1, failed: 0, unknown: 31 },
   cost_estimated: { state: "estimated", micro_paise: 250_000_000, price_table_version: "sha256:0123456789abcdef" },
   cost_measured: { state: "measured", micro_paise: 100_000_000 },
@@ -206,6 +206,26 @@ describe("AI performance: model benchmarks", () => {
     expect(within(local).getByText("0 of 3 cases run")).toBeInTheDocument();
     expect(within(local).getByText("N/A")).toBeInTheDocument();
     expect(within(local).queryByText(/0 failures/)).not.toBeInTheDocument();
+  });
+
+  it("says why a provider stopped a run, from its error kind", async () => {
+    const stopped = (error_kind: ErrorKind | null, n: string, model: string) => {
+      const r = notRun("provider_failed", n.repeat(64), model);
+      return { ...r, status: { ...r.status, error_kind } };
+    };
+    const runs = [
+      stopped("overloaded", "4", "model-busy"),
+      stopped("timeout", "5", "model-slow"),
+      stopped("auth", "6", "model-key-bad"),
+      stopped("network", "7", "model-offline"),
+      stopped(null, "8", "model-legacy"),
+    ];
+    await open({ "/platform/benchmark-runs": { body: page({ runs }) } });
+    expect(await within(section()).findByText("Not run: the provider was overloaded (try later)")).toBeInTheDocument();
+    expect(within(section()).getByText("Not run: the provider took too long to answer")).toBeInTheDocument();
+    expect(within(section()).getByText("Not run: the provider did not accept the API key")).toBeInTheDocument();
+    expect(within(section()).getByText("Not run: the provider could not be reached")).toBeInTheDocument();
+    expect(within(card(/model-legacy/)).getByText("Not run: the provider failed")).toBeInTheDocument();
   });
 
   it("shows counts, never a rate, for a run", async () => {

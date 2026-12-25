@@ -23,11 +23,12 @@
       "variant_set": "smoke-v1"
     },
     "kind": "benchmark_run",
-    "result_id": "e38f6c6b459c941e4618d383e03cf78c275a1a876114dc8c1728bba8221bb156",
+    "result_id": "43a2c3523cc941274b65eaf9dc9f702c3a5ee77c26e006303045a0b74b00a31a",
     "schema": 1,
     "status": {
       "cases_run": 1,
       "cases_total": 3,
+      "error_kind": "rate_limited",
       "reason": "rate_limited",
       "state": "partial",
       "variants_run": 3,
