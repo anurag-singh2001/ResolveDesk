@@ -27,10 +27,12 @@ for **your outlets only** (totals included):
    needs you right now**.
 2. **Yesterday**: orders, late orders, complaints and refunds beside the usual level (the middle
    value of the same weekday over the previous four weeks). Counts are always shown; under 30
-   orders on those days the comparison reads **Too few to judge**.
+   orders on those days, or with weeks from before your outlet had orders, the comparison reads
+   **Too few to judge**. Status questions are not counted as complaints.
 3. **Money lost**: confirmed refunds and vouchers for yesterday and the last 7 days; delivery-app
    deductions read **No payout data yet**.
-4. **Fix this week**: the biggest open signal at your outlets, where Growth is switched on.
+4. **Fix this week**: the biggest open signal at your outlets raised in the last 7 days, where
+   Growth is switched on.
 
 ## Approvals
 

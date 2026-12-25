@@ -42,6 +42,7 @@ Step 1 home build started early on branch `feature/S23-home` (owner instruction,
 ### Evidence: S23.H1–H4 (branch `feature/S23-home`)
 
 - Built: `GET /home` (`app/api/routes_home.py`, rules in `app/core/home.py`), pack settings `home_group_by` and `privacy_due_soon_days`, web `/home` (`web/src/pages/HomePage.tsx`) as the owners' landing page, deep links `/growth#signal-<id>` and `/privacy-requests#request-<id>`.
-- Run: unit suite 2630 passed, 5 skipped, 10 xfailed (26 new in `tests/unit/test_home_rules.py`); web 45 files, 416 tests (13 new home tests, plus roles, nav and deep-link cases); `tsc --noEmit` clean; ruff clean.
-- Written, not run (the shared test database is reserved for v3): `tests/integration/test_home_api.py` (11) and `tests/isolation/test_home_scope.py` (3).
+- Run (after the safety-review fixes): unit suite 2635 passed, 5 skipped, 10 xfailed (31 in `tests/unit/test_home_rules.py`); web 46 files, 418 tests; `tsc --noEmit` clean; ruff clean.
+- Written, not run (the shared test database is reserved for v3): `tests/integration/test_home_api.py` (12) and `tests/isolation/test_home_scope.py` (3), 29 cases across both tenants, seeding real rows through `tests/integration/home_seed.py`.
+- Safety review: no blocker; its medium and low findings are fixed (see the work log).
 - Still open before the stories close: run those DB tests, reseed packs so the new settings load, the H5 browser walkthrough (B11) at 390 px in light and dark, and the safety review.

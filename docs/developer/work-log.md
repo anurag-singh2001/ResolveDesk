@@ -2,6 +2,13 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-25 · S23.H1–H4 HQ home: safety review fixes
+
+- **Change** — Comparisons now say "too few to judge" when any baseline week is before the group's or channel's first order (`history_complete` in `app/core/home.py`, first-day query in `routes_home.py`), so missing weeks never count as zero. "Complaints" excludes `status_question` cases. "Fix this week" takes only signals created in the last 7 days. `useHashTarget` ignores a malformed hash instead of throwing. The DB tests now seed real rows (`tests/integration/home_seed.py`: an order with a location-unique source, a pending refund proposal, an executed refund and voucher, a status-question case, a privacy request inside the window) and assert exact before/after deltas, the approval item by id, franchisee exclusion of a foreign outlet in every section and channel list, HQ seeing both, and the other tenant never appearing.
+- **Why** — Safety review of `feature/S23-home`: the scope and money checks compared zeros, and empty early weeks could halve the usual level (rule 7). The owner's answers to the open questions are recorded in DECISIONS.
+- **Verification** — Unit suite including new tests (two weeks of history, history completeness, status questions per pack, the 7-day window); web suite with a malformed-hash test; tsc; ruff; `make docs-check`. DB tests collected (29 across both tenants) but not run: the shared test DB is reserved for v3.
+- **Next** — Run `tests/integration/test_home_api.py` and `tests/isolation/test_home_scope.py` after v3; they fail loudly if leftover pending work would push a seeded item off the 20-item list.
+
 ## 2026-12-25 · S23.H1–H4 HQ home (branch feature/S23-home)
 
 - **Change** — New `GET /home` for `hq_owner` and `franchisee_owner` (403 for other roles, like `/insights`) with four sections: "Needs you now" (proposals awaiting a decision, campaigns the caller may approve, open signals with no campaign, and for HQ privacy requests within `privacy_due_soon_days` of the target), ranked by each item's deadline in `app/core/home.py`; "Yesterday" per brand or outlet from `home_group_by`, each count beside the median of the same weekday over four weeks, with an order-source filter; "Money lost" (confirmed refunds and vouchers in paise, deductions always "No payout data yet"); "Fix this week" (top open signal with its diagnosis). Growth items drop out when the flag is off. Web `/home` is the owners' landing page and first nav item; growth and privacy lists scroll to and mark the record a home link opened. Location managers still land on the queue.

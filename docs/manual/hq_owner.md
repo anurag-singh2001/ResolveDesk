@@ -29,13 +29,15 @@ out**. The menu has **Home**, **Approvals**, **Cases to handle**, **Cases**, **D
    (your business's setting), with a total. Each count sits beside the usual level: the middle
    value of the same weekday over the previous four weeks. The counts are always shown; the
    comparison, and the late share, read **Too few to judge** when there were fewer than 30 orders
-   on those days. **Late** means late enough to earn a remedy under your late-delivery rules. Use
+   on those days, or when some of those weeks are from before the outlet (or channel) had any
+   orders. **Complaints** leaves out cases that are only status questions. **Late** means late enough to earn a remedy under your late-delivery rules. Use
    **Channel** to see one order source only.
 3. **Money lost**: confirmed refunds and issued vouchers in rupees, for yesterday and the last 7
    days. Delivery-app deductions read **No payout data yet**: ResolveDesk has no payout data from
    the delivery apps, so it never shows ₹0 for them.
-4. **Fix this week**: the biggest open signal with the evidence behind it, and a link to it, or
-   **Nothing to fix this week**. This part is hidden where Growth is switched off.
+4. **Fix this week**: the biggest open signal raised in the last 7 days, with the evidence
+   behind it and a link to it, or **Nothing to fix this week**. Older open signals stay under
+   **Needs you now** and on **Growth**. This part is hidden where Growth is switched off.
 
 A **Demo data** label shows while the app runs on made-up data. Your dashboard and Insights still
 have the longer views.
