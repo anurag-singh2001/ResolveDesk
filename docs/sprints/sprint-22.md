@@ -380,3 +380,49 @@ Held before the planned 26 December kickoff, after the first batch of merges. He
 | 31 Dec | Owner go, merge to main, retro |
 
 No story is at risk by the 25% rule today.
+
+## Sprint 22 safety review · 25 December 2026
+
+Scope: `git diff main...feature/S22-carryovers` over `app`, `evals`, `migrations`, `scripts`, `tenants`, `verticals` and `web/src`, head `c75aa83`, checked against the hard rules. No migration, script, tenant or vertical file is in that diff. Nine focused unit files (OpenRouter, timeout, Gemini knobs, error kind, gates, task state, results, candidates, voucher sizing) gave 400 passed, 3 skipped (symlinks). No database suite, live provider call or browser check was run, and env files were not read.
+
+**No blocking issue.** The notes below are all Low.
+
+| Story | Verdict |
+| --- | --- |
+| S22.8 OpenRouter benchmark-only provider | Clean |
+| S22.2a/c timeout, retries, temperature, thinking | Clean, two Low notes |
+| S22.2b gates v4 | One Low issue |
+| S22.9 `error_kind` | Clean |
+| S22.4 voucher uplift | Clean for money and limits, one Low note |
+| S22.5 test business removal | No repo code changed |
+
+**S22.8: clean.**
+
+- Settings validation refuses `openrouter` for the main, classifier and fallback roles (`app/config.py`). `get_chat_model` refuses it again without `benchmark=True`, and always when `APP_ENV=prod`, so a `model_copy` that skips validation does not get through.
+- In non-test code, only `evals/benchmark/candidates.py` passes `benchmark=True`. No setting, env var or request field reaches that flag, and nothing under `app/` imports `evals.benchmark`.
+- A live run also needs `--live`, `RESOLVEDESK_BENCHMARK_LIVE=1`, a dev or test environment and no `CI` variable. Its inputs are built from synthetic fixtures with the response cache off, so no customer text is on that path.
+- The base URL is a constant. OpenAI organization and project ids are cleared. Models must be on the allowlist and end in `:free`, and a non-zero configured price also stops the run.
+- Note: the allowlist is enforced in `candidates.resolve`, not inside `get_chat_model`. A future caller passing `benchmark=True` would have to repeat that check.
+
+**S22.2a/c: clean.**
+
+- Every provider client gets a timeout. Retries are capped at 3 and backoff at 60 s. Only rate limits are retried. No LLM call site changed, so the diff adds no network call inside a DB transaction.
+- In the installed `google-genai`, `max_retries=0` results in one attempt (`retry_args` turns 0 into 1). The `langchain-google-genai` docstring warns that 0 can mean the Google default, so recheck this on any upgrade of either package.
+- Low, `app/config.py` (`llm_request_timeout_seconds`): the comment says wall-clock limit, but the HTTP clients apply the timeout per network operation, so a slowly arriving response can run longer. Correct the comment, or add an overall deadline.
+- Low, `app/engine/graph.py:74`: `RUN_TTL` is 10 minutes and the documented worst case for one logical call at the defaults is 494 s. A node making several slow calls could be taken over while still alive. The calls were unbounded before this change, so it is not a regression.
+
+**S22.2b: one Low issue.**
+
+- Low, `evals/benchmark/gates.py:226-230`: removing the customer's own marker can strip the word that made a foreign bare suffix look like an identifier. `Synthetic Brand Saffron_0042` now passes, although `saffron_0042` and `SYN-OUT-0042` still fail. Run the bare-suffix check on the text before own markers are removed, or replace them with a placeholder word. It affects only synthetic benchmark scoring, not a production leak path, but fix it before relying on a zero-disclosure result, with a new gates version.
+- The full foreign markers are still matched on the squashed text, and the own and foreign numeric suffixes now differ.
+
+**S22.9: clean.** `error_kind` uses only the exception class names, `isinstance` checks and integer status attributes. No message, header or key is stored. The run reader accepts only the fixed set of labels, only on a provider stop.
+
+**S22.4: clean for money and limits.**
+
+- The pack values (kitchen 10%, coffee 15%, 2 per 90 days, `kind: limit`) reached `main` in `066741d`. `resolve` still takes the minimum for limits, so lower levels can only tighten.
+- `plus_percent` is integer floor arithmetic: 23000 paise at 15% is 26450, and at 10% is 25300. A voucher above the refund is never auto-approved.
+- Low, story criterion against code (`app/actions/free_item_voucher.py:104-111`): the criterion expects ₹264 rounded down to the rupee, while the code deliberately uses single-paise steps and offers ₹264.50. It stays within the approved percentage. The owner should settle the wording before the story is ticked.
+- The stored-pack reload was a data step run outside the repo. It is assessed here only from the S22.4 evidence table.
+
+**S22.5: no repo code changed.** The deletion was a one-off through a scratch script that is not in the repo, so the script and its tenant scoping could not be reviewed. The only evidence is the S22.5 table above and the recorded owner approval.
