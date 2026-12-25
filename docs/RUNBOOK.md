@@ -44,7 +44,8 @@ prints one PASS/WARN/FAIL row per check with a fix hint; exit code 1 on any FAIL
 | Check | FAIL or WARN means | Fix |
 | --- | --- | --- |
 | data freshness | no real orders in the last 30 days (views empty) or the newest is old | use a demo DB seeded with recent dates (owner decision); never reseed the shared one |
-| unused late / missing-item order | the demo customers have no order without a case (WARN: no spare) | another demo customer; `scripts.seed_missing_item_orders` for missing items |
+| unused late / missing-item order | the demo customers have no order without a case (WARN: no spare). Delivery-app orders do not count (the app refunds them); an info row lists them apart | another demo customer; `scripts.seed_missing_item_orders` for missing items |
+| growth signal | growth flag on but no location flagged by the repeat-rate signal now (WARN); N/A when the flag is off | `make demo-refresh` |
 | fair use (30 days) | a demo customer is at (FAIL) or one below (WARN) the fair-use limit | rehearse with the other customer; grants age out after 30 days |
 | stuck cases | cases running past the run TTL, or refunds `unknown`/`pending_reconciliation` | `make sweep` |
 | chaos and clock | always WARN in dev: the state lives in the API process | Demo controls → Reset, or restart the API |
@@ -231,8 +232,11 @@ startup, and the model factory refuses it for any app role and in prod. Only
 - **Key.** Set `OPENROUTER_API_KEY` in your local `.env`. Without it the run is recorded Not run
   with reason `provider_not_configured`. `OPENROUTER_HTTP_REFERER` and `OPENROUTER_APP_TITLE` are
   optional attribution headers.
-- **Models.** Only the allowlisted free ids run: `z-ai/glm-5.3:free` and
-  `google/gemma-4-31b-it:free` (main), `google/gemma-4-26b-a4b-it:free` (classifier). Any other
+- **Models.** Only the allowlisted free ids run: `z-ai/glm-5.3:free`,
+  `google/gemma-4-31b-it:free`, `prime-intellect/intellect-4:free` and
+  `nvidia/nemotron-3.5-super-vl:free` (main), `google/gemma-4-26b-a4b-it:free` and
+  `liquid/lfm-3-1.7b:free` (classifier). They come from different upstream providers, so when one
+  answers 429 "rate-limited upstream", try a model from another. Any other
   id, including one without `:free`, is Not run with `no_paid_budget`. Change the list only in
   `evals/benchmark/candidates.py`, with a recorded decision.
 - **Limit.** The free tier allows 50 requests a day without credits. Use `--variant-set smoke-v1`

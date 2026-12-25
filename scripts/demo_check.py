@@ -4,8 +4,10 @@
 
 For every tenant folder (no tenant is named here) it reports, as PASS/WARN/FAIL with a one-line
 fix hint: order data freshness, unused late and missing-item orders for the demo customers,
-fair-use room for auto-approval, stuck cases and payments. Once per run: the database role,
-chaos and clock state, and LLM provider configuration. Exit code 1 on any FAIL.
+fair-use room for auto-approval, stuck cases and payments, and, for tenants whose `growth` feature
+flag is on, whether the repeat-rate growth signal fires now (N/A when the flag is off). Once per
+run: the database role, chaos and clock state, and LLM provider configuration. Exit code 1 on
+any FAIL.
 
 It writes nothing. Each tenant is read in a READ ONLY transaction as the app role (RLS on),
 always rolled back (app.core.db.read_only_tenant_session). It prints counts only: no customer
@@ -14,6 +16,7 @@ network call except to the database; `--probe` sends one tiny synthetic prompt p
 """
 
 import argparse
+import dataclasses
 import sys
 import uuid
 from collections.abc import Callable, Iterable
@@ -33,6 +36,7 @@ from app.core.db import get_engine, read_only_tenant_session
 from app.core.models import (
     Case,
     Customer,
+    FeatureFlag,
     Fulfilment,
     LineItem,
     RefundOperation,
@@ -43,13 +47,14 @@ from app.core.models import (
 from app.core.settings_resolver import effective_settings, tenant_pack
 from app.core.tenancy import tenant_id_for
 from app.core.tenant_config import load_tenant, tenant_dirs
-from app.engine.eligibility import FairUse, fair_use
+from app.engine.eligibility import FairUse, fair_use, is_aggregator_order
 from app.engine.graph import RUN_TTL
 from app.engine.resolver import late_tier
+from app.modules.growth import signals as growth_signals
 from scripts.seed_missing_item_orders import REF_PREFIX
 
-Status = Literal["PASS", "WARN", "FAIL"]
-_RANK = {"PASS": 0, "WARN": 1, "FAIL": 2}
+Status = Literal["PASS", "WARN", "FAIL", "N/A"]
+_RANK = {"PASS": 0, "WARN": 1, "FAIL": 2}  # N/A (check does not apply) is counted apart
 GLOBAL = "-"  # business column for checks that are not per tenant
 
 # Freshness: the newest real order should be at most this old for "today" figures to look live.
@@ -82,6 +87,16 @@ class OrderRow:
     completed_at: datetime | None
     delay_cause: str | None
     short_items: bool
+    source: str | None = None  # the order's channel; delivery-app orders are refunded by the app
+
+
+@dataclass(frozen=True)
+class GrowthFacts:
+    """The repeat-rate signal as the growth job would see it now (counts only)."""
+
+    enabled: bool  # the tenant's `growth` feature flag
+    locations: int = 0
+    flagged: int = 0
 
 
 @dataclass(frozen=True)
@@ -93,9 +108,11 @@ class TenantFacts:
     customers_found: int  # of those, present in the database
     unused_late: list[int] = field(default_factory=list)  # per found customer
     unused_missing: list[int] = field(default_factory=list)
+    unused_aggregator: list[int] = field(default_factory=list)  # delivery-app, not counted above
     fair_use: list[FairUse] = field(default_factory=list)
     stuck_cases: int = 0
     unsettled_refunds: int = 0
+    growth: GrowthFacts | None = None  # None: not gathered (no growth check row)
 
 
 # ---------------------------------------------------------------- pure check logic
@@ -116,15 +133,33 @@ def is_late_with_remedy(row: OrderRow) -> bool:
     return tier is not None and tier["remedy"] != "apology"
 
 
+def is_delivery_app(row: OrderRow) -> bool:
+    """The refund rule's own test (app.engine.eligibility.is_aggregator_order, on the order's
+    effective settings): such an order is refunded by the delivery app, never by us."""
+    return is_aggregator_order(row, row.settings)  # duck-typed: it reads only `.source`
+
+
 def count_unused(rows: Iterable[OrderRow], customers: int) -> tuple[list[int], list[int]]:
-    """Per demo customer: unused late orders and unused missing-item orders."""
+    """Per demo customer: unused late orders and unused missing-item orders. Delivery-app
+    orders are left out: the refund demo flows cannot run on them."""
     late, missing = [0] * customers, [0] * customers
     for row in rows:
+        if is_delivery_app(row):
+            continue
         if is_late_with_remedy(row):
             late[row.customer_no] += 1
         if row.short_items:
             missing[row.customer_no] += 1
     return late, missing
+
+
+def count_delivery_app(rows: Iterable[OrderRow], customers: int) -> list[int]:
+    """Per demo customer: unused delivery-app orders (for the channel-label part of the demo)."""
+    counts = [0] * customers
+    for row in rows:
+        if is_delivery_app(row):
+            counts[row.customer_no] += 1
+    return counts
 
 
 def freshness_check(facts: TenantFacts, now: datetime) -> Check:
@@ -203,6 +238,20 @@ def stuck_check(facts: TenantFacts) -> Check:
     return Check(facts.business, name, "PASS", detail)
 
 
+def growth_check(business: str, growth: GrowthFacts) -> Check:
+    """Does the repeat-rate signal fire now? The Growth demo starts from a flagged location;
+    with none, the Growth page has nothing to diagnose or propose."""
+    name = "growth signal"
+    if not growth.enabled:
+        return Check(business, name, "N/A", "growth feature flag off")
+    detail = f"{growth.flagged} of {growth.locations} location(s) flagged by the repeat-rate signal"
+    if growth.flagged == 0:
+        return Check(
+            business, name, "WARN", "no growth signal: " + detail, "run `make demo-refresh`"
+        )  # fmt: skip
+    return Check(business, name, "PASS", detail)
+
+
 def tenant_checks(facts: TenantFacts, now: datetime) -> list[Check]:
     checks = [freshness_check(facts, now)]
     if (c := customers_check(facts)) is not None:
@@ -223,8 +272,20 @@ def tenant_checks(facts: TenantFacts, now: datetime) -> list[Check]:
             "APP_ENV=dev uv run python -m scripts.seed_missing_item_orders",
         )  # fmt: skip
     )
+    if any(facts.unused_aggregator):
+        checks.append(
+            Check(
+                facts.business,
+                "unused delivery-app orders",
+                "PASS",
+                f"per demo customer: {_per_customer(facts.unused_aggregator)} "
+                "(not counted above: the delivery app refunds them)",
+            )  # fmt: skip
+        )
     checks.append(fair_use_check(facts))
     checks.append(stuck_check(facts))
+    if facts.growth is not None:
+        checks.append(growth_check(facts.business, facts.growth))
     return checks
 
 
@@ -339,8 +400,11 @@ def render(checks: list[Check]) -> str:
         lines.append(f"{c.status:<6}  {c.business:<{cols[0]}}  {c.name:<{cols[1]}}  {c.detail}")
         if c.status != "PASS" and c.hint:
             lines.append(f"{'':<6}  {'':<{cols[0]}}  fix: {c.hint}")
-    counts = {k: sum(c.status == k for c in checks) for k in _RANK}
-    lines.append(f"{counts['PASS']} pass, {counts['WARN']} warn, {counts['FAIL']} fail")
+    counts = {k: sum(c.status == k for c in checks) for k in (*_RANK, "N/A")}
+    summary = f"{counts['PASS']} pass, {counts['WARN']} warn, {counts['FAIL']} fail"
+    if counts["N/A"]:
+        summary += f", {counts['N/A']} n/a"
+    lines.append(summary)
     return "\n".join(lines)
 
 
@@ -401,6 +465,7 @@ def gather_tenant(session: Session, business: str, emails: list[str], now: datet
                 Transaction.brand_id,
                 Transaction.location_id,
                 Transaction.placed_at,
+                Transaction.source,
                 Fulfilment.promised_at,
                 Fulfilment.completed_at,
                 Fulfilment.attributes,
@@ -419,9 +484,11 @@ def gather_tenant(session: Session, business: str, emails: list[str], now: datet
                     completed_at=r.completed_at,
                     delay_cause=(r.attributes or {}).get("delay_cause"),
                     short_items=bool(r.short),
+                    source=r.source,
                 )
             )
     late, missing = count_unused(rows, len(customer_ids))
+    aggregator = count_delivery_app(rows, len(customer_ids))
 
     # Fair use: the engine's own count; the limit is the lowest any brand/location applies.
     org = settings_for(None, None)
@@ -452,9 +519,24 @@ def gather_tenant(session: Session, business: str, emails: list[str], now: datet
         customers_found=len(customer_ids),
         unused_late=late,
         unused_missing=missing,
+        unused_aggregator=aggregator,
         fair_use=usage,
         stuck_cases=int(stuck or 0),
         unsettled_refunds=int(unsettled or 0),
+    )
+
+
+def gather_growth(session: Session, tenant_id: uuid.UUID, now: datetime) -> GrowthFacts:
+    """The growth job's own read path (app.modules.growth.signals: data_as_of, readings), which
+    only reads; nothing is stored. The flag comes from the tenant's feature_flags rows, as the
+    Growth API checks it, so no tenant is named here."""
+    enabled = bool(session.scalar(select(FeatureFlag.enabled).where(FeatureFlag.key == "growth")))
+    if not enabled:
+        return GrowthFacts(enabled=False)
+    as_of = growth_signals.data_as_of(session, tenant_id, now)
+    found = growth_signals.readings(session, tenant_id, as_of)
+    return GrowthFacts(
+        enabled=True, locations=len(found), flagged=sum(1 for r in found if r.flagged)
     )
 
 
@@ -464,8 +546,9 @@ def db_checks(engine, folders: list[Path], now: datetime) -> list[Check]:
     for folder in folders:
         cfg = load_tenant(folder)
         emails = [u.email for u in cfg.users if u.role == "customer"]
+        tenant_id = tenant_id_for(cfg.slug)
         try:
-            with read_only_tenant_session(tenant_id_for(cfg.slug), engine) as session:
+            with read_only_tenant_session(tenant_id, engine) as session:
                 if not role_done:
                     checks.append(role_check(*session.execute(ROLE_QUERY).one()))
                     role_done = True
@@ -474,6 +557,7 @@ def db_checks(engine, folders: list[Path], now: datetime) -> list[Check]:
                         # tenants: stop before any tenant read.
                         return checks
                 facts = gather_tenant(session, cfg.slug, emails, now)
+                facts = dataclasses.replace(facts, growth=gather_growth(session, tenant_id, now))
         except Exception as exc:  # report and go on; never print the URL or the SQL
             checks.append(
                 Check(

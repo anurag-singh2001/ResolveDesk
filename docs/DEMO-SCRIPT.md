@@ -24,8 +24,10 @@ showing it to anyone.
    demo data; they are not real activity.
 5. **Run `make demo-check` before a client demo.** It is read-only and prints PASS, WARN or FAIL
    per business with a one-line fix: order data freshness (whether the 30-day views will be
-   empty), an unused late order and an unused missing-item order for the demo customers,
-   fair-use room, stuck cases and payments, the database role, chaos and clock, and whether each
+   empty), an unused late order and an unused missing-item order for the demo customers
+   (delivery-app orders are listed apart: the app refunds them, so they never count), fair-use
+   room, stuck cases and payments, whether the growth signal fires (businesses with Growth on),
+   the database role, chaos and clock, and whether each
    LLM provider is configured. `make demo-check ARGS=--probe` also sends each provider one tiny
    synthetic prompt. Fix every FAIL before the demo. Chaos and the clock live in the API process,
    so press **Reset** on **Demo controls** (or restart the API) whatever the check says.
