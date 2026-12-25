@@ -31,7 +31,7 @@ def no_network(monkeypatch):
     """Chat models are built through the real factory path but never sent anything."""
     built = []
 
-    def fake(role, provider=None, s=None):
+    def fake(role, provider=None, s=None, **kw):
         built.append((role, provider))
         return FakeListChatModel(responses=["{}"])
 

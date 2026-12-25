@@ -221,7 +221,7 @@ class FakeProvider(BaseChatModel):
 @pytest.fixture
 def fake_provider(monkeypatch):
     chat = FakeProvider(ok=3, calls=[])
-    monkeypatch.setattr(providers, "get_chat_model", lambda role, provider=None, s=None: chat)
+    monkeypatch.setattr(providers, "get_chat_model", lambda role, provider=None, s=None, **kw: chat)
     return chat
 
 

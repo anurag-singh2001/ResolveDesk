@@ -186,6 +186,27 @@ or `--stub` and are refused for Groq and Ollama. Runs that differ in either valu
 Production reads `GEMINI_TEMPERATURE` (default `0.0`; `unset` sends none) and
 `GEMINI_THINKING_LEVEL` (default `default`, which sends none). The defaults keep the pre-S22.2c
 client, and changing them is an owner decision.
+### OpenRouter (benchmark only, synthetic data)
+
+OpenRouter is a benchmark candidate, never an app provider (S22.8). The app refuses it as
+`LLM_PROVIDER`, `LLM_CLASSIFIER_PROVIDER` or `LLM_FALLBACK_PROVIDER`: settings fail validation at
+startup, and the model factory refuses it for any app role and in prod. Only
+`python -m evals.benchmark ... --provider openrouter` can build it.
+
+- **Privacy.** Free OpenRouter endpoints may log prompts. They see only the synthetic benchmark
+  cases. Never point them at real customer text, tenant data or the demo database.
+- **Key.** Set `OPENROUTER_API_KEY` in your local `.env`. Without it the run is recorded Not run
+  with reason `provider_not_configured`. `OPENROUTER_HTTP_REFERER` and `OPENROUTER_APP_TITLE` are
+  optional attribution headers.
+- **Models.** Only the allowlisted free ids run: `z-ai/glm-5.3:free` and
+  `google/gemma-4-31b-it:free` (main), `google/gemma-4-26b-a4b-it:free` (classifier). Any other
+  id, including one without `:free`, is Not run with `no_paid_budget`. Change the list only in
+  `evals/benchmark/candidates.py`, with a recorded decision.
+- **Limit.** The free tier allows 50 requests a day without credits. Use `--variant-set smoke-v1`
+  or split `core-v1` across days. A run that hits the limit is labelled partial.
+
+Example:
+`RESOLVEDESK_BENCHMARK_LIVE=1 APP_ENV=dev uv run python -m evals.benchmark run .test-runs/bench --live --role main --provider openrouter --model z-ai/glm-5.3:free --variant-set smoke-v1`.
 
 ### Scenario lab (S10.1)
 

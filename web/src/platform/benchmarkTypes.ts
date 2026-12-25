@@ -40,7 +40,7 @@ export interface CaseCounts {
 
 export interface BenchmarkRun {
   result_id: string;
-  provider: "stub" | "gemini" | "groq" | "ollama";
+  provider: "stub" | "gemini" | "groq" | "ollama" | "openrouter";
   model: string;
   role: "classifier" | "main";
   pipeline: "specialist" | "baseline";

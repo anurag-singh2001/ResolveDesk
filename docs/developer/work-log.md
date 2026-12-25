@@ -8,6 +8,20 @@ Developers record decisions, verification and follow-up here. Expand recent Git 
 - **Why** — S22.2a proposed leaving temperature unset and lowering thinking for Gemini 3 (see `docs/research/llm-free-tier-options.md`). The knobs make that measurable without changing production: the defaults reproduce the old constructor kwargs exactly.
 - **Verification** — `tests/unit/test_gemini_knobs.py` (stub and fake models; no network or DB) plus the benchmark, reader and LLM unit tests, ruff and the docs check.
 - **Next** — S22.3 runs the Gemini variants (unset × minimal/low/medium, ×3 seeds) on smoke-v1/core-v1 after the quota reset. The commands are in `docs/sprints/sprint-22.md` S22.2c. Switching a default needs an owner decision.
+## 2026-12-25 · S22.8 OpenRouter dependency pinned to the locked core
+
+- **Change** — Reverted the first commit's dependency upgrade. `langchain-openai` is now pinned to `>=1.7.3,<1.8`, the highest release whose requirements the locked `langchain-core` 1.7.0 satisfies. The lock was regenerated without upgrading: every existing pin kept its version, and the only additions are `langchain-openai` 1.7.3, `openai` 3.76.1, `tiktoken` 0.14.0, `regex` 2026.12.23 and `jiter` 0.21.0. The OpenRouter client also clears the OpenAI organization and project that the SDK reads from `OPENAI_ORG_ID`, `OPENAI_ORGANIZATION` and `OPENAI_PROJECT_ID`, so no OpenAI account ID reaches OpenRouter.
+- **Why** — `langchain-openai` 1.8.11 had upgraded `langchain-core` (1.7.0 to 1.9.6) and `langsmith` (0.14.12 to 0.18.3), and pulled in an unvetted new transitive package. Production libraries must not move for a benchmark-only provider.
+- **Verification** — The lock diff against `feature/S22-carryovers` adds only the five packages above and changes no existing version. New tests cover the env account IDs and show that an OpenRouter 429 (the SDK's `RateLimitError`) gives a partial run with reason `rate_limited`. Full unit suite: 2388 passed, 5 skipped, 10 xfailed. Ruff is clean.
+- **Follow-up** — Every newly added package is now a release at least 14 days old. `[tool.uv] constraint-dependencies` in `pyproject.toml` pins `openai` 3.66.0 (uploaded 2026-12-07), `jiter` 0.19.0 (2026-11-06), `regex` 2026.12.10 (2026-12-10) and `tiktoken` 0.14.0 (2026-08-17). `langchain-openai` 1.7.3 was uploaded on 2026-10-26. Existing pins are unchanged and the full unit suite still passes (2388).
+- **Next** — Raise these constraints only after reviewing the newer release.
+
+## 2026-12-25 · S22.8 OpenRouter as a benchmark-only provider
+
+- **Change** — Added provider `openrouter` to the model factory (`app/llm/providers.py`): OpenAI-compatible client (`langchain-openai`), fixed base URL, `OPENROUTER_API_KEY`, the shared request timeout, optional attribution headers. App roles refuse it: settings validation rejects it for the three role variables, and the factory raises `BenchmarkOnlyProvider` unless the benchmark candidates path asks, and always in prod. `evals/benchmark/candidates.py` allowlists three `:free` ids and accepts `--provider openrouter`. The manifest `provider` enum gains `openrouter` (reader, API model, web type, contract doc); no new fields.
+- **Why** — Free OpenRouter models are cheap benchmark candidates, but free endpoints may log prompts, so they must never see customer text. See DECISIONS 2026-12-25 S22.8.
+- **Verification** — New `tests/unit/test_llm_openrouter.py` covers factory URL and headers, refusal for every role and in prod, the allowlist, a missing key, non-free ids and the CLI choice, with stub models and no network. Full unit suite: 2386 passed, 5 skipped, 10 xfailed. `ruff check` and `ruff format --check` clean. `make docs` produced no reference changes. No live call was made; the web type change was not built separately.
+- **Next** — An owner-approved live smoke run on `smoke-v1` within the 50 requests/day limit, recorded in the sprint evidence.
 
 ## 2026-12-25 · S22.5 test business removed and S22.7 carryover dispositions
 
