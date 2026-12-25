@@ -7,13 +7,38 @@ proposals. You are the senior approver: proposals above the managers' limit come
 
 1. On the **Sign in** page, choose your **Business**, enter your **email** and **password**, and
    click **Sign in**.
-2. You land on **Approvals**.
+2. You land on **Home**.
 
 Five wrong passwords lock the account for a few minutes ("Too many attempts"). "Your session has
 ended" means sign in again. Use **Sign out** (top right) on shared devices.
 
 The top bar shows the business, your name, your role badge (**HQ owner**), **Help** and **Sign
-out**. The menu has **Approvals**, **Cases to handle**, **Cases**, **Dashboard**, **Segments**, **Insights**, **Privacy requests**, **Policies** and **Help**; where Growth is switched on for your business it also has **Growth**, **Brand signals** and **Campaign calendar**.
+out**. The menu has **Home**, **Approvals**, **Cases to handle**, **Cases**, **Dashboard**, **Segments**, **Insights**, **Privacy requests**, **Policies** and **Help**; where Growth is switched on for your business it also has **Growth**, **Brand signals** and **Campaign calendar**.
+
+## Home
+
+**Home** is your landing page after sign-in. It answers "what needs me today?" in four parts:
+
+1. **Needs you now**: proposals waiting for a decision, win-back campaigns waiting for your
+   approval, signals nobody has picked up yet, and privacy requests within a few days of your own
+   target date (or past it). The most urgent is on top: anything past its target first, then the
+   nearest date. A proposal's target is the decision time the dashboard measures (4 hours). Each
+   line opens the exact proposal, campaign, signal or privacy request. On a quiet day it says
+   **Nothing needs you right now**.
+2. **Yesterday**: orders, late orders, complaints and refunds, one row per brand or per outlet
+   (your business's setting), with a total. Each count sits beside the usual level: the middle
+   value of the same weekday over the previous four weeks. The counts are always shown; the
+   comparison, and the late share, read **Too few to judge** when there were fewer than 30 orders
+   on those days. **Late** means late enough to earn a remedy under your late-delivery rules. Use
+   **Channel** to see one order source only.
+3. **Money lost**: confirmed refunds and issued vouchers in rupees, for yesterday and the last 7
+   days. Delivery-app deductions read **No payout data yet**: ResolveDesk has no payout data from
+   the delivery apps, so it never shows ₹0 for them.
+4. **Fix this week**: the biggest open signal with the evidence behind it, and a link to it, or
+   **Nothing to fix this week**. This part is hidden where Growth is switched off.
+
+A **Demo data** label shows while the app runs on made-up data. Your dashboard and Insights still
+have the longer views.
 
 ## Approvals
 

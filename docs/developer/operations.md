@@ -40,6 +40,8 @@ The upload path relies on local model files. For a 503 during indexing, check ca
 | `make sweep` | Runs pending work against the configured application database. This can change case state. |
 | `make demo-check` | Read-only demo preflight (`scripts/demo_check.py`). Reads each tenant in a `READ ONLY` transaction as the app role, always rolled back, and prints PASS/WARN/FAIL rows with fix hints: freshness, unused late and missing-item orders for the demo customers (delivery-app orders excluded, listed apart), fair-use room, the repeat-rate growth signal for tenants with the `growth` flag on (WARN when no location is flagged, N/A when off), stuck cases and payments, database role, chaos and clock, LLM configuration. Prints counts only and no keys. `ARGS=--probe` calls each LLM provider once with a synthetic prompt. Exit code 1 on any FAIL. |
 
+Vertical-pack settings are read from the `vertical_packs` table, so a new pack setting such as `home_group_by` or `privacy_due_soon_days` takes effect after the packs are loaded again with `make seed`. Until then the code falls back to per-outlet rows and a 7-day privacy window.
+
 ## Background work and retention
 
 The in-process scheduler is opt-in through `SCHEDULER_ENABLED`. `app/core/scheduler.py` checks due times after a startup delay. It uses worker threads and renewable leases in `job_leases`. A sleeping host skips ticks, then catches up once. Lease expiry can permit duplicate starts, so preserve idempotency in every job.

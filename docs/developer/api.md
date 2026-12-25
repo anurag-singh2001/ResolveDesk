@@ -1,6 +1,6 @@
 # HTTP endpoints
 
-All 112 OpenAPI operations in the test configuration. Availability depends on environment, feature flags and permissions. Admin demo endpoints are development and test only. Platform routes require separate setup. Use the API server's `/docs` for parameters and response models.
+All 113 OpenAPI operations in the test configuration. Availability depends on environment, feature flags and permissions. Admin demo endpoints are development and test only. Platform routes require separate setup. Use the API server's `/docs` for parameters and response models.
 
 ## Service
 
@@ -82,6 +82,12 @@ All 112 OpenAPI operations in the test configuration. Availability depends on en
 | `POST` | `/growth/signals/refresh` | Refresh Signals |
 | `POST` | `/growth/signals/{signal_id}/campaign` | Propose Campaign |
 | `POST` | `/growth/spend` | Enter Spend |
+
+## home
+
+| Method | Path | Operation |
+|---|---|---|
+| `GET` | `/home` | Home |
 
 ## insights
 

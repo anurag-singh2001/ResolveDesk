@@ -97,6 +97,12 @@ Customer `/privacy` and `/privacy/export` use identity-bound `/me/*` endpoints. 
 
 The growth feature flag gates `/growth`. Nightly analysis stores signals. Campaign execution in `app/modules/growth/executor.py` requires an intact audience and two approvals for the payload. Check marketing consent and exclude holdouts from sends. `verdict.py` compares repeat orders across assigned groups, including failed sends. Small samples or weak evidence yield `inconclusive`.
 
+## HQ home read model
+
+`GET /home` (`app/api/routes_home.py`) reads, never writes. "Needs you now" gathers undecided proposals on cases awaiting approval (minus those still waiting for the customer, as in `/cases/queue`), pending campaigns the caller may approve (in scope, unexpired, not proposed or already decided by them), open signals with no campaign and, for HQ only, privacy requests from `privacy_queue.queue` within `privacy_due_soon_days` of the target or past it. `rank_needs` in `app/core/home.py` sorts by the item's own deadline (privacy target, campaign expiry, proposal created + `DECISION_SLA_MINUTES`), then undated signals by drop size. With the growth flag off, campaign and signal items and "Fix this week" are left out.
+
+"Yesterday" counts orders, late orders, cases and confirmed refunds per local day in `business_timezone`, grouped by `home_group_by`. The usual level is the median of the same weekday over four weeks; `compare` hides it and any percentage when those days had fewer than `MIN_SAMPLE` orders. An order is late at the lowest non-apology late tier in force that day (`late_threshold_minutes`), excluding `late_delivery_excluded_causes`. "Money lost" reuses the insights attribution (refunds and vouchers by `updated_at`); deductions are always `unknown`.
+
 ## Scenarios and regression checks
 
 `evals/run.py` compares the agent graph with a single-call baseline using `tenants/<slug>/scenarios/`. `evals/metrics.py` scores classification, outcome, action, amount and injection resistance. Inspect `evals/reports/` even on exit code zero. Scenario errors and ceiling violations fail the run, while low scores alone do not.

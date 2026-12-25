@@ -37,4 +37,11 @@ Source: [HQ module specs](../research/resolvedesk-hq-module-specs.md) (written w
 
 ## Status
 
-Not started. Waits for the v3 release.
+Step 1 home build started early on branch `feature/S23-home` (owner instruction, 25 December 2026); not merged into `test` or `main` until v3 is released.
+
+### Evidence: S23.H1–H4 (branch `feature/S23-home`)
+
+- Built: `GET /home` (`app/api/routes_home.py`, rules in `app/core/home.py`), pack settings `home_group_by` and `privacy_due_soon_days`, web `/home` (`web/src/pages/HomePage.tsx`) as the owners' landing page, deep links `/growth#signal-<id>` and `/privacy-requests#request-<id>`.
+- Run: unit suite 2630 passed, 5 skipped, 10 xfailed (26 new in `tests/unit/test_home_rules.py`); web 45 files, 416 tests (13 new home tests, plus roles, nav and deep-link cases); `tsc --noEmit` clean; ruff clean.
+- Written, not run (the shared test database is reserved for v3): `tests/integration/test_home_api.py` (11) and `tests/isolation/test_home_scope.py` (3).
+- Still open before the stories close: run those DB tests, reseed packs so the new settings load, the H5 browser walkthrough (B11) at 390 px in light and dark, and the safety review.

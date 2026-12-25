@@ -53,6 +53,7 @@ Start with `web/src/lib/roles.ts` for navigation and `web/src/App.tsx` for route
 
 | Area | Browser routes | Server behavior to inspect |
 | --- | --- | --- |
+| HQ home | `/home` | `routes_home.py` with the pure rules in `app/core/home.py`. HQ and franchisee owners only (403 otherwise, like `/insights`); it is their landing page in `homePath`. Location managers land on `/queue`. |
 | Support | `/cases`, `/queue`, `/dashboard` | Staff work by assigned scope. Customers see their own cases only. |
 | Business performance | `/insights`, `/segments` | HQ and franchisee owners can open insights. Staff can view segment aggregates independently of growth. `routes_segments.py` suppresses small groups below `small_cell_min` for non-HQ users. |
 | Campaigns | `/growth`, `/growth/calendar`, `/growth/brands` | Require staff and the business feature flag. The brand view also requires HQ. |

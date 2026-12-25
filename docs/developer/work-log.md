@@ -2,6 +2,13 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-25 · S23.H1–H4 HQ home (branch feature/S23-home)
+
+- **Change** — New `GET /home` for `hq_owner` and `franchisee_owner` (403 for other roles, like `/insights`) with four sections: "Needs you now" (proposals awaiting a decision, campaigns the caller may approve, open signals with no campaign, and for HQ privacy requests within `privacy_due_soon_days` of the target), ranked by each item's deadline in `app/core/home.py`; "Yesterday" per brand or outlet from `home_group_by`, each count beside the median of the same weekday over four weeks, with an order-source filter; "Money lost" (confirmed refunds and vouchers in paise, deductions always "No payout data yet"); "Fix this week" (top open signal with its diagnosis). Growth items drop out when the flag is off. Web `/home` is the owners' landing page and first nav item; growth and privacy lists scroll to and mark the record a home link opened. Location managers still land on the queue.
+- **Why** — S23 step 1: one page that answers "what needs me today?". Ranking, the baseline and the late rule are recorded in DECISIONS (25 December).
+- **Verification** — Unit suite 2630 passed, 5 skipped, 10 xfailed, including 26 new in `tests/unit/test_home_rules.py` (ranking, weekday median, counts with "too few to judge", late rule against the resolver for each tenant, settings, deductions unknown). Web: 45 files, 416 tests passed, `tsc --noEmit` clean; ruff clean; `make docs-check`. Not run: `tests/integration/test_home_api.py` and `tests/isolation/test_home_scope.py` (shared test DB reserved for the v3 release); no browser walkthrough yet.
+- **Next** — After v3: run the DB tests, reseed packs so `home_group_by` and `privacy_due_soon_days` load (until then the code falls back to per-outlet rows and 7 days), the B11 browser walkthrough at 390 px in light and dark, and the safety review (H5).
+
 ## 2026-12-25 · S23 planned: HQ home and Channels
 
 - Compared the owner's HQ module spec with the code (read only) and moved it to `docs/research/resolvedesk-hq-module-specs.md`. Wrote `docs/sprints/sprint-23.md`, EPICS S23 stories and a DECISIONS entry with the owner's answers and changes.
