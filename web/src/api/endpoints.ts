@@ -5,6 +5,10 @@ import type {
   ChaosSettings,
   ChaosState,
   ClockState,
+  PartnerEndpoint,
+  PartnerEvent,
+  PartnerScenario,
+  PartnerSendResult,
   Business,
   Campaign,
   CalendarResponse,
@@ -90,6 +94,11 @@ export const api = {
   advanceClock: (advance_seconds: number) =>
     request<ClockState>("/admin/clock", { method: "POST", body: { advance_seconds } }),
   resetClock: () => request<ClockState>("/admin/clock", { method: "POST", body: { reset: true } }),
+  // Simulated delivery-partner webhooks (S24). Same dev/test-only rule.
+  partnerEndpoints: () => request<PartnerEndpoint[]>("/admin/partner-endpoints"),
+  partnerEvents: (limit = 20) => request<PartnerEvent[]>(`/admin/partner-events?limit=${limit}`),
+  sendPartnerEvent: (source_key: string, scenario: PartnerScenario) =>
+    request<PartnerSendResult>("/admin/partner-sim/send", { method: "POST", body: { source_key, scenario } }),
   businesses: () => request<Business[]>("/auth/businesses", { anonymous: true }),
   demoAccounts: () => request<DemoAccount[]>("/auth/demo-accounts", { anonymous: true }),
   login: (tenant: string, email: string, password: string) =>

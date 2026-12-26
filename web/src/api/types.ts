@@ -16,6 +16,45 @@ export interface ChaosSettings {
 
 export type ChaosState = Record<string, ChaosSettings>;
 
+// Simulated delivery-partner webhooks (S24, dev/test only; 404 elsewhere). HQ owner.
+// GET /admin/partner-endpoints. The page never shows the secret; only the terminal script uses it.
+export interface PartnerEndpoint {
+  endpoint_id: string;
+  source_key: string;
+  label: string;
+  location_name: string;
+  secret?: string | null;
+}
+
+export type PartnerEventStatus = "applied" | "duplicate" | "ignored" | "rejected";
+
+// GET /admin/partner-events?limit=20, newest first.
+export interface PartnerEvent {
+  received_at: string;
+  source_key: string;
+  type: string;
+  event_id: string;
+  order_ref: string | null;
+  status: PartnerEventStatus;
+  reason: string | null;
+}
+
+export type PartnerScenario =
+  | "new_order"
+  | "late_delivery"
+  | "on_time_delivery"
+  | "cancel"
+  | "complaint"
+  | "replay_last"
+  | "bad_signature";
+
+// POST /admin/partner-sim/send. `sent` is a short summary of the event the server built.
+export interface PartnerSendResult {
+  sent: { event_id?: string; type?: string; order_ref?: string | null; [k: string]: unknown };
+  result: { status: PartnerEventStatus; reason?: string | null };
+  http_status: number;
+}
+
 export interface SweepReport {
   executed: string[];
   reconciled: string[];
@@ -944,7 +983,8 @@ export interface BrandSignal {
 }
 
 // GET /channels (S23.C1). Status is computed on the server; "connected" never appears in demo.
-export type ChannelStatus = "connected" | "demo_data" | "needs_approval" | "ready_to_set_up" | "available_on_request";
+// "simulated" (S24): an enabled test endpoint took an event in the last 24 h. Never a live connection.
+export type ChannelStatus = "connected" | "demo_data" | "needs_approval" | "ready_to_set_up" | "available_on_request" | "simulated";
 
 export interface Channel {
   key: string;

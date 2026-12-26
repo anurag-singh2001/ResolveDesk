@@ -15,7 +15,11 @@ export const STATUS_TEXT: Record<ChannelStatus, string> = {
   available_on_request: "Available on request",
   ready_to_set_up: "Ready to set up",
   connected: "Connected",
+  simulated: "Simulated",
 };
+
+/** Shown on a card whose events come from the simulated partner endpoint (S24). */
+export const SIMULATED_TEXT = "Receiving simulated events from a test endpoint. Not a live connection.";
 
 const STATUS_TONE: Record<ChannelStatus, "neutral" | "warning" | "success" | "muted"> = {
   demo_data: "neutral",
@@ -23,6 +27,7 @@ const STATUS_TONE: Record<ChannelStatus, "neutral" | "warning" | "success" | "mu
   available_on_request: "muted",
   ready_to_set_up: "neutral",
   connected: "success",
+  simulated: "warning",
 };
 
 /** The badge text, never "Connected" while the server says this is demo data. */
@@ -109,6 +114,11 @@ function ChannelCard({ c, demo, canRequest, onSent }: { c: Channel; demo: boolea
       </div>
       {c.status === "connected" && !demo && c.last_received_at && (
         <p className="mt-1 text-xs text-muted-foreground">Last update {formatDateTime(c.last_received_at)}</p>
+      )}
+      {c.status === "simulated" && (
+        <p className="mt-2 text-sm text-foreground" data-testid="simulated-note">
+          {SIMULATED_TEXT}
+        </p>
       )}
       {c.partner_app_note && (
         <p className="mt-2 text-sm text-foreground" data-testid="partner-app-note">
