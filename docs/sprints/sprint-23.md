@@ -47,6 +47,12 @@ Step 1 home build started early on branch `feature/S23-home` (owner instruction,
 - Safety review: no blocker; its medium and low findings are fixed (see the work log).
 - Still open before the stories close: run those DB tests, reseed packs so the new settings load, the H5 browser walkthrough (B11) at 390 px in light and dark, and the safety review.
 
+### Evidence: full batch run on the merged head (26 December 2026)
+
+- `scripts/run_test_batches.py --fresh` on `08d5610` (S23-home, S23-channels and `test` merged): 21 batches, 5,051 passed, 1 failed, first try (unit 2,788; chaos 4; integration 1,840; isolation 419).
+- The failure was in the test, not the product: `tests/isolation/test_platform_admin.py::test_downgrade_then_upgrade_restores_exactly_the_same_rights` keeps a list of the views the platform role may read. S23.C2 adds `platform_channel_requests_v` (a view only, no table grant), so the list now includes it.
+- Recheck on the fixed head: `tests/integration/test_home_api.py` and `tests/isolation/test_platform_admin.py`, 71 passed.
+
 ## Browser record
 
 | ID | Result | Evidence |
