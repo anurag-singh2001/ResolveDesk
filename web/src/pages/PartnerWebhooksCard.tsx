@@ -67,6 +67,10 @@ export function resultLine(r: PartnerSendResult): string {
     case "duplicate":
       return "Signature verified. Duplicate event: already received, nothing changed.";
     case "ignored":
+      // Follow-ups act on this partner's newest open order; say how to get one instead of a bare code.
+      if (r.result.reason === "unknown_order") {
+        return "Signature verified. Event ignored: no open order from this partner to update. Send a New order first.";
+      }
       return `Signature verified. Event ignored${why ? `: ${why}` : ""}.`;
     case "invalid":
       return "Signature verified, but the event did not match the expected format, so nothing was saved.";

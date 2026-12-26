@@ -121,6 +121,23 @@ Rules:
 | Web: `tsc --noEmit`, vitest (rejected and invalid rows hide the empty event part) | clean; 49 files, 443 tests passed |
 | DB tests: concurrent duplicate, concurrent delivered vs cancelled, seeded and other-location orders untouched, every webhook source (ondc included), case on a webhook order refused a refund through `POST /cases`, isolation `unknown_customer` with a this-tenant-only customer and an item valid in the other tenant | written, **not run** |
 
+## Evidence · demo database and browser walkthrough B13 (26 December 2026)
+
+The Sprint 23 full run held the shared test DB, so the DB tests above are still not run. The demo DB is separate and was used for this.
+
+| Check | Result |
+| --- | --- |
+| Migration 0042 on the demo DB (`alembic upgrade head` from this branch) | 0041 → 0042 applied |
+| `scripts.seed_partner_endpoints` on the demo DB | 3 endpoints per tenant (zomato, swiggy, ondc), 0 already present |
+| `scripts.simulate_partner --scenario all`, both tenants | new order, late delivery and complaint applied; replay duplicate; bad signature rejected (401); "All steps answered as expected" |
+| B13 demo card (HQ owner, Demo controls, Zomato source) | new order, late delivery, complaint applied; send-again duplicate; bad signature rejected; cancel after on-time delivery ignored with the new hint (below) |
+| B13 "View order" panel | brand, kitchen, rupee amount, promised and delivered times, "Refunds for this order stay in the partner app." |
+| B13 Channels | Zomato and ONDC read "Simulated" (events in the last 24 h), Swiggy "Demo data"; no card reads "Connected" |
+| B13 390 px, light and dark (`/channels`, `/demo`) | no horizontal overflow |
+| Recording | `s24_b13_partner_webhooks_demo.gif` (browser downloads) |
+
+**Found and fixed in B13.** Cancel and on-time delivery act on the endpoint's newest *open* order. After a late delivery there is none, and the panel only said "Event ignored: unknown order", which reads like a fault in a client demo. The send result now says "no open order from this partner to update. Send a New order first." The receiver's answer and the event log still say `unknown_order`. Test: `web/src/pages/PartnerWebhooksCard.test.tsx`.
+
 ## Demo run-sheet step (backend)
 
 1. Apply migration 0042 to the demo database, then run `make partner-endpoints`.

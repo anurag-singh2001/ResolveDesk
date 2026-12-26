@@ -2,6 +2,12 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-26 · S24 demo DB setup and browser walkthrough B13 (branch feature/S24-integ)
+
+- **Change** — `web/src/pages/PartnerWebhooksCard.tsx`: an `ignored` / `unknown_order` send result now tells the presenter to send a New order first. Follow-ups act only on the endpoint's newest open order. The receiver and the event log are unchanged.
+- **Verification** — migration 0042 and the partner endpoint seed applied to the demo DB only (3 endpoints per tenant). `simulate_partner --scenario all` passed for both tenants. B13 in the browser passed: scenarios, View order, Channels "Simulated", 390 px light and dark. Card vitest 11 passed; `tsc` clean.
+- **Next** — run the S24 integration and isolation DB tests once the Sprint 23 full run frees the test DB, then merge to `test` after Sprint 23.
+
 ## 2026-12-26 · S24 safety review fixes (branch feature/S24-integ)
 
 - **Change** — `app/engine/partner_inbox.py`:
