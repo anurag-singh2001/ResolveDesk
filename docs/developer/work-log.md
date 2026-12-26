@@ -2,6 +2,12 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-26 · S22.3 core-v1 free-tier retry
+
+- **Change** — none to code or defaults. Results recorded in `docs/sprints/sprint-22.md` and EPICS.
+- **Verification** — classifier Groq gpt-oss-20b complete (66/66, 0 gate failures); Gemini Flash-Lite 50/66 and main Groq 12/66 stopped on rate limits; main Gemini Flash provider failure.
+- **Next** — retry when free quotas reset; S22.3 stays open.
+
 ## 2026-12-26 · Closing the recorded-evidence carryovers (S22.D1–D5, D7, D8, S22.4, S23.H5)
 
 - **Change** — `web/src/lib/format.ts`: `channelLabel("ondc")` is "ONDC", not "Ondc" (test in `approvalLabels.test.ts`). EPICS: S22.4, S22.D1–D5, D7, D8 and S23.H5 ticked with evidence; closing evidence in `docs/sprints/sprint-22.md`.

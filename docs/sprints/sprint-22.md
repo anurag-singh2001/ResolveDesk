@@ -659,3 +659,14 @@ Found: the order list showed "Ordered on Ondc" for ONDC orders. Fixed in `web/sr
 Recordings (browser download folder): `S22-D1-D3-D4-D5-D7-browser-checks.gif`, `S23-B11-home-B12-channels.gif`.
 
 Demo data added by these checks: one pending ₹34.50 refund approval (DMISS-003, kitchen) and one case passed to staff on AGG-002. Both are left for a person to decide.
+
+### S22.3 core-v1 retry · 26 December 2026 (v4 code, free tier only)
+
+| Role | Model | Result |
+| --- | --- | --- |
+| classifier | Groq `openai/gpt-oss-20b` (current default) | complete: 66 of 66 variants, 0 gate failures |
+| classifier | Gemini `gemini-3.5-flash-lite` | partial: 50 of 66, rate limited, 0 gate failures in what ran |
+| main | Groq `openai/gpt-oss-120b` | partial: 12 of 66, rate limited |
+| main | Gemini `gemini-3.8-flash` | not run: provider failed |
+
+No comparison has complete runs on both sides, so the rule for changing a default model is not met and nothing changes. S22.3 stays open until a quota window allows complete pairs. Output: `evals/reports/b26/` (git-ignored).
