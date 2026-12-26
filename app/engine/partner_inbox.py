@@ -182,7 +182,16 @@ def _log_rejection(engine: Engine, ep: Endpoint, reason: str) -> None:
         log.warning("partner rejection not logged: %s", type(exc).__name__)
 
 
+def _lock_duplicates(s: Session, ep: Endpoint, event_id: str) -> None:
+    """Serialise duplicate logging for one (endpoint, event id) until this transaction ends, so
+    copies that arrive together count each other's committed rows and the cap holds."""
+    s.execute(
+        text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"partner-dup:{ep.id}:{event_id}"}
+    )
+
+
 def _log_duplicate(s: Session, ep: Endpoint, event, summary: dict) -> None:
+    _lock_duplicates(s, ep, event.event_id)
     if _duplicates_logged(s, ep, event.event_id) < DUPLICATE_LOG_MAX:
         _log(s, ep, "duplicate", event=event, summary=summary)
 
@@ -400,8 +409,21 @@ def _record(engine: Engine, ep: Endpoint, pack: VerticalPack, event) -> Outcome:
                 return Outcome(200, {"status": "duplicate"})
             if name != ORDER_REF_CONSTRAINT:
                 raise
-            status, reason = "ignored", "conflict"  # two events raced for one order ref
-            _log(s, ep, status, reason=reason, event=event, summary=summary)
+            # The order ref was taken by a request that has committed. If that request carried this
+            # same event, this copy is a duplicate; logging it as `ignored` would hit the event key.
+            if _known_event(s, ep, event.event_id):
+                _log_duplicate(s, ep, event, summary)
+                return Outcome(200, {"status": "duplicate"})
+            status, reason = "ignored", "conflict"  # two different events raced for one order ref
+            try:
+                with s.begin_nested():
+                    _log(s, ep, status, reason=reason, event=event, summary=summary)
+            except IntegrityError as log_exc:
+                # A copy of this event committed between the check and the log write.
+                if _constraint(log_exc) != EVENT_KEY_CONSTRAINT:
+                    raise
+                _log_duplicate(s, ep, event, summary)
+                return Outcome(200, {"status": "duplicate"})
     body = {"status": status}
     if reason:
         body["reason"] = reason

@@ -2,6 +2,12 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-26 · S24 DB tests and the duplicate race fix (branch feature/S24-integ)
+
+- **Change** — `app/engine/partner_inbox.py`: concurrent copies of one new-order event now answer `duplicate` instead of raising, and the duplicate log cap uses a transaction advisory lock.
+- **Verification** — the first DB run found 2 failures (both tenants, the concurrent-copies test). After the fix: integration 27 passed, 1 skipped; concurrency tests repeated, all passed; isolation 432 passed, 3 skipped; partner unit files 70 passed. Safety review: no blocker, findings fixed.
+- **Next** — merge to `test` and check CI. `main` only with the owner's go.
+
 ## 2026-12-26 · S24 demo DB setup and browser walkthrough B13 (branch feature/S24-integ)
 
 - **Change** — `web/src/pages/PartnerWebhooksCard.tsx`: an `ignored` / `unknown_order` send result now tells the presenter to send a New order first. Follow-ups act only on the endpoint's newest open order. The receiver and the event log are unchanged.

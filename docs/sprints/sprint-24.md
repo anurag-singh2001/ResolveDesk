@@ -138,6 +138,18 @@ The Sprint 23 full run held the shared test DB, so the DB tests above are still 
 
 **Found and fixed in B13.** Cancel and on-time delivery act on the endpoint's newest *open* order. After a late delivery there is none, and the panel only said "Event ignored: unknown order", which reads like a fault in a client demo. The send result now says "no open order from this partner to update. Send a New order first." The receiver's answer and the event log still say `unknown_order`. Test: `web/src/pages/PartnerWebhooksCard.test.tsx`.
 
+## Evidence · DB tests on the combined head (26 December 2026, after Sprint 23 reached `test`)
+
+| Check | Result |
+| --- | --- |
+| `tests/integration/test_partner_webhooks_api.py`, first run (applies 0042 to the test DB) | 25 passed, 1 skipped, **2 failed**: `test_concurrent_copies_of_one_event_apply_once`, both tenants |
+| Cause | the losing copies tripped `uq_transactions_source_ref`, were logged as `ignored/conflict`, and that row hit `uq_partner_events_event` (the winner's `applied` row has the same event id): unhandled IntegrityError |
+| Fix (`app/engine/partner_inbox.py`) | after an order-ref conflict, a now-known event id answers `duplicate`. The conflict log runs in a savepoint, where an event-key hit maps to `duplicate`. Duplicate logging takes a transaction advisory lock per (endpoint, event id), so the cap of 3 holds when copies arrive together (safety review, medium) |
+| Unit tests | 4 new in `tests/unit/test_partner_webhooks_hardening.py`; partner unit files 70 passed |
+| Integration rerun on the fix | 27 passed, 1 skipped (needs a multi-location tenant); concurrency tests repeated twice more, 4 passed each |
+| Isolation, all (`-m isolation`) | 432 passed, 3 skipped, 0 failed |
+| Safety review of the fix | no blocker; the medium (cap not atomic) and the low (missing re-raise case) are fixed |
+
 ## Demo run-sheet step (backend)
 
 1. Apply migration 0042 to the demo database, then run `make partner-endpoints`.

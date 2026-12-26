@@ -68,6 +68,7 @@ class _Log:
             self.rows.append((status, kw.get("reason")))
 
         monkeypatch.setattr(partner_inbox, "_log", log)
+        monkeypatch.setattr(partner_inbox, "_lock_duplicates", lambda s, ep, eid: None)
         monkeypatch.setattr(
             partner_inbox, "tenant_session", lambda tid, engine: contextlib.nullcontext(None)
         )
@@ -156,6 +157,74 @@ def test_order_ref_race_is_ignored_as_conflict(monkeypatch):
     out, log = _record(monkeypatch, partner_inbox.ORDER_REF_CONSTRAINT, known_after=False)
     assert out.body == {"status": "ignored", "reason": "conflict"}
     assert log.rows == [("ignored", "conflict")]
+
+
+def test_order_ref_race_won_by_a_copy_of_this_event_is_a_duplicate(monkeypatch):
+    """Copies of one order.placed race: the loser trips the order ref first, but the winner
+    carried the same event, so the answer is duplicate (an ignored row would hit the event key)."""
+    out, log = _record(monkeypatch, partner_inbox.ORDER_REF_CONSTRAINT, known_after=True)
+    assert out.body == {"status": "duplicate"} and log.rows == [("duplicate", None)]
+
+
+def test_conflict_log_that_hits_the_event_key_becomes_a_duplicate(monkeypatch):
+    # Sets up the session and an _apply that trips the order ref; the log is replaced below.
+    _record(monkeypatch, partner_inbox.ORDER_REF_CONSTRAINT, known_after=False)
+    rows: list = []
+
+    def log_once(s, ep, status, **kw):
+        if status == "ignored":
+            raise _integrity(partner_inbox.EVENT_KEY_CONSTRAINT)
+        rows.append((status, kw.get("reason")))
+
+    monkeypatch.setattr(partner_inbox, "_log", log_once)
+    calls = iter([False, False])
+    monkeypatch.setattr(partner_inbox, "_known_event", lambda s, ep, eid: next(calls))
+    event = pw.parse_event(
+        pw.encode(
+            {
+                "event_id": "evt_r2",
+                "type": "order.cancelled",
+                "occurred_at": "2026-12-26T11:00:00+00:00",
+                "order": {"ref": "R2", "reason": "x"},
+            }
+        )
+    )
+    out = partner_inbox._record(None, _ep(), None, event)
+    assert out.body == {"status": "duplicate"} and rows == [("duplicate", None)]
+
+
+def test_duplicate_logging_takes_the_event_lock_before_counting(monkeypatch):
+    order: list[str] = []
+    monkeypatch.setattr(partner_inbox, "_lock_duplicates", lambda s, ep, eid: order.append("lock"))
+    monkeypatch.setattr(
+        partner_inbox, "_duplicates_logged", lambda s, ep, eid: order.append("count") or 0
+    )
+    monkeypatch.setattr(partner_inbox, "_log", lambda s, ep, status, **kw: order.append(status))
+    event = SimpleNamespace(event_id="evt_1", type="order.placed", order=SimpleNamespace(ref="R"))
+    partner_inbox._log_duplicate(None, _ep(), event, {})
+    assert order == ["lock", "count", "duplicate"]
+
+
+def test_conflict_log_hitting_another_constraint_is_raised(monkeypatch):
+    _record(monkeypatch, partner_inbox.ORDER_REF_CONSTRAINT, known_after=False)
+
+    def log(s, ep, status, **kw):
+        raise _integrity("ck_partner_events_status")
+
+    monkeypatch.setattr(partner_inbox, "_log", log)
+    monkeypatch.setattr(partner_inbox, "_known_event", lambda s, ep, eid: False)
+    event = pw.parse_event(
+        pw.encode(
+            {
+                "event_id": "evt_r3",
+                "type": "order.cancelled",
+                "occurred_at": "2026-12-26T11:00:00+00:00",
+                "order": {"ref": "R3", "reason": "x"},
+            }
+        )
+    )
+    with pytest.raises(IntegrityError):
+        partner_inbox._record(None, _ep(), None, event)
 
 
 def test_event_key_race_is_a_duplicate(monkeypatch):
