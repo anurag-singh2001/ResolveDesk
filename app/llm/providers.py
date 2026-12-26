@@ -23,17 +23,29 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, System
 from langchain_core.messages.utils import MessageLikeRepresentation, convert_to_messages
 from pydantic import BaseModel, ValidationError
 
-from app.config import Provider, Settings, get_settings
+from app.config import BENCHMARK_ONLY_PROVIDERS, Provider, Settings, get_settings
 from app.core import diagnostics
 
 Role = Literal["main", "classifier"]
 log = logging.getLogger(__name__)
 
-_KEY_ENV = {"gemini": "GEMINI_API_KEY", "groq": "GROQ_API_KEY"}
+_KEY_ENV = {"gemini": "GEMINI_API_KEY", "groq": "GROQ_API_KEY", "openrouter": "OPENROUTER_API_KEY"}
+# Fixed, not a setting: a configurable URL could send the key and prompts somewhere else.
+OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 
 
 class LLMError(RuntimeError):
     pass
+
+
+class BenchmarkOnlyProvider(LLMError):
+    """A benchmark-only provider (BENCHMARK_ONLY_PROVIDERS) was asked for outside the benchmark
+    candidates path, or in prod. A configuration error: raised before any request."""
+
+    def __init__(self, provider: str):
+        super().__init__(
+            f"LLM provider {provider!r} is benchmark-only (synthetic data); app roles cannot use it"
+        )
 
 
 class MissingAPIKey(LLMError):
@@ -48,7 +60,10 @@ class RateLimited(LLMError):
 
 class ProviderFailed(LLMError):
     """Every provider failed with a non-rate-limit error (server error, retired model...).
-    Only the exception class names are kept: SDK messages can echo request details."""
+    Only the exception class names are kept: SDK messages can echo request details.
+    `error_kind` is the coarse label of the last failure (see `error_kind()`), or None."""
+
+    error_kind: str | None = None
 
 
 class BudgetExceeded(LLMError):
@@ -67,14 +82,43 @@ def model_name(role: Role, provider: Provider, settings: Settings) -> str:
     return getattr(settings, f"llm_{role}_model_{provider}")
 
 
+def gemini_sampling_kwargs(settings: Settings) -> dict[str, Any]:
+    """Temperature and thinking level for `ChatGoogleGenerativeAI` (S22.2c).
+
+    A key is left out, not sent as None, when unset: langchain-google-genai 4.4.2 applies its
+    Gemini 3 default temperature only when `temperature` is absent from the constructor call.
+    `thinking_level` is the library's alias for `reasoning_effort`.
+    """
+    kwargs: dict[str, Any] = {}
+    if settings.gemini_temperature is not None:
+        kwargs["temperature"] = settings.gemini_temperature
+    if settings.gemini_thinking_level != "default":
+        kwargs["thinking_level"] = settings.gemini_thinking_level
+    return kwargs
+
+
 def get_chat_model(
-    role: Role, provider: Provider | None = None, settings: Settings | None = None
+    role: Role,
+    provider: Provider | None = None,
+    settings: Settings | None = None,
+    *,
+    benchmark: bool = False,
 ) -> BaseChatModel:
-    """A LangChain chat model for this role; `provider` defaults to the role's configured one."""
+    """A LangChain chat model for this role; `provider` defaults to the role's configured one.
+
+    `benchmark=True` is passed only by evals/benchmark/candidates.py. Without it (every app
+    role) a benchmark-only provider is refused; in prod it is refused either way. Settings
+    validation already refuses one for the role fields, but `model_copy` skips validation, so
+    this check is the one that holds."""
     s = settings or get_settings()
     provider = provider or (s.llm_provider if role == "main" else s.llm_classifier_provider)
+    if provider in BENCHMARK_ONLY_PROVIDERS and (not benchmark or s.app_env == "prod"):
+        raise BenchmarkOnlyProvider(provider)
     name = model_name(role, provider, s)
     # Provider SDK retries are off (max_retries=0) so LLMClient's backoff is the only one.
+    # Every client gets the request timeout; the SDK raises on expiry, which LLMClient treats
+    # like any other non-429 error: try the next provider.
+    timeout = s.llm_request_timeout_seconds
     if provider == "gemini":
         if not s.gemini_api_key:
             raise MissingAPIKey(provider)
@@ -83,8 +127,9 @@ def get_chat_model(
         return ChatGoogleGenerativeAI(
             model=name,
             google_api_key=s.gemini_api_key.get_secret_value(),
-            temperature=s.llm_temperature,
             max_retries=0,
+            timeout=timeout,
+            **gemini_sampling_kwargs(s),
         )
     if provider == "groq":
         if not s.groq_api_key:
@@ -96,15 +141,101 @@ def get_chat_model(
             api_key=s.groq_api_key.get_secret_value(),
             temperature=s.llm_temperature,
             max_retries=0,
+            timeout=timeout,
         )
     if provider == "ollama":
         from langchain_ollama import ChatOllama
 
-        return ChatOllama(model=name, base_url=s.ollama_base_url, temperature=s.llm_temperature)
+        return ChatOllama(
+            model=name,
+            base_url=s.ollama_base_url,
+            temperature=s.llm_temperature,
+            client_kwargs={"timeout": timeout},  # passed to the httpx client
+        )
+    if provider == "openrouter":
+        if not s.openrouter_api_key:
+            raise MissingAPIKey(provider)
+        from langchain_openai import ChatOpenAI
+
+        headers = {
+            k: v
+            for k, v in (
+                ("HTTP-Referer", s.openrouter_http_referer),
+                ("X-Title", s.openrouter_app_title),
+            )
+            if v
+        }
+        chat = ChatOpenAI(
+            model=name,
+            base_url=OPENROUTER_BASE_URL,
+            api_key=s.openrouter_api_key.get_secret_value(),
+            organization=None,
+            temperature=s.llm_temperature,
+            max_retries=0,
+            timeout=timeout,
+            default_headers=headers or None,
+        )
+        # The OpenAI SDK fills organization/project from OPENAI_ORG_ID, OPENAI_ORGANIZATION
+        # and OPENAI_PROJECT_ID even when None is passed; clear them so no OpenAI account id is
+        # sent to OpenRouter (the SDK omits those headers when the value is None).
+        chat.openai_organization = None
+        for client in (chat.root_client, chat.root_async_client):
+            if client is not None:
+                client.organization = None
+                client.project = None
+        return chat
     raise ValueError(f"unknown LLM provider {provider!r}")
 
 
 _RATE_LIMIT_TEXT = ("rate limit", "ratelimit", "resource_exhausted", "too many requests")
+
+
+def _statuses(exc: BaseException) -> list[int]:
+    """HTTP status attributes SDKs set (`status_code`, `response.status_code`, `code`)."""
+    response = getattr(exc, "response", None)
+    return [
+        s
+        for s in (
+            getattr(exc, "status_code", None),
+            getattr(response, "status_code", None),
+            getattr(exc, "code", None),
+        )
+        if isinstance(s, int) and not isinstance(s, bool)
+    ]
+
+
+ERROR_KINDS = ("overloaded", "rate_limited", "timeout", "auth", "bad_request", "network", "other")
+_STATUS_KIND = {
+    503: "overloaded", 529: "overloaded", 429: "rate_limited", 401: "auth", 403: "auth",
+    400: "bad_request", 404: "bad_request", 422: "bad_request",
+}  # fmt: skip
+
+
+def error_kind(exc: BaseException | None) -> str | None:
+    """A coarse, safe label for why a provider call failed (S22 benchmark status).
+
+    Decided only by the exception's type and HTTP status code, never its message, headers or
+    keys: SDK text can echo request details. Our `RateLimited` is `rate_limited`; a
+    `ProviderFailed` carries the label of the last provider exception (`LLMClient._invoke`).
+    """
+    if exc is None:
+        return None
+    if isinstance(exc, RateLimited):
+        return "rate_limited"
+    if isinstance(exc, ProviderFailed):
+        return getattr(exc, "error_kind", None) or "other"
+    names = [c.__name__ for c in type(exc).__mro__]
+    if isinstance(exc, TimeoutError) or any("Timeout" in n or "DeadlineExceeded" in n
+                                            for n in names):  # fmt: skip
+        return "timeout"
+    for status in _statuses(exc):
+        if status in _STATUS_KIND:
+            return _STATUS_KIND[status]
+    if isinstance(exc, ConnectionError) or any(
+        n.endswith(("ConnectError", "ConnectionError", "NetworkError")) for n in names
+    ):
+        return "network"
+    return "other"
 
 
 def is_rate_limit(exc: BaseException) -> bool:
@@ -114,16 +245,7 @@ def is_rate_limit(exc: BaseException) -> bool:
     `code`). Only without one is the text matched, by phrase: a bare "429" in a message may be
     a port or a request id, so it is not treated as a rate limit.
     """
-    response = getattr(exc, "response", None)
-    statuses = [
-        s
-        for s in (
-            getattr(exc, "status_code", None),
-            getattr(response, "status_code", None),
-            getattr(exc, "code", None),
-        )
-        if isinstance(s, int) and not isinstance(s, bool)
-    ]
+    statuses = _statuses(exc)
     if statuses:
         return 429 in statuses
     text = f"{type(exc).__name__} {exc}".lower()
@@ -291,20 +413,28 @@ class LLMClient:
 
     @classmethod
     def for_role(
-        cls, role: Role, budget: RunBudget | None = None, settings: Settings | None = None
+        cls,
+        role: Role,
+        budget: RunBudget | None = None,
+        settings: Settings | None = None,
+        *,
+        benchmark: bool = False,
     ) -> "LLMClient":
+        """`benchmark=True` only from evals/benchmark/candidates.py (see `get_chat_model`)."""
         s = settings or get_settings()
         primary_provider = s.llm_provider if role == "main" else s.llm_classifier_provider
         primary = Target(
             primary_provider,
             model_name(role, primary_provider, s),
-            get_chat_model(role, primary_provider, s),
+            get_chat_model(role, primary_provider, s, benchmark=benchmark),
         )
         fallback = None
         fb = s.llm_fallback_provider
         if (fb, model_name(role, fb, s)) != (primary.provider, primary.model):
             try:
-                fallback = Target(fb, model_name(role, fb, s), get_chat_model(role, fb, s))
+                fallback = Target(
+                    fb, model_name(role, fb, s), get_chat_model(role, fb, s, benchmark=benchmark)
+                )
             except MissingAPIKey as e:
                 log.warning("LLM fallback disabled: %s", e)
         cache = ResponseCache(s.llm_cache_dir) if s.llm_cache else None
@@ -335,6 +465,7 @@ class LLMClient:
         msgs = convert_to_messages(messages)
         self.budget.charge_call()
         failures: list[str] = []
+        last: Exception | None = None  # labelled by `error_kind` when every provider fails
         for i, target in enumerate(self.targets):
             if i:
                 self.budget.bump("fallbacks")
@@ -347,13 +478,16 @@ class LLMClient:
                 raise  # our own (e.g. the budget): never retried on another provider
             except Exception as e:  # server error, retired model, network: try the next one
                 failures.append(f"{target.provider}:{type(e).__name__}")
+                last = e
                 continue
             if reply is not None:
                 return reply
             failures.append(f"{target.provider}:rate_limited")
         if all(f.endswith(":rate_limited") for f in failures):
             raise RateLimited("all LLM providers are rate limited")
-        raise ProviderFailed(", ".join(failures))
+        failed = ProviderFailed(", ".join(failures))
+        failed.error_kind = error_kind(last)  # a label, not the exception: no SDK text is kept
+        raise failed
 
     def _invoke_target(
         self, target: Target, msgs: list[BaseMessage], schema: str | None

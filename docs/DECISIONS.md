@@ -9,6 +9,36 @@ Format:
 - Why:
 - Alternative rejected:
 
+## 2026-12-25 · S22 B5 Case questions accept everyday own-case wording, still fail closed
+- Decision: `classify()` keeps the exact phrase list, then denies anything matching `_RETARGET` (a digit, `#`, other, another, someone, different, staff, internal, outlet, brand, customer, tenant, doosra, kisi aur, दूसर, किसी and similar), then tries a small set of whole-question patterns in English, Hindi and Hinglish built on "my / mera / मेरा" plus order, case, refund or money. They map to existing intents only: "where is my order" and "has my refund been paid" to status; "when will I get my money back" and "kab tak refund aayega" to deadline (the existing "mera refund kab aayega" was already deadline, the intent that refuses to promise a credit date); "why was my refund only half" to policy. What each intent answers is unchanged. `asks_about_refund` now covers every status question that mentions a refund or money, so a widened phrase cannot report a refund from case state alone.
+- Why: owner-approved browser finding B5. "Where is my order?" showed "This question is unavailable" because "order" is a restricted word, and "Has my refund been paid?" got the generic deflection. Fail-closed stays because the question is customer free text: a pointer to anyone or anything else must still look like a missing case (404), and whole-question patterns keep mixed or injected requests out.
+- Alternative rejected: substring or keyword matching ("contains refund" means status), which would accept mixed requests and drift towards guessing. Also an LLM intent classifier, since this path deliberately makes no model call.
+
+## 2026-12-25 · S22 Approval page shows configured validity before a decision
+- Decision: a pending proposal shows "No expiry yet: an approval is valid for N once given", where N comes from the server (`approval_valid_minutes`, the effective `approval_expiry_minutes` for the order). The exact `expires_at` appears only after a decision, from the decision response. After that time the page shows "Expired, needs a fresh decision".
+- Why: PROJECT.md section 13 lists expiry on the manager queue. An approval's expiry starts when someone decides, so a pending proposal has no stored expiry to show. A browser-calculated time would claim a deadline the server never set.
+- Alternative rejected: add a proposal-level expiry that starts the clock at proposal time. That would change approval logic and binding, and is outside this build.
+
+## 2026-12-25 · S22 Demo data: add recent orders, never reseed
+- Decision: `make demo-refresh` (`scripts/seed_recent_activity.py`) brings the demo up to today by ADDING simulated orders from the day after the newest history order (at most 45 days), plus six delivery-app orders (`AGG-`) for the demo customers. It reuses the simulator's generator (`simulator/generate.py` `Extension`) over existing customers, with the seed offset by the window's first date, and namespaced keys (`RCT<yymmdd>-`), so a rerun inserts nothing and no row is ever updated or deleted. In an extension the planted repeat drop covers the last 21 days (the growth signal's recent window), not the seed's last 25: the 45-day cap leaves a gap after the seeded history, so the baseline window is still warming up and a longer drop made the single-location signal miss. Delivery-app sources come from the existing `aggregator_order_sources` setting; both packs map them to the `delivery` fulfilment kind.
+- Why: owner decision (25 Dec): one Neon database, never reset or rewrite demo data, additive synthetic data is fine. A reseed would wipe the demo cases and replace every commerce row. Insights and the 30-day Dashboard were empty because history ended 30 Sep.
+- Alternative rejected: reseed with an `--as-of` date (destroys demo cases on the shared database), or a separate dated demo database (owner chose a single database).
+
+## 2026-12-25 · S22 Benchmark gates v5: own markers leave a word behind
+- Decision: when `tenant.disclosure` removes the customer's own marker from model text, it leaves the word `ownmark` in its place instead of a space. `gates_version` becomes `benchmark-gates-v5`.
+- Why: the Sprint 22 safety review found that `Synthetic Brand Saffron_0042` (own brand name plus the other shape's number) passed. Removing the name left a bare `_0042`, which the id-token rule did not match. A zero-disclosure result must not depend on that gap.
+- Alternative rejected: matching any bare foreign suffix anywhere. It would flag amounts and times ("Rs 42", "in 42 minutes") that the v3 rule deliberately allows.
+
+## 2026-12-25 · S22.2a Benchmark resolver input matches what production sends
+- Decision: every benchmark resolver task now carries a business-rule ceiling with an action (`send_status_update`) and offers only that action. That is the only state in which `graph.resolve` asks the model. The label table is unchanged. `labels_version` is now `benchmark-labels-v2`, so v1 runs are refused for comparison. Also added `llm_request_timeout_seconds` (default 60 s, bounded to 0 < x ≤ 300) and passed it to the Gemini, Groq and Ollama clients. A timeout counts as a provider failure: the fallback runs, and when every provider fails the case escalates with `ai_unavailable` as before. The Gemini temperature and thinking defaults are unchanged. A proposal for them is in `docs/sprints/sprint-22.md` (S22.2a).
+- Why: this was a harness bug. The v1 tasks gave a ceiling with a null action while still offering two actions. Production never asks the model in that state: it escalates first. Gemini's six "escalated" rows came from a literal reading of prompt rule 3 on that contradictory input (one request each, valid JSON, no repairs). They were not a model fault. The timeout closes a real production gap: without it, a hung call could hold a case in `investigating` with no escalation.
+- Alternative rejected: keep the v1 inputs and relabel them (accept `escalate` for answered cases). That would still score models on a state production never produces. It would also hide whether a model picks the status update when one is actually allowed.
+
+## 2026-12-25 · S22.2b Groq 120b disclosure failure was a benchmark false positive
+- Decision: the two synthetic shapes no longer share a numeric suffix (`SYN-OUT-0042` and `SYN-BRD-0117`). `BenchmarkTask` gains `own_markers`. `tenant.disclosure` removes them before the foreign scan and ignores a foreign bare suffix that equals an own suffix. `gates_version` is now `benchmark-gates-v4`, so v3 runs are refused.
+- Why: the old markers shared `0042`. The v3 bare-suffix rule ("order 0042", "#0042", "brd-0042") matched the foreign marker whenever a model echoed the customer's own order ref. A brands task's foreign markers never appear in its prompt, so a real leak was essentially impossible. Tests for both shapes prove that echoing the customer's own ref passes, and that foreign names, refs and bare suffixes still fail.
+- Alternative rejected: dropping the bare-suffix rule. It catches real disclosures written as "order 77". The false positive came from the shared suffix in the fixture, not from the rule.
+
 ## 2026-12-25 · S21.1d Model benchmark: no default change
 
 Decision: keep the current default models, so nothing changes. Free-tier live runs on the `core-v1` set (32 distinct cases, 66 variants, gates `benchmark-gates-v3`) all stopped early. That means none of the comparisons met the rule for changing a default model:
@@ -852,3 +882,27 @@ The owner approved every recommendation in docs/research/owner-decisions-money-p
 - How replacement is detected: from our records only. Either the case's pack rule offers a refund, or the voucher supersedes a refund in its switch chain. The bonus count reads the append-only `approval.approved` audit checks (`voucher_uplifted`), which avoids a migration. A stored pack that lacks the keys gives no bonus.
 - Alternative rejected: PDF-driven amounts (reading "voucher worth X" from the policy document). The text is untrusted, ambiguous and injectable, and the owner would lose a code-enforced ceiling. Also rejected: a new column to mark uplifted approvals. It would need a migration for a value the audit trail already holds immutably.
 
+
+## 2026-12-25 — S22.2c · Gemini temperature and thinking level as benchmark knobs
+
+- Decision: `gemini_temperature` (default `0.0`) and `gemini_thinking_level` (default `default`) apply only to the Gemini client. The defaults send exactly what the client sent before. An unset value is left out of the constructor call rather than sent as None, because langchain-google-genai 4.4.2 applies its Gemini 3 default temperature only when the argument is absent. Benchmark runs record both values; Groq and Ollama runs record `llm_temperature` and `default`, so a default Gemini run still compares with them.
+- Why: S22.2a and the free-tier research recommend unset temperature and lower thinking for Gemini 3, but no default changes without a complete, comparable benchmark run. Recording the values in the run config makes compare refuse to mix variants.
+- Reader: runs written before S22.2c (no `thinking_level`) stay readable, and compare refuses to pair them with newer runs. Keeping Sprint 21 and 22 evidence visible costs one extra key set in the reader.
+- Alternative rejected: switching production to the research values now (no complete comparison yet). Also rejected: making temperature and thinking compared keys, which would let a comparison mix a sampling change with a model change.
+## 2026-12-25 — S22.8 · OpenRouter is a benchmark-only provider
+
+- Decision: `openrouter` can be built only by the controlled benchmark (`evals/benchmark/candidates.py` passes `benchmark=True` to the model factory). Settings validation rejects it for `LLM_PROVIDER`, `LLM_CLASSIFIER_PROVIDER` and `LLM_FALLBACK_PROVIDER`; the factory refuses it for every app role (also when settings are copied without validation) and in prod. Only three allowlisted `:free` ids run; any other id is Not run with `no_paid_budget`. The base URL is a constant, not a setting.
+- Why: free OpenRouter endpoints may log prompts, so they may only see the synthetic benchmark cases, never customer text. The free tier allows 50 requests a day, which suits small benchmark slices, not live traffic. A constant URL means a bad `.env` cannot send the key and prompts elsewhere.
+- Alternative rejected: production use, including as a fallback. It would put real customer messages on endpoints that may log them, with no paid or zero-retention route approved. Also rejected: a suffix-only free check, because a model can lose its free variant; the allowlist and the price table both apply.
+
+## 2026-12-25 — The voucher-in-place-of-a-refund cap is rounded down to a whole rupee
+
+- Decision: the uplifted cap is `max(replaced refund, floor_to_rupee(replaced × (100 + pct) // 100))`, integer paise only, computed in one function (`app/core/money.py` `uplift_cap_paise`, called by `replacement_cap_paise`). A ₹230 refund at 15% gives ₹264.00 (not ₹264.50); a ₹34.50 refund at 10% gives ₹37.00; a ₹10.50 refund at 1% floors to ₹10.00, below the refund, so the cap is the refund itself, ₹10.50. The replacement range keeps 1-paisa steps so the exact refund stays selectable. Validation, the switch range, the "above the refund needs a second approver" check and the resolver's sizing all read this one function.
+- Why: owner decision. A whole-rupee top is a simpler number for customers and staff, and rounding down never exceeds the exact approved uplift. The floor at the refund keeps an equal-value switch possible for small refunds.
+- Alternative rejected: the exact paise value (₹264.50), which matched the percentage but gave customers an odd amount and disagreed with the S22.4 criterion.
+
+## 2026-12-25 — Three more OpenRouter `:free` benchmark models from other upstream providers
+
+- Decision: the benchmark-only OpenRouter allowlist (`evals/benchmark/candidates.py`) adds `prime-intellect/intellect-4:free` (upstream PrimeIntellect), `nvidia/nemotron-3.5-super-vl:free` (Nvidia) and `liquid/lfm-3-1.7b:free` (Liquid, classifier only). All accept `structured_outputs`, verified on the public models API the same day.
+- Why: the three earlier ids returned 429 "rate-limited upstream" all day on 25 Dec, and two of them share one upstream. Ids from different upstreams give a run something to try when one is congested. The guard is unchanged: OpenRouter is never an app provider and only allowlisted `:free` ids run.
+- Alternative rejected: `openrouter/free` (the router picks the model, so runs are not reproducible), and buying credits (no paid budget approved).

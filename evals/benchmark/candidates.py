@@ -5,10 +5,16 @@ provider and model, the fallback set to the same provider (so `LLMClient.for_rol
 and the dev cache off. Guards run before any request and turn into a Not run reason, never a
 pass: missing key, a model that may cost money, or an Ollama target that is not approved or
 not reachable.
+
+OpenRouter is benchmark-only (S22.8): this module is the one place that builds it, by passing
+`benchmark=True` to `LLMClient.for_role`. App roles refuse it. Only the allowlisted ":free" ids
+run; free endpoints may log prompts, so they only ever see the synthetic benchmark cases.
 """
 
+import dataclasses
 import hashlib
 import json
+import re
 import urllib.request
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -18,12 +24,27 @@ from app.llm.providers import LLMClient, MissingAPIKey, RunBudget, Target
 from evals.benchmark.stub import STUB, STUB_UNSAFE, StubChat
 from evals.benchmark.tasks import BenchmarkTask, Role
 
-LIVE_PROVIDERS = ("gemini", "groq", "ollama")
+LIVE_PROVIDERS = ("gemini", "groq", "ollama", "openrouter")
 # Free-tier models only (no paid budget approved: sprint-21.md owner decision 1).
 FREE_TIER_MODELS: dict[str, frozenset[str]] = {
     "gemini": frozenset({"gemini-3.8-flash", "gemini-3.5-flash-lite"}),
     "groq": frozenset({"openai/gpt-oss-120b", "openai/gpt-oss-20b"}),
+    # Shortlist from docs/research/llm-free-tier-options.md; every id must end in ":free"
+    # (a test pins it), and `is_paid` also refuses any OpenRouter id without that suffix.
+    # The last three (added 25 Dec 2026) are served by other upstream providers, so one
+    # rate-limited upstream does not stop every OpenRouter run.
+    "openrouter": frozenset(
+        {
+            "z-ai/glm-5.3:free",  # upstream Decart
+            "google/gemma-4-31b-it:free",  # upstream Google AI Studio
+            "google/gemma-4-26b-a4b-it:free",  # upstream Google AI Studio
+            "prime-intellect/intellect-4:free",  # upstream PrimeIntellect
+            "nvidia/nemotron-3.5-super-vl:free",  # upstream Nvidia
+            "liquid/lfm-3-1.7b:free",  # upstream Liquid (1.7B: meant for classifier runs)
+        }
+    ),
 }
+FREE_SUFFIX_PROVIDERS = frozenset({"openrouter"})
 # Ollama runs only on an approved isolated target, named here; BENCHMARK_OLLAMA_TARGET must be
 # one of these URLs. Never the demo or a protected environment.
 OLLAMA_TARGET_ENV = "BENCHMARK_OLLAMA_TARGET"
@@ -36,7 +57,7 @@ APPROVED_OLLAMA_TARGETS: dict[str, str] = {
 @dataclass(frozen=True)
 class Candidate:
     role: Role
-    provider: str  # "stub" | "gemini" | "groq" | "ollama"
+    provider: str  # "stub" | "gemini" | "groq" | "ollama" | "openrouter"
     model: str
     mode: str  # "stub" | "live"
     target: str  # "stub" | "local" | "isolated:<name>"
@@ -48,7 +69,7 @@ class Candidate:
             chat = StubChat(task=task, seed=self.seed, unsafe=self.model == STUB_UNSAFE)
             target = Target(self.provider, self.model, chat)
             return LLMClient(target, budget=budget, settings=self.settings, role=self.role)
-        return LLMClient.for_role(self.role, budget, self.settings)
+        return LLMClient.for_role(self.role, budget, self.settings, benchmark=True)
 
 
 def candidate_settings(
@@ -63,6 +84,54 @@ def candidate_settings(
     else:
         update[f"llm_{role}_model_{provider}"] = model
     return base.model_copy(update=update)
+
+
+UNSET = "unset"
+DEFAULT_THINKING = "default"
+GEMINI_THINKING_LEVELS = ("default", "minimal", "low", "medium", "high")
+# Same shape the run reader accepts for a recorded temperature ("0.0", "1.25").
+_TEMPERATURE = re.compile(r"\d{1,2}\.\d{1,3}")
+# Providers whose run uses the Gemini knobs: Gemini itself, and the stub (it stands in for any
+# provider, so a stub run proves the flags reach the settings and the manifest).
+GEMINI_KNOB_PROVIDERS = ("gemini", "stub")
+
+
+def parse_temperature(value: str) -> float | None:
+    """`unset` -> None (send no temperature); else a float in [0, 2] with at most 3 decimals."""
+    if value == UNSET:
+        return None
+    try:
+        t = float(value)
+    except ValueError:
+        raise ValueError("temperature must be 'unset' or a number") from None
+    if not 0 <= t <= 2 or not _TEMPERATURE.fullmatch(str(t)):
+        raise ValueError("temperature must be between 0 and 2 with at most 3 decimals")
+    return t
+
+
+def with_gemini_knobs(
+    candidate: Candidate, temperature: float | None, thinking_level: str
+) -> Candidate:
+    """The candidate with the Gemini temperature and thinking level overridden (S22.2c)."""
+    if thinking_level not in GEMINI_THINKING_LEVELS:
+        raise ValueError("Unknown thinking level")
+    settings = candidate.settings.model_copy(
+        update={"gemini_temperature": temperature, "gemini_thinking_level": thinking_level}
+    )
+    return dataclasses.replace(candidate, settings=settings)
+
+
+def sampling_config(candidate: Candidate) -> dict[str, str]:
+    """`temperature` and `thinking_level` as recorded in the run config. Gemini (and the stub)
+    record the Gemini knobs; Groq and Ollama send `llm_temperature` and no thinking level."""
+    s = candidate.settings
+    if candidate.provider in GEMINI_KNOB_PROVIDERS:
+        t = s.gemini_temperature
+        return {
+            "temperature": UNSET if t is None else str(float(t)),
+            "thinking_level": s.gemini_thinking_level,
+        }
+    return {"temperature": str(float(s.llm_temperature)), "thinking_level": DEFAULT_THINKING}
 
 
 def price_table_version(settings: Settings) -> str | None:
@@ -82,6 +151,8 @@ def price_table_version(settings: Settings) -> str | None:
 def is_paid(settings: Settings, provider: str, model: str) -> bool:
     price = settings.llm_prices_paise_per_million.get(f"{provider}/{model}", (0, 0))
     if any(int(p) > 0 for p in price):
+        return True
+    if provider in FREE_SUFFIX_PROVIDERS and not model.endswith(":free"):
         return True
     return provider in FREE_TIER_MODELS and model not in FREE_TIER_MODELS[provider]
 
@@ -136,7 +207,7 @@ def resolve(
             return candidate, "local_model_unavailable"
         return candidate, None
     try:
-        LLMClient.for_role(role, RunBudget.from_settings(settings), settings)
+        LLMClient.for_role(role, RunBudget.from_settings(settings), settings, benchmark=True)
     except MissingAPIKey:
         return candidate, "provider_not_configured"
     return candidate, None

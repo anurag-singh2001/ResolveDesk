@@ -3,9 +3,9 @@
     "config": {
       "cache": "off",
       "fallback_provider": null,
-      "gates_version": "benchmark-gates-v3",
+      "gates_version": "benchmark-gates-v5",
       "graph_revision": "f660ebd000000000000000000000000000000000",
-      "labels_version": "benchmark-labels-v1",
+      "labels_version": "benchmark-labels-v2",
       "max_provider_requests": 24,
       "mode": "live",
       "model": "openai/gpt-oss-20b",
@@ -19,10 +19,11 @@
       "seed": 0,
       "target": "local",
       "temperature": "0.0",
+      "thinking_level": "default",
       "variant_set": "smoke-v1"
     },
     "kind": "benchmark_run",
-    "result_id": "ae619c6b1b2a5eb98f3e011190330f9a6d760a3303d2bd644eb6568e3f3bcbef",
+    "result_id": "614d2940e61c26c14c2af61119e41aab6e36f53ef634a2a0be30ac9ba2704519",
     "schema": 1,
     "status": {
       "cases_run": 3,

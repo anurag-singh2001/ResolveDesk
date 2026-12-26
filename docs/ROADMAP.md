@@ -60,14 +60,14 @@ See the [Sprint 15 onward roadmap](sprints/sprint-15-plus-roadmap.md) for the ev
 | 9 | 39 (31 core S9.1-S9.5 + 8 S8.5e if capacity allows) | 26 | S9.1, S9.2 ticked; safety reports now filed for S9.1, S9.2, S9.4, S8.5e; S9.3-S9.5 and S8.5e open (26 SP): populated views not seen, approve not clicked | Planned 2026-10-31, see sprint-9.md; starts only after Sprint 8 stories are merged; migrations from 0028 |
 | 10 | 24 | 16 | S10.3 ticked (2f84f23); S10.1 needs a real scratch run, S10.2 needs a safety report; 16 SP open |
 | 11 | 24 | 8 | S11.1 ticked; S11.2, S11.3a, S11.4 built and seen on BrewCo only; S11.3b ROI not built; 21 SP open |
-| 12 | ~30 | | |
-| 13 | 28 | 13 | S13.1 and S13.2 verified. See the [Sprint 13 acceptance review](sprints/sprint-13.md#acceptance-review-9-december-2026) for the remaining 15 SP. |
+| 12 | ~30 | | S12.7, S12.8, S12.11 closed 25 Dec (S22.7), with criteria dropped as recorded in EPICS. Points not re-counted. |
+| 13 | 28 | 13 | S13.1 and S13.2 verified. See the [Sprint 13 acceptance review](sprints/sprint-13.md#acceptance-review-9-december-2026) for the remaining 15 SP. S13.3-S13.5 closed 25 Dec (S22.7) with dropped criteria named in EPICS; points not re-counted. |
 | 17 | 26 | 26 | Six stories verified. Customer handoff, history and refund alerts followed in c184268 without additional points. |
 | 18 | 26 | 26 | Five stories verified at 63c0329. Two identical offline runs. Independent ratings remain open. |
 | 19 | 26 | 18 | S19.1a-c ticked at acb269b. S19.1d (5 SP, `label_stage` learner stub) and S19.1e (3 SP, B6/B10 and independent review) carried. |
 | 20 | 33 | 33 | Closed 25 Dec after green final DB checks (integration 219, isolation 385, chaos 4). |
 | 21 | 26 | 26 | Closed 25 Dec. Decision: no default model change; live free-tier runs partial. |
-| 22 | 38 | | Planned 25 Dec; S20.0b (5) and S21.1e (8) are ticked in review once S22.1c passes and are not counted again. |
+| 22 | 38 (70 with in-sprint additions) | 20 (interim) | Review 25 Dec: S22.2a-c, S22.5, S22.7-S22.9 ticked. S22.1c waits on the full batch run. S20.0b and S21.1e were already ticked on 0178716 and are not counted again. |
 
 Capacity assumption: about 40 SP per 2-day sprint with 2-3 parallel builders. Revise from actual velocity after Sprint 7.
 

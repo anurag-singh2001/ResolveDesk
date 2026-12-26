@@ -4,7 +4,8 @@ name: Coffee chain
 version: 1
 vocabulary: {location: outlet, order: order, customer: guest}
 order_sources: [pos, pickup_app]
-fulfilment_kinds: {pos: counter, pickup_app: pickup}
+# swiggy/zomato: orders placed through a third-party delivery app (aggregator_order_sources).
+fulfilment_kinds: {pos: counter, pickup_app: pickup, swiggy: delivery, zomato: delivery}
 issue_categories:
   - status_question
   - wrong_order

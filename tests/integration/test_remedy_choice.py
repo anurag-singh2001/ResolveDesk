@@ -22,7 +22,7 @@ from app.core.models import (
     Transaction,
     User,
 )
-from app.core.money import percent_of, plus_percent
+from app.core.money import percent_of, uplift_cap_paise
 from app.core.settings_resolver import tenant_pack
 from app.core.tenancy import tenant_id_for
 from app.core.verticals import RemedyOptions, load_pack
@@ -124,7 +124,7 @@ def test_options_are_computed_by_code_with_timing_from_settings(api, ctx, app_en
     refund_cap = percent_of(ctx["total"], facts.settings["refund_max_percent"])
     refund_cap = max(0, refund_cap - facts.refunded_paise)
     refund_cap = min(refund_cap, by_kind["refund"]["amount_paise"])  # the refund offered
-    bonus = plus_percent(refund_cap, facts.settings.get("voucher_uplift_max_pct", 0))
+    bonus = uplift_cap_paise(refund_cap, facts.settings.get("voucher_uplift_max_pct", 0))
     assert by_kind["voucher"]["amount_paise"] <= bonus
     assert (by_kind["voucher"]["approval"] == "instant") == (
         by_kind["voucher"]["amount_paise"] <= min(cap, refund_cap)

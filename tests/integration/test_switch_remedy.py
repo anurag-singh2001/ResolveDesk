@@ -23,7 +23,7 @@ from app.core.models import (
     Transaction,
     User,
 )
-from app.core.money import percent_of, plus_percent
+from app.core.money import percent_of, uplift_cap_paise
 from app.core.tenancy import load_context, tenant_id_for
 from app.engine.approvals import (
     AlreadyDecided,
@@ -765,7 +765,7 @@ def _bound(settings, refund_cap, uplifts_used=0):
     pct = settings.get("voucher_uplift_max_pct", 0)
     if uplifts_used >= settings.get("voucher_uplift_max_per_90d", 0):
         pct = 0
-    return min(settings["voucher_max_paise"], SMALL_ORDER_PAISE, plus_percent(refund_cap, pct))
+    return min(settings["voucher_max_paise"], SMALL_ORDER_PAISE, uplift_cap_paise(refund_cap, pct))
 
 
 def _pending_refund(sw, settings):

@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeAll, describe, expect, it } from "vitest";
-import type { MetricGroup, MetricPoint, MetricsResponse, Role } from "../api/types";
+import type { GroupSummary, MetricGroup, MetricPoint, MetricsResponse, Role, SampleMetric } from "../api/types";
 import { formatBp, bucketLabel, timezoneLabel } from "../lib/dashboard";
 import { formatPaise, formatPaiseShort } from "../lib/money";
 import { makeMe, mockFetch, renderApp, seedSession } from "../test/utils";
@@ -36,12 +36,35 @@ function point(over: Partial<MetricPoint> = {}): MetricPoint {
   };
 }
 
-function response(groups: MetricGroup[]): MetricsResponse {
-  return { granularity: "day", timezone: "Asia/Kolkata", start: "2026-03-01", end: "2026-03-30", decision_sla_minutes: 240, groups };
+const UNKNOWN: SampleMetric = { state: "unknown", numerator: null, denominator: null, percent_tenths: null, label: "Unknown" };
+
+function summary(over: Partial<GroupSummary> = {}): GroupSummary {
+  return {
+    cases_opened: 4,
+    cases_by_category: {},
+    orders: 10,
+    revenue_paise: 999900,
+    remedy_spend_paise: 128450,
+    remedy_share_tenths: 128,
+    remedy_share_label: "12.8%",
+    ai_accuracy: UNKNOWN,
+    sla_met: UNKNOWN,
+    repeat_rate: UNKNOWN,
+    ...over,
+  };
 }
 
-const A = { id: "g-a", name: "Alpha", points: [point()] };
-const B = { id: "g-b", name: "Beta", points: [point({ cases_opened: 2, orders: 3, remedy_spend_paise: 700, revenue_paise: 30000 })] };
+function group(id: string | null, name: string, points: MetricPoint[], over: Partial<GroupSummary> = {}): MetricGroup {
+  return { id, name, points, summary: summary(over) };
+}
+
+function response(groups: MetricGroup[]): MetricsResponse {
+  return { granularity: "day", timezone: "Asia/Kolkata", start: "2026-03-01", end: "2026-03-30", decision_sla_minutes: 240, min_sample: 30, groups };
+}
+
+const A = group("g-a", "Alpha", [point()]);
+const B = group("g-b", "Beta", [point({ cases_opened: 2, orders: 3, remedy_spend_paise: 700, revenue_paise: 30000 })]);
+const ALL = () => group(null, "All", [point()]);
 
 function mockMetrics(role: Role, pick: (url: URL) => { status?: number; body?: unknown }) {
   seedSession();
@@ -81,7 +104,7 @@ describe("dashboard formatting", () => {
 
 describe("dashboard page", () => {
   it.each<Role>(["hq_owner", "franchisee_owner", "location_manager"])("%s gets the dashboard in the nav and the charts", async (role) => {
-    mockMetrics(role, () => ({ body: response([{ id: null, name: "All", points: [point()] }]) }));
+    mockMetrics(role, () => ({ body: response([ALL()]) }));
     renderApp("/dashboard");
     expect(await screen.findByRole("heading", { name: "Remedy spend" })).toBeInTheDocument();
     expect(within(screen.getByTestId("side-nav")).getByRole("link", { name: "Dashboard" })).toBeInTheDocument();
@@ -93,7 +116,7 @@ describe("dashboard page", () => {
   });
 
   it("shows money in rupees from paise and null as no data, not zero", async () => {
-    mockMetrics("hq_owner", () => ({ body: response([{ id: null, name: "All", points: [point()] }]) }));
+    mockMetrics("hq_owner", () => ({ body: response([ALL()]) }));
     renderApp("/dashboard");
     await screen.findByRole("heading", { name: "Remedy spend" });
     const remedy = within(screen.getByTestId("table-remedy"));
@@ -109,7 +132,7 @@ describe("dashboard page", () => {
   it("lets an HQ owner drill from all scope to a brand to a location, asking the server each time", async () => {
     const { urls } = mockMetrics("hq_owner", (url) => {
       const gb = url.searchParams.get("group_by");
-      if (gb === "none") return { body: response([{ id: null, name: "All", points: [point()] }]) };
+      if (gb === "none") return { body: response([ALL()]) };
       if (gb === "brand") return { body: response([A, B]) };
       return { body: response([A, B]) };
     });
@@ -127,7 +150,7 @@ describe("dashboard page", () => {
 
   it("shows a single-location caller one row with nothing to drill into", async () => {
     mockMetrics("location_manager", (url) =>
-      url.searchParams.get("group_by") === "none" ? { body: response([{ id: null, name: "All", points: [point()] }]) } : { body: response([A]) },
+      url.searchParams.get("group_by") === "none" ? { body: response([ALL()]) } : { body: response([A]) },
     );
     renderApp("/dashboard");
     const region = await screen.findByRole("region", { name: "By location" });
@@ -136,7 +159,7 @@ describe("dashboard page", () => {
   });
 
   it("starts long periods weekly, and a person can still choose daily", async () => {
-    const { urls } = mockMetrics("franchisee_owner", () => ({ body: response([{ id: null, name: "All", points: [point()] }]) }));
+    const { urls } = mockMetrics("franchisee_owner", () => ({ body: response([ALL()]) }));
     renderApp("/dashboard");
     await screen.findByRole("heading", { name: "Remedy spend" });
     await userEvent.selectOptions(screen.getByLabelText("Period"), "180");
@@ -146,7 +169,7 @@ describe("dashboard page", () => {
   });
 
   it("sends the day/week and period choices to the server", async () => {
-    const { urls } = mockMetrics("franchisee_owner", () => ({ body: response([{ id: null, name: "All", points: [point()] }]) }));
+    const { urls } = mockMetrics("franchisee_owner", () => ({ body: response([ALL()]) }));
     renderApp("/dashboard");
     await screen.findByRole("heading", { name: "Remedy spend" });
     await userEvent.click(screen.getByRole("button", { name: "Week" }));
@@ -156,10 +179,13 @@ describe("dashboard page", () => {
 
   it("shows an empty state when nothing happened", async () => {
     mockMetrics("hq_owner", () => ({
-      body: response([{ id: null, name: "All", points: [point({ cases_opened: 0, orders: 0, remedy_spend_paise: 0, revenue_paise: 0, decisions: 0 })] }]),
+      body: response([group(null, "All", [point({ cases_opened: 0, orders: 0, remedy_spend_paise: 0, revenue_paise: 0, decisions: 0 })], { orders: 0, revenue_paise: 0, remedy_spend_paise: 0, cases_opened: 0, remedy_share_tenths: null, remedy_share_label: null })]),
     }));
     renderApp("/dashboard");
-    expect(await screen.findByText("No activity in this period")).toBeInTheDocument();
+    expect(await screen.findByText("No orders in this period")).toBeInTheDocument();
+    expect(screen.getByText(/Try a longer range/)).toBeInTheDocument();
+    expect(screen.queryByText("0.0%")).not.toBeInTheDocument();
+    expect(screen.queryByText("₹0.00")).not.toBeInTheDocument();
   });
 
   it("shows a plain message for 403 and an error for 500", async () => {
@@ -172,5 +198,69 @@ describe("dashboard page", () => {
     mockMetrics("customer", () => ({ body: response([]) }));
     renderApp("/dashboard");
     expect(await screen.findByText("Page not found")).toBeInTheDocument();
+  });
+});
+
+describe("dashboard sample sizes and ops view (S22)", () => {
+  const measured = (num: number, n: number): SampleMetric => ({ state: "measured", numerator: num, denominator: n, percent_tenths: Math.floor((num * 2000 + n) / (2 * n)), label: "" });
+  const low = (num: number, n: number): SampleMetric => ({ state: "low_sample", numerator: num, denominator: n, percent_tenths: null, label: `n=${n}, too few` });
+
+  it("shows n beside a measured rate and 'too few' under the floor, per bucket and for the window", async () => {
+    const points = [
+      point({ bucket_start: "2026-03-09", ai_decided: 42, ai_overridden: 4, ai_accuracy_bp: 9048 }),
+      point({ bucket_start: "2026-03-10", ai_decided: 12, ai_overridden: 0, ai_accuracy_bp: 10000 }),
+    ];
+    mockMetrics("hq_owner", () => ({ body: response([group(null, "All", points, { ai_accuracy: measured(50, 54), sla_met: low(3, 12) })]) }));
+    renderApp("/dashboard");
+    await screen.findByRole("heading", { name: "AI accuracy" });
+    const table = within(screen.getByTestId("table-ai"));
+    expect(table.getByText("90.48% (n = 42)")).toBeInTheDocument();
+    expect(table.getByText("Too few cases to judge (n = 12)")).toBeInTheDocument();
+    expect(table.queryByText("100.00%")).not.toBeInTheDocument();
+    expect(screen.getByTestId("rate-AI accuracy")).toHaveTextContent("92.6% (n = 54)");
+    expect(screen.getByTestId("rate-Decisions within SLA")).toHaveTextContent("Too few cases to judge (n = 12)");
+    expect(screen.getByTestId("rate-Decisions within SLA")).not.toHaveTextContent("%");
+  });
+
+  it("shows complaint categories by location and remedy share from the server", async () => {
+    mockMetrics("hq_owner", (url) => {
+      if (url.searchParams.get("group_by") === "location")
+        return {
+          body: response([
+            group("g-a", "Alpha", [point()], { cases_by_category: { late_delivery: 3, missing_item: 1 }, remedy_share_tenths: 23, remedy_share_label: "2.3%" }),
+            group("g-b", "Beta", [point()], { cases_by_category: { late_delivery: 2 }, orders: 0, revenue_paise: 0, remedy_share_tenths: null, remedy_share_label: null }),
+          ]),
+        };
+      return { body: response([group(null, "All", [point()], { remedy_spend_paise: 2300, revenue_paise: 100000, remedy_share_tenths: 23, remedy_share_label: "2.3%" })]) };
+    });
+    renderApp("/dashboard");
+    const panel = within(await screen.findByTestId("ops-panel"));
+    expect(panel.getByTestId("remedy-share")).toHaveTextContent("2.3%");
+    expect(panel.getByTestId("remedy-share")).toHaveTextContent("₹23.00 of ₹1,000.00");
+    expect(panel.getByRole("columnheader", { name: "Late delivery" })).toBeInTheDocument();
+    const beta = panel.getByRole("row", { name: /Beta/ });
+    expect(within(beta).getByText("No orders")).toBeInTheDocument();
+    expect(within(beta).queryByText("0.0%")).not.toBeInTheDocument();
+  });
+
+  it("says so when the per-location breakdown fails, instead of an empty table", async () => {
+    mockMetrics("hq_owner", (url) =>
+      url.searchParams.get("group_by") === "location"
+        ? { status: 500, body: { detail: "boom" } }
+        : { body: response([ALL()]) },
+    );
+    renderApp("/dashboard");
+    const panel = within(await screen.findByTestId("ops-panel"));
+    expect(await panel.findByTestId("ops-rows-note")).toHaveTextContent("Couldn't load the per-location breakdown");
+    expect(panel.queryByRole("table")).not.toBeInTheDocument();
+  });
+
+  it("gives the ops view its own empty state when the window has no orders", async () => {
+    mockMetrics("location_manager", () => ({
+      body: response([group(null, "All", [point({ orders: 0, revenue_paise: 0 })], { orders: 0, revenue_paise: 0, cases_opened: 0, remedy_spend_paise: 0, remedy_share_tenths: null, remedy_share_label: null })]),
+    }));
+    renderApp("/dashboard");
+    expect(await screen.findByTestId("ops-empty")).toHaveTextContent("No orders in this period. Try a longer range.");
+    expect(within(screen.getByTestId("ops-panel")).queryByText(/%/)).not.toBeInTheDocument();
   });
 });

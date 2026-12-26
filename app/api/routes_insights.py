@@ -17,7 +17,9 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_clock, get_tenant_context, not_found, tenant_db
 from app.core.business_time import DEFAULT_TIMEZONE
+from app.core.eval_results import MIN_SAMPLE, metric
 from app.core.models import Brand, Location
+from app.core.money import format_tenths_percent, share_tenths
 from app.core.tenancy import TenantContext
 from app.modules.growth.signals import LOOKBACK_DAYS, repeat_counts
 
@@ -45,6 +47,9 @@ class OutletInsight(BaseModel):
     median_decision_minutes: float | None
     orders: int
     repeat_rate_bp: int | None  # basis points of orders that were repeats; None with no orders
+    # Below this many orders the repeat rate reads "too few to judge", never a percentage. The
+    # same floor /insights/metrics returns; sent per row so the list response keeps its shape.
+    min_sample: int = MIN_SAMPLE
 
 
 # Cases (and so their proposals) belong to a location through their order. A case or refund
@@ -120,6 +125,7 @@ def outlet_insights(
                 median_decision_minutes=round(float(d.median_min), 1) if d else None,
                 orders=orders,
                 repeat_rate_bp=round(repeats * 10000 / orders) if orders else None,
+                min_sample=MIN_SAMPLE,
             )
         )
     return out
@@ -164,10 +170,39 @@ class MetricPoint(BaseModel):
     ai_accuracy_bp: int | None  # basis points of AI proposals staff did not override
 
 
+class SampleMetric(BaseModel):
+    """A rate with its sample size, in the S20 quality-view convention (eval_results.metric):
+    measured, zero, low_sample (n < MIN_SAMPLE, no percentage), unknown (n = 0), not_applicable."""
+
+    state: Literal["measured", "zero", "low_sample", "unknown", "not_applicable"]
+    numerator: int | None
+    denominator: int | None
+    percent_tenths: int | None
+    label: str
+
+
+class GroupSummary(BaseModel):
+    """Window totals for one group, summed from integer counters on the server (S22 ops view)."""
+
+    cases_opened: int
+    cases_by_category: dict[str, int]
+    orders: int
+    revenue_paise: int
+    remedy_spend_paise: int
+    # Remedy spend as a share of revenue in tenths of a percent (23 = 2.3%); None with no
+    # revenue, so an empty window never shows 0%.
+    remedy_share_tenths: int | None
+    remedy_share_label: str | None
+    ai_accuracy: SampleMetric
+    sla_met: SampleMetric
+    repeat_rate: SampleMetric
+
+
 class MetricGroup(BaseModel):
     id: uuid.UUID | None
     name: str
     points: list[MetricPoint]
+    summary: GroupSummary
 
 
 class MetricsResponse(BaseModel):
@@ -176,6 +211,7 @@ class MetricsResponse(BaseModel):
     start: date
     end: date
     decision_sla_minutes: int
+    min_sample: int  # below this many cases a rate is "too few to judge", never a percentage
     groups: list[MetricGroup]
 
 
@@ -256,6 +292,34 @@ _M_AI = (
 
 def _bp(part: int, whole: int) -> int | None:
     return round(part * 10000 / whole) if whole else None
+
+
+def summarise(points: list[MetricPoint], sla_met: int) -> GroupSummary:
+    """Window totals from per-bucket integer counters. Rates are recomputed from summed
+    numerators and denominators (never averaged), and carry their sample size."""
+    cats: dict[str, int] = {}
+    for p in points:
+        for k, v in p.cases_by_category.items():
+            cats[k] = cats.get(k, 0) + v
+    orders = sum(p.orders for p in points)
+    revenue = sum(p.revenue_paise for p in points)
+    spend = sum(p.remedy_spend_paise for p in points)
+    decisions = sum(p.decisions for p in points)
+    ai_n = sum(p.ai_decided for p in points)
+    ai_over = sum(p.ai_overridden for p in points)
+    share = share_tenths(spend, revenue)
+    return GroupSummary(
+        cases_opened=sum(p.cases_opened for p in points),
+        cases_by_category=dict(sorted(cats.items())),
+        orders=orders,
+        revenue_paise=revenue,
+        remedy_spend_paise=spend,
+        remedy_share_tenths=share,
+        remedy_share_label=None if share is None else format_tenths_percent(share),
+        ai_accuracy=SampleMetric(**metric(ai_n - ai_over, ai_n, True)),
+        sla_met=SampleMetric(**metric(sla_met, decisions, True)),
+        repeat_rate=SampleMetric(**metric(sum(p.repeat_orders for p in points), orders, True)),
+    )
 
 
 @router.get("/metrics")
@@ -380,10 +444,12 @@ def metrics(
     groups = []
     for g, name in group_rows:
         points = []
+        sla_met = 0
         for bk in buckets:
             s = acc[(g, bk)]
             orders, revenue, repeats = s["o"]
             ai_n, ai_over = s["a"]
+            sla_met += s["d"][2]
             points.append(
                 MetricPoint(
                     bucket_start=bk,
@@ -407,12 +473,15 @@ def metrics(
                     ai_accuracy_bp=_bp(ai_n - ai_over, ai_n),
                 )
             )
-        groups.append(MetricGroup(id=g, name=name, points=points))
+        groups.append(
+            MetricGroup(id=g, name=name, points=points, summary=summarise(points, sla_met))
+        )
     return MetricsResponse(
         granularity=granularity,
         timezone=DEFAULT_TIMEZONE,
         start=start,
         end=end,
         decision_sla_minutes=DECISION_SLA_MINUTES,
+        min_sample=MIN_SAMPLE,
         groups=groups,
     )

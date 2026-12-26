@@ -15,9 +15,10 @@ import {
 import { api } from "../api/endpoints";
 import type { MetricGroup, MetricPoint, MetricsResponse } from "../api/types";
 import { Card, EmptyState, ErrorState, Loading, PageHeader, cx, numClass, tableClass, tableWrapClass, tdClass, thClass } from "../components/ui";
-import { NO_DATA, bucketLabel, formatBp, formatBpShort, formatMinutes, hasActivity, timezoneLabel, totalsOf } from "../lib/dashboard";
+import { DEFAULT_MIN_SAMPLE, NO_DATA, NO_ORDERS, bucketLabel, bucketRateText, formatBp, formatBpShort, formatMinutes, hasActivity, plottedRate, timezoneLabel, totalsOf } from "../lib/dashboard";
 import { formatPaise, formatPaiseShort } from "../lib/money";
 import { useApi } from "../lib/useApi";
+import { OpsPanel } from "./OpsPanel";
 
 const PERIODS = [7, 14, 30, 90, 180, 366];
 
@@ -27,6 +28,7 @@ interface SeriesDef {
   key: string;
   label: string;
   color: string; // CSS variable, stepped for dark mode in index.css
+  nKey?: keyof MetricPoint; // for a rate: the count it was measured on (its sample size)
 }
 
 interface ChartDef {
@@ -47,6 +49,9 @@ const S2 = "var(--viz-2)";
 function chartsFor(res: MetricsResponse): ChartDef[] {
   const plain = (n: number | null) => (n === null ? NO_DATA : String(n));
   const sla = res.decision_sla_minutes;
+  const floor = res.min_sample ?? DEFAULT_MIN_SAMPLE;
+  const unit = res.granularity === "week" ? "Weeks" : "Days";
+  const gap = `${unit} with fewer than ${floor} cases are not plotted.`;
   return [
     { id: "cases", title: "Cases opened", kind: "bar", series: [{ key: "cases_opened", label: "Cases opened", color: S1 }], format: plain, tick: String },
     {
@@ -74,9 +79,9 @@ function chartsFor(res: MetricsResponse): ChartDef[] {
     {
       id: "sla",
       title: "Decisions within SLA",
-      hint: `Share decided within ${sla} minutes.`,
+      hint: `Share decided within ${sla} minutes. ${gap}`,
       kind: "line",
-      series: [{ key: "sla_met_bp", label: "Within SLA", color: S1 }],
+      series: [{ key: "sla_met_bp", label: "Within SLA", color: S1, nKey: "decisions" }],
       format: formatBp,
       tick: formatBpShort,
       domain: [0, 10000],
@@ -84,9 +89,9 @@ function chartsFor(res: MetricsResponse): ChartDef[] {
     {
       id: "repeat",
       title: "Repeat rate",
-      hint: "Share of orders that were repeats.",
+      hint: `Share of orders that were repeats. ${gap.replace("cases", "orders")}`,
       kind: "line",
-      series: [{ key: "repeat_rate_bp", label: "Repeat rate", color: S1 }],
+      series: [{ key: "repeat_rate_bp", label: "Repeat rate", color: S1, nKey: "orders" }],
       format: formatBp,
       tick: formatBpShort,
       domain: [0, 10000],
@@ -94,9 +99,9 @@ function chartsFor(res: MetricsResponse): ChartDef[] {
     {
       id: "ai",
       title: "AI accuracy",
-      hint: "Share of AI proposals staff did not override.",
+      hint: `Share of AI proposals staff did not override. ${gap}`,
       kind: "line",
-      series: [{ key: "ai_accuracy_bp", label: "AI accuracy", color: S1 }],
+      series: [{ key: "ai_accuracy_bp", label: "AI accuracy", color: S1, nKey: "ai_decided" }],
       format: formatBp,
       tick: formatBpShort,
       domain: [0, 10000],
@@ -106,11 +111,33 @@ function chartsFor(res: MetricsResponse): ChartDef[] {
   ];
 }
 
-function rowsOf(points: MetricPoint[], granularity: "day" | "week"): Row[] {
-  return points.map((p) => ({ ...(p as unknown as Row), label: bucketLabel(p.bucket_start, granularity) }));
+const RATE_N: Record<string, keyof MetricPoint> = { sla_met_bp: "decisions", repeat_rate_bp: "orders", ai_accuracy_bp: "ai_decided" };
+
+/** Chart rows. A rate under the sample floor is plotted as a gap; its raw value stays for the
+ * table and tooltip, which show "too few to judge" with the count instead of a percentage. */
+function rowsOf(points: MetricPoint[], granularity: "day" | "week", floor: number): Row[] {
+  return points.map((p) => {
+    const row: Row = { ...(p as unknown as Row), label: bucketLabel(p.bucket_start, granularity) };
+    for (const [key, nKey] of Object.entries(RATE_N)) {
+      const bp = p[key as keyof MetricPoint] as number | null;
+      row[`${key}__raw`] = bp;
+      row[key] = plottedRate(bp, p[nKey] as number, floor);
+    }
+    return row;
+  });
 }
 
-function ChartCard({ def, rows }: { def: ChartDef; rows: Row[] }) {
+/** One cell's text: a rate carries its sample size; other series use the chart's format. */
+function cellText(def: ChartDef, s: SeriesDef, r: Row, floor: number): string {
+  if (s.nKey) {
+    const raw = r[`${s.key}__raw`];
+    return bucketRateText(typeof raw === "number" ? raw : null, Number(r[s.nKey] ?? 0), floor);
+  }
+  const v = r[s.key];
+  return def.format(typeof v === "number" ? v : null);
+}
+
+function ChartCard({ def, rows, floor }: { def: ChartDef; rows: Row[]; floor: number }) {
   const axis = { fill: "var(--muted-foreground)", fontSize: 11 };
   const common = { data: rows, margin: { top: 8, right: 8, bottom: 0, left: 0 } };
   const parts = [
@@ -121,7 +148,11 @@ function ChartCard({ def, rows }: { def: ChartDef; rows: Row[] }) {
       key="t"
       cursor={{ stroke: "var(--border)" }}
       contentStyle={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 8, color: "var(--foreground)", fontSize: 12 }}
-      formatter={(v: unknown, name: string) => [def.format(typeof v === "number" ? v : null), name]}
+      formatter={(v: unknown, name: string, item: { dataKey?: unknown; payload?: Row }) => {
+        const s = def.series.find((x) => x.key === item?.dataKey);
+        if (s?.nKey && item.payload) return [cellText(def, s, item.payload, floor), name];
+        return [def.format(typeof v === "number" ? v : null), name];
+      }}
     />,
     def.series.length > 1 ? <Legend key="l" /> : null,
   ];
@@ -194,10 +225,9 @@ function ChartCard({ def, rows }: { def: ChartDef; rows: Row[] }) {
               {rows.map((r) => (
                 <tr key={String(r.bucket_start)}>
                   <th scope="row" className={`${tdClass} text-left font-normal`}>{String(r.label)}</th>
-                  {def.series.map((s) => {
-                    const v = r[s.key];
-                    return <td key={s.key} className={`${tdClass} ${numClass} text-right`}>{def.format(typeof v === "number" ? v : null)}</td>;
-                  })}
+                  {def.series.map((s) => (
+                    <td key={s.key} className={`${tdClass} ${numClass} text-right`}>{cellText(def, s, r, floor)}</td>
+                  ))}
                 </tr>
               ))}
             </tbody>
@@ -366,9 +396,26 @@ export function DashboardPage() {
       ) : main.error ? (
         <ErrorState error={main.error} onRetry={main.reload} />
       ) : !res || !hasActivity(res) ? (
-        <EmptyState title="No activity in this period">Try a longer period, or another location.</EmptyState>
+        <EmptyState title={NO_ORDERS}>Try a longer range, or another location.</EmptyState>
       ) : (
         <div className="space-y-6">
+          {res.groups[0] && (
+            <OpsPanel
+              total={res.groups[0].summary}
+              rows={locationId ? [{ ...res.groups[0], name: locationName }] : (byLocation.data?.groups ?? [])}
+              days={days}
+              slaMinutes={res.decision_sla_minutes}
+              rowsNote={
+                locationId
+                  ? null
+                  : byLocation.error
+                    ? "Couldn't load the per-location breakdown. Refresh to try again."
+                    : byLocation.loading
+                      ? "Loading locations…"
+                      : null
+              }
+            />
+          )}
           {byBrand.data && byBrand.data.groups.length > 0 && (
             <BreakdownTable title="By brand" groups={byBrand.data.groups} onPick={(g) => g.id && set({ brand: g.id, bname: g.name, location: null, lname: null })} />
           )}
@@ -377,7 +424,7 @@ export function DashboardPage() {
           )}
           <div className="grid gap-4 lg:grid-cols-2">
             {chartsFor(res).map((def) => (
-              <ChartCard key={def.id} def={def} rows={rowsOf(series, res.granularity)} />
+              <ChartCard key={def.id} def={def} rows={rowsOf(series, res.granularity, res.min_sample ?? DEFAULT_MIN_SAMPLE)} floor={res.min_sample ?? DEFAULT_MIN_SAMPLE} />
             ))}
           </div>
         </div>

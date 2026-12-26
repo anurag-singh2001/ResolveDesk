@@ -37,6 +37,20 @@ BrewCo only.
 Before showing the timeout or the growth verdict, rehearse once. Reset the Demo controls clock
 afterwards.
 
+**Preflight: `make demo-check`** (`uv run python -m scripts.demo_check`). Run it on demo morning
+and after every rehearsal. It reads each business in a READ ONLY transaction as the app role and
+prints one PASS/WARN/FAIL row per check with a fix hint; exit code 1 on any FAIL.
+
+| Check | FAIL or WARN means | Fix |
+| --- | --- | --- |
+| data freshness | no real orders in the last 30 days (views empty) or the newest is old | use a demo DB seeded with recent dates (owner decision); never reseed the shared one |
+| unused late / missing-item order | the demo customers have no order without a case (WARN: no spare). Delivery-app orders do not count (the app refunds them); an info row lists them apart | another demo customer; `scripts.seed_missing_item_orders` for missing items |
+| growth signal | growth flag on but no location flagged by the repeat-rate signal now (WARN); N/A when the flag is off | `make demo-refresh` |
+| fair use (30 days) | a demo customer is at (FAIL) or one below (WARN) the fair-use limit | rehearse with the other customer; grants age out after 30 days |
+| stuck cases | cases running past the run TTL, or refunds `unknown`/`pending_reconciliation` | `make sweep` |
+| chaos and clock | always WARN in dev: the state lives in the API process | Demo controls → Reset, or restart the API |
+| LLM config | a role's provider has no key (never printed) | set it in `.env`; `make demo-check ARGS=--probe` to call each provider once |
+
 ## Reset
 
 | Goal | Command |
@@ -44,6 +58,7 @@ afterwards.
 | Finish or reconcile interrupted payouts | `make sweep` (or Demo controls → Run sweeper) |
 | Clear mock provider records | delete `var/mock_state.json` and restart the API |
 | Reload tenant settings/policies only | `make refresh` (dev) |
+| Bring demo orders up to today (additive, dev only) | `make demo-refresh` |
 | Reload all demo data (destructive) | `make seed TENANT=all` |
 | Simulated clock back to now | Demo controls → Reset clock (Reset demo there is disabled on purpose; use `make seed`) |
 | Retention job | `make retention` (dry run, counts only); `make retention APPLY=1` redacts |
@@ -55,6 +70,25 @@ orders instead. Add them with `APP_ENV=dev uv run python -m scripts.seed_missing
 with external references starting `DMISS-`, for every tenant folder. It creates no cases,
 proposals or money movement, and running it again skips rows that already exist. Never approve
 the completed read-only demo order `DEMO-BELL-01`.
+
+**Before a demo, run `make demo-refresh`.** The seeded history ends on a fixed date, so the 30-day
+views (Insights, the default Dashboard period) would otherwise be empty. The script
+(`scripts/seed_recent_activity.py`, dev only, refuses with `CI` set) only adds rows:
+
+- Recent orders from the day after the newest history order up to now, at most 45 days, made by
+  the simulator for existing customers with the same volumes and planted problems. Order numbers
+  start `RCT<yymmdd>-`. The planted repeat drop covers the last 21 days, so the growth signal
+  still fires; the script prints the repeat-rate reading for each planted location.
+- Six delivery-app orders (`AGG-001` to `AGG-006`) for the demo customers through the sources in
+  the `aggregator_order_sources` setting (Swiggy, Zomato): late, missing item and wrong item. A
+  report on one gives a voucher or goes to a person, never a refund.
+
+A second run the same day inserts nothing; a run on a later day adds only the new days. The window
+is tracked by date, so once today has orders the rest of today is not filled later: refresh once on
+demo morning. The six delivery-app orders keep the dates of their first run, so an old refresh can
+leave them outside a complaint window; use a fresh `AGG-` order or a recent one instead. It
+creates no cases, proposals or money movement and never updates or deletes a row. Run it after
+`seed_missing_item_orders` or before, in any order: `DMISS-` and `AGG-` orders never move the window.
 
 ## Tests
 
@@ -178,6 +212,38 @@ Ollama only. A paid run needs an owner decision recorded in `docs/DECISIONS.md` 
 provider hits a free-tier limit, the runner stops it and labels the result partial. A comparison
 with partial or mismatched runs is refused. Example:
 `RESOLVEDESK_BENCHMARK_LIVE=1 APP_ENV=dev uv run python -m evals.benchmark run .test-runs/bench --live --role classifier --provider groq`.
+
+**Gemini temperature and thinking (S22.2c).** `--temperature unset|<0-2>` and
+`--thinking-level default|minimal|low|medium|high` change the Gemini client for that run only and
+are recorded in the run config (`temperature`, `thinking_level`). They work with `--provider gemini`
+or `--stub` and are refused for Groq and Ollama. Runs that differ in either value are not compared.
+Production reads `GEMINI_TEMPERATURE` (default `0.0`; `unset` sends none) and
+`GEMINI_THINKING_LEVEL` (default `default`, which sends none). The defaults keep the pre-S22.2c
+client, and changing them is an owner decision.
+### OpenRouter (benchmark only, synthetic data)
+
+OpenRouter is a benchmark candidate, never an app provider (S22.8). The app refuses it as
+`LLM_PROVIDER`, `LLM_CLASSIFIER_PROVIDER` or `LLM_FALLBACK_PROVIDER`: settings fail validation at
+startup, and the model factory refuses it for any app role and in prod. Only
+`python -m evals.benchmark ... --provider openrouter` can build it.
+
+- **Privacy.** Free OpenRouter endpoints may log prompts. They see only the synthetic benchmark
+  cases. Never point them at real customer text, tenant data or the demo database.
+- **Key.** Set `OPENROUTER_API_KEY` in your local `.env`. Without it the run is recorded Not run
+  with reason `provider_not_configured`. `OPENROUTER_HTTP_REFERER` and `OPENROUTER_APP_TITLE` are
+  optional attribution headers.
+- **Models.** Only the allowlisted free ids run: `z-ai/glm-5.3:free`,
+  `google/gemma-4-31b-it:free`, `prime-intellect/intellect-4:free` and
+  `nvidia/nemotron-3.5-super-vl:free` (main), `google/gemma-4-26b-a4b-it:free` and
+  `liquid/lfm-3-1.7b:free` (classifier). They come from different upstream providers, so when one
+  answers 429 "rate-limited upstream", try a model from another. Any other
+  id, including one without `:free`, is Not run with `no_paid_budget`. Change the list only in
+  `evals/benchmark/candidates.py`, with a recorded decision.
+- **Limit.** The free tier allows 50 requests a day without credits. Use `--variant-set smoke-v1`
+  or split `core-v1` across days. A run that hits the limit is labelled partial.
+
+Example:
+`RESOLVEDESK_BENCHMARK_LIVE=1 APP_ENV=dev uv run python -m evals.benchmark run .test-runs/bench --live --role main --provider openrouter --model z-ai/glm-5.3:free --variant-set smoke-v1`.
 
 ### Scenario lab (S10.1)
 

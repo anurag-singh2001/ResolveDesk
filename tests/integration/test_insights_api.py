@@ -88,6 +88,16 @@ def test_metrics_are_integers_and_consistent(api, seeded_history, tenant):
             assert type(r["repeat_rate_bp"]) is int and 0 <= r["repeat_rate_bp"] <= 10000
 
 
+def test_outlets_carry_the_same_sample_floor_as_metrics(api, seeded_history, tenant):
+    """The Insights page reads its "too few to judge" floor from the server (S22)."""
+    cfg = seeded_history[tenant.name]
+    headers = login(api, cfg.slug, _hq(cfg))
+    rows = api.get("/insights/outlets", headers=headers).json()
+    floor = api.get("/insights/metrics", headers=headers).json()["min_sample"]
+    assert rows
+    assert {r["min_sample"] for r in rows} == {floor}
+
+
 @pytest.mark.parametrize("flag_role", ["hq_owner", "location_manager", "customer"])
 def test_me_reports_the_growth_flag(api, seeded, tenant, flag_role):
     cfg = seeded[tenant.name]

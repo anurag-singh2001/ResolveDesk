@@ -3,7 +3,7 @@ TENANT ?= all
 SEED ?= 42
 T ?=
 
-.PHONY: up down db-check migrate refresh seed sweep retention api flight test test-tenant test-isolation test-chaos eval lint ui llm-smoke web web-install web-build web-test
+.PHONY: up down db-check migrate refresh seed sweep retention api flight test test-tenant test-isolation test-chaos eval lint ui llm-smoke demo-check web web-install web-build web-test
 
 db-check:
 	uv run python -m scripts.db_check
@@ -33,6 +33,12 @@ sweep:
 
 seed:
 	uv run python -m scripts.seed $(TENANT) --seed $(SEED)
+
+# Dev only, additive: bring demo orders up to today and add a few delivery-app orders. Never
+# rewrites or deletes data; a rerun the same day adds nothing (scripts/seed_recent_activity.py).
+.PHONY: demo-refresh
+demo-refresh:
+	uv run python -m scripts.seed_recent_activity --seed $(SEED)
 
 .PHONY: pdf-retention
 pdf-retention:
@@ -71,6 +77,11 @@ ui:
 
 llm-smoke:
 	uv run python -m scripts.llm_smoke
+
+# Read-only preflight before a client demo (PASS/WARN/FAIL per business; exit 1 on FAIL).
+# `make demo-check ARGS=--probe` also sends one tiny synthetic prompt per LLM provider.
+demo-check:
+	uv run python -m scripts.demo_check $(ARGS)
 
 # React web app (web/). Run web-install once; the API must be running (make api).
 web-install:

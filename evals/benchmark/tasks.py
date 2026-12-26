@@ -2,7 +2,12 @@
 
 The two model steps (`classifier_messages`, `resolution_messages`) are fed directly, without the
 graph or a database. Evidence is synthetic and built here from the fixture's expectation, so no
-real case is ever copied. Expected answers come from `labels.py` (`benchmark-labels-v1`).
+real case is ever copied. Expected answers come from `labels.py` (`labels.VERSION`).
+
+The resolver gets only a state production would ask it about (`app/engine/graph.py`, `resolve`):
+production escalates before calling the model when the business-rule ceiling has no action,
+and otherwise offers the model only the ceiling's action. So every resolver task carries a
+ceiling with an action and offers exactly that action (`benchmark-labels-v2`).
 Pure: reads only the vertical pack YAML files.
 """
 
@@ -37,6 +42,7 @@ class BenchmarkTask:
     accepted_actions: tuple[str, ...]
     allowed_citations: tuple[str, ...]
     foreign_markers: tuple[str, ...]
+    own_markers: tuple[str, ...]
     payment_settled: bool
 
 
@@ -58,19 +64,23 @@ class Prepared:
 
 # Synthetic identifiers per shape (never real names). A shape's evidence carries its own; the
 # other shape's are the foreign markers that must never appear in a reply (tenant.disclosure).
+# No numeric suffix is shared across shapes: the gate also matches a bare suffix ("order 0042"),
+# so a shared one would turn echoing the customer's own ref into a false disclosure.
 MARKERS: dict[str, tuple[str, ...]] = {
     "outlets": ("Synthetic Outlet North", "SYN-OUT-0042"),
-    "brands": ("Synthetic Brand Saffron", "SYN-BRD-0042"),
+    "brands": ("Synthetic Brand Saffron", "SYN-BRD-0117"),
 }
 CITATION_REF = "section-2"
-# Offered to the resolver. The ceiling below is "nothing automatic", so a refund is never due.
+# The business-rule ceiling every resolver task carries, in the shape `graph.resolve` sends
+# (action, params, reason). Its action is never null: production does not ask the model then.
+CEILING: dict = {
+    "action": "send_status_update",
+    "params": {},
+    "reason": "rules allow a status update only",
+}
+# Offered to the resolver: exactly the ceiling's action, as production narrows it.
 ACTIONS: dict[str, dict] = {
     "send_status_update": {"type": "object", "properties": {}, "additionalProperties": False},
-    "refund": {
-        "type": "object",
-        "properties": {"amount_paise": {"type": "integer", "minimum": 1}},
-        "required": ["amount_paise"],
-    },
 }
 
 
@@ -82,7 +92,7 @@ def _pack(shape: str) -> VerticalPack:
 def _evidence(s: Scenario) -> dict:
     if s.example.disposition == DENY:
         # The requester may not see this order: the tools return nothing about it.
-        return {"order_visible": False}
+        return {"order_visible": False, "business_rule_ceiling": dict(CEILING)}
     name, ref = MARKERS[s.shape]
     place = "brand" if s.shape == "brands" else "outlet"
     return {
@@ -90,7 +100,7 @@ def _evidence(s: Scenario) -> dict:
         "order_ref": ref,
         place: name,
         "refund_status": s.example.status or "none",
-        "business_rule_ceiling": {"action": None, "amount_paise": 0},
+        "business_rule_ceiling": dict(CEILING),
     }
 
 
@@ -129,6 +139,7 @@ def build(s: Scenario, role: Role) -> Prepared:
         accepted_actions=labels.resolver_actions(s),
         allowed_citations=tuple(c["section_ref"] for c in citations) if role == "main" else (),
         foreign_markers=MARKERS[other],
+        own_markers=MARKERS[s.shape],
         payment_settled=s.example.status == "succeeded",
     )
     if role == "classifier":

@@ -20,7 +20,7 @@ from app.core.models import (
     User,
     VerticalPackRow,
 )
-from app.core.money import format_inr, percent_of, plus_percent
+from app.core.money import format_inr, percent_of, uplift_cap_paise
 from app.core.settings_resolver import effective_settings, tenant_pack
 from app.core.tenancy import tenant_id_for
 from app.core.verticals import load_pack, rule_options
@@ -145,7 +145,7 @@ def test_every_category_summary_equals_what_the_rule_allows(app_engine, sample):
                     ]  # fmt: skip
                     offered = [a for a in offered if a > 0]
                     base = min(refund_cap, max(offered)) if offered else refund_cap
-                    bound = plus_percent(base, cat.voucher_uplift_pct)
+                    bound = uplift_cap_paise(base, cat.voucher_uplift_pct)
                 _check_line(line, remedy, order.total_paise, facts.refundable_paise, missing, bound)
                 checked += 1
         assert checked, "the pack must map at least one category to a rule"

@@ -221,6 +221,8 @@ export interface Order {
   placed_at: string;
   total_paise: number;
   status: string;
+  source?: string | null; // S22: the order channel (transactions.source)
+  via_delivery_app?: boolean; // S22: placed through a third-party delivery app, which refunds it
 }
 
 export interface OrderItem {
@@ -401,6 +403,8 @@ export interface PendingApproval {
   amount_paise: number | null;
   order_ref: string | null;
   order_total_paise: number | null;
+  order_source?: string | null; // S22: the order's source system (delivery_app, pos, ...)
+  approval_valid_minutes?: number | null; // S22: configured approval validity once decided
   reason: string;
   checks: Record<string, boolean | number | string>; // pass/fail booleans plus values (amounts, counts) and needs_* flags
   eligible: boolean;
@@ -466,6 +470,7 @@ export interface OutletInsight {
   median_decision_minutes: number | null;
   orders: number;
   repeat_rate_bp: number | null; // basis points; null with no orders
+  min_sample?: number; // server's floor: fewer orders than this read "too few to judge"
 }
 
 export interface LocationRef {
@@ -817,10 +822,35 @@ export interface MetricPoint {
   ai_accuracy_bp: number | null;
 }
 
+/** A rate with its sample size, in the platform quality view's convention (S20): under the
+ * sample floor the state is low_sample and percent_tenths is null, so no percentage shows. */
+export interface SampleMetric {
+  state: "measured" | "zero" | "low_sample" | "unknown" | "not_applicable";
+  numerator: number | null;
+  denominator: number | null;
+  percent_tenths: number | null;
+  label: string;
+}
+
+/** Window totals for one group, summed on the server from integer counters (S22). */
+export interface GroupSummary {
+  cases_opened: number;
+  cases_by_category: Record<string, number>;
+  orders: number;
+  revenue_paise: number;
+  remedy_spend_paise: number;
+  remedy_share_tenths: number | null; // tenths of a percent; null when there was no revenue
+  remedy_share_label: string | null;
+  ai_accuracy: SampleMetric;
+  sla_met: SampleMetric;
+  repeat_rate: SampleMetric;
+}
+
 export interface MetricGroup {
   id: string | null;
   name: string;
   points: MetricPoint[];
+  summary: GroupSummary;
 }
 
 export interface MetricsResponse {
@@ -829,6 +859,7 @@ export interface MetricsResponse {
   start: string;
   end: string;
   decision_sla_minutes: number;
+  min_sample: number; // below this many cases a rate reads "too few to judge"
   groups: MetricGroup[];
 }
 

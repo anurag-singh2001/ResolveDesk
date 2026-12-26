@@ -27,7 +27,7 @@ gone or expired: clear it and go to the login page with "Your session has ended"
 `privacy_request` is a normal category slug in `/meta/categories`. A case opened with it is `escalated` at once, has no proposal, and its `message` is a template naming the privacy contact and an internal response date (never described as statutory). Staff `/cases/{id}/events` gain `grievance.due_soon` (payload `{target_days, internal_target_on}`) once the case is open past 75% of the target; customer text is unchanged.
 
 ## Orders (customers: their own; staff: in scope)
-| GET | `/orders?limit=` | any | – | `[{id, external_ref, brand_id, location_id, brand_name, location_name, placed_at, total_paise, status}]` (`brand_name`, `location_name` NEW) |
+| GET | `/orders?limit=` | any | – | `[{id, external_ref, brand_id, location_id, brand_name, location_name, placed_at, total_paise, status, source, via_delivery_app}]` (`brand_name`, `location_name` NEW; `source` is the order channel, `via_delivery_app` true when that channel is a third-party delivery app that refunds the order itself, S22) |
 | GET | `/orders/{id}` | any | – | the above + `items: [{sku, name, quantity, quantity_fulfilled, total_paise}]`, `promised_at`, `completed_at`. 404 if not visible |
 
 ## Cases
@@ -70,15 +70,17 @@ customer for the current stage.
 | GET | `/approvals/{proposal_id}/alternatives` | staff | – | `{proposal_id, current_action, current_amount_paise, alternatives: [{action, min_paise, max_paise, step_paise, needs_hq_above_paise, you_can_approve_up_to_paise}]}`. 404 out of scope / other tenant, 409 not pending (decided or switched) |
 | POST | `/approvals/{proposal_id}/switch` | staff | `{action, amount_paise, approve: bool, note, self_approve_reason?}` | `{old_proposal_id, proposal_id, action, amount_paise, decision: approved or null, waiting_for: hq_owner, second_person or null, self_approved: downgrade, owner_override or null, expires_at, execution}`. Supersedes the pending proposal with a new one (own hash, own approval). The caller is the AUTHOR (`proposed_by`) of the new proposal, so four-eyes applies: `approve` takes effect in the same step only for a downgrade (smaller amount of the same action, or a refund switched to a voucher worth no more), or for an hq_owner override (`self_approve_reason` required, amount at or below the setting `switch_self_approve_max_paise`, default 50000; audited `self_approved: true`). Otherwise it waits (`second_person`, or `hq_owner` above the caller's limit). 403 override by a non hq_owner, 404 out of scope, 409 not pending, 422 remedy or amount outside the rule or a missing reason |
 
-`pending` = `{proposal_id, case_id, category, action, risk, amount_paise, order_ref, order_total_paise, reason, checks, eligible, errors, created_at, customer_message, location_name, citations: [{section_ref, doc_key, version}]}` (`created_at`, `customer_message`, `location_name`, `citations` NEW). `checks` is a flat map of check name → bool; `errors` explain why `eligible` is false. In `citations`, `doc_key`/`version` may be null. `customer_message` is the customer's first message on the case (or null); show it as plain text, never as HTML.
+`pending` = `{proposal_id, case_id, category, action, risk, amount_paise, order_ref, order_total_paise, order_source, approval_valid_minutes, reason, checks, eligible, errors, created_at, customer_message, location_name, citations: [{section_ref, doc_key, version}]}` (`created_at`, `customer_message`, `location_name`, `citations` NEW). `checks` is a flat map of check name → bool; `errors` explain why `eligible` is false. In `citations`, `doc_key`/`version` may be null. `customer_message` is the customer's first message on the case (or null); show it as plain text, never as HTML. `order_source` (S22, read-only) is the order's stored source system (`delivery_app`, `pos`, `pickup_app`, `swiggy`, `zomato`) or null. `approval_valid_minutes` (S22, read-only) is the effective `approval_expiry_minutes` setting for the order: a pending proposal has no expiry of its own; the approval's `expires_at` is stamped when someone decides (returned by the decision call).
 
 ## Insights (hq_owner, franchisee_owner)
 | Method | Path | Who | Response |
 | --- | --- | --- | --- |
-| GET | `/insights/outlets` NEW | `hq_owner` (all outlets), `franchisee_owner` (own outlets); 403 for other roles | `[{location_id, name, cases_opened, refunds_confirmed_count, refunds_confirmed_paise, vouchers_issued_count, vouchers_issued_paise, median_decision_minutes, orders, repeat_rate_bp}]` |
+| GET | `/insights/outlets` NEW | `hq_owner` (all outlets), `franchisee_owner` (own outlets); 403 for other roles | `[{location_id, name, cases_opened, refunds_confirmed_count, refunds_confirmed_paise, vouchers_issued_count, vouchers_issued_paise, median_decision_minutes, orders, repeat_rate_bp, min_sample}]` |
 
 Last 30 days. Money is integer paise (format with the money helper). `median_decision_minutes` is
 null when nothing was decided; `repeat_rate_bp` (basis points, 3125 = 31.2%) is null with no orders.
+`min_sample` (S22) is the server's sample floor, the same value `/insights/metrics` returns: with
+fewer orders than this the page shows "Too few cases to judge (n = X)" instead of a rate.
 
 ## Growth (staff, tenant `growth` flag on; 404 when off)
 | Method | Path | Who | Notes |

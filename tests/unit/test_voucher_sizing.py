@@ -1,4 +1,5 @@
-"""A voucher in place of a refund is bounded by that refund plus a small bonus (2026-12-24).
+"""A voucher in place of a refund is bounded by that refund plus a small bonus (2026-12-24),
+rounded down to a whole rupee but never below the refund (2026-12-25).
 
 Pure checks on the voucher action, the money helper and the resolver's sizing, for every
 tenant's own pack and settings; no tenant is named.
@@ -11,7 +12,7 @@ import pytest
 
 from app.actions.base import Facts, get_action
 from app.actions.free_item_voucher import replacement_cap_paise
-from app.core.money import percent_of, plus_percent
+from app.core.money import percent_of, plus_percent, uplift_cap_paise
 from app.core.settings_resolver import SettingsError, resolve
 from app.core.tenant_config import load_tenant
 from app.core.verticals import load_pack
@@ -86,18 +87,55 @@ def test_plus_percent_rejects_float_money():
         plus_percent(34.5, 10)
 
 
+@pytest.mark.parametrize(
+    "refund,pct,want",
+    [
+        (23000, 15, 26400),  # Rs 230 at 15%: 26450 rounded down to Rs 264.00
+        (23000, 10, 25300),  # already a whole rupee: unchanged
+        (3450, 10, 3700),  # Rs 37.95 rounded down to Rs 37.00, still above the refund
+        (1050, 1, 1050),  # 1060 floors to 1000, below the refund: the refund itself
+        (3450, 0, 3450),  # no bonus: the exact refund, paise included
+        (3450, 2, 3500),  # 3519 floors to 3500, just above the refund
+        (3499, 1, 3500),  # 3533 floors to 3500, one paisa above the refund
+        (3460, 1, 3460),  # 3494 floors to 3400 < 3460: the refund itself
+        (0, 10, 0),
+    ],
+)
+def test_uplift_cap_rounds_down_to_the_rupee_but_never_below_the_refund(refund, pct, want):
+    assert uplift_cap_paise(refund, pct) == want
+    assert uplift_cap_paise(refund, pct) >= refund  # never below the refund
+    assert uplift_cap_paise(refund, pct) <= plus_percent(refund, pct)  # never above the uplift
+    assert uplift_cap_paise(refund, pct) % 100 == 0 or uplift_cap_paise(refund, pct) == refund
+
+
+@pytest.mark.parametrize("bad", [(34.5, 10), (3450, 10.0), (3450, -1), (True, 10)])
+def test_uplift_cap_rejects_non_integer_input(bad):
+    with pytest.raises((TypeError, ValueError)):
+        uplift_cap_paise(*bad)
+
+
 # --- the cap ---------------------------------------------------------------------------------
 
 
-def test_cap_is_the_refund_cap_plus_the_percent_floored(tenant):
+def test_cap_is_the_refund_cap_plus_the_percent_floored_to_the_rupee(tenant):
     _, s = _settings(tenant)
     pct = s["voucher_uplift_max_pct"]
-    assert replacement_cap_paise(_facts(s, 3450)) == 3450 * (100 + pct) // 100
+    uplifted = 3450 * (100 + pct) // 100
+    assert replacement_cap_paise(_facts(s, 3450)) == max(3450, uplifted - uplifted % 100)
 
 
-def test_owners_example_rs_34_50_refund_at_10_percent_is_rs_37_95(tenant):
+def test_owners_example_rs_34_50_refund_at_10_percent_is_rs_37_00(tenant):
     _, s = _settings(tenant, voucher_uplift_max_pct=10)
-    assert replacement_cap_paise(_facts(s, 3450)) == 3795
+    assert replacement_cap_paise(_facts(s, 3450)) == 3700  # Rs 37.95 rounded down
+
+
+def test_a_floor_below_the_refund_falls_back_to_the_refund(tenant):
+    _, s = _settings(tenant, voucher_uplift_max_pct=1)
+    facts = _facts(s, 1050)  # Rs 10.50 + 1% = 1060, floored to 1000 < 1050
+    assert replacement_cap_paise(facts) == 1050
+    assert _check(facts, 1050)[2].ok and not _check(facts, 1051)[2].ok
+    rng = get_action("free_item_voucher")().amount_range(facts)
+    assert (rng.max_paise, rng.step_paise) == (1050, 1)  # the exact refund stays selectable
 
 
 def test_zero_percent_means_never_more_than_the_refund(tenant):
@@ -110,7 +148,7 @@ def test_zero_percent_means_never_more_than_the_refund(tenant):
 def test_no_bonus_once_the_customer_used_their_uplifts(tenant):
     _, s = _settings(tenant, voucher_uplift_max_pct=10)
     limit = s["voucher_uplift_max_per_90d"]
-    assert replacement_cap_paise(_facts(s, 3450, used=limit - 1)) == 3795
+    assert replacement_cap_paise(_facts(s, 3450, used=limit - 1)) == 3700
     assert replacement_cap_paise(_facts(s, 3450, used=limit)) == 3450
     assert replacement_cap_paise(_facts(s, 3450, used=limit + 5)) == 3450
 
@@ -140,12 +178,12 @@ def test_a_standalone_voucher_has_no_replacement_cap(tenant):
 def test_validation_rejects_a_voucher_above_the_bound_with_a_plain_reason(tenant):
     _, s = _settings(tenant, voucher_uplift_max_pct=10)
     facts = _facts(s, 3450)
-    assert _check(facts, 3795)[2].ok
-    _, _, result = _check(facts, 3796)
+    assert _check(facts, 3700)[2].ok
+    _, _, result = _check(facts, 3701)
     assert not result.ok
-    assert any("refund it replaces" in e and "₹37.95" in e for e in result.errors)
+    assert any("refund it replaces" in e and "₹37.00" in e for e in result.errors)
     assert result.checks["replaces_refund_paise"] == 3450
-    assert result.checks["voucher_replacement_cap_paise"] == 3795
+    assert result.checks["voucher_replacement_cap_paise"] == 3700
 
 
 def test_the_owner_case_a_full_order_voucher_for_a_half_refund_is_refused(tenant):
@@ -172,7 +210,7 @@ def test_amount_range_tops_out_at_the_bound_in_single_paise(tenant):
     _, s = _settings(tenant, voucher_uplift_max_pct=10)
     action = get_action("free_item_voucher")()
     rng = action.amount_range(_facts(s, 3450))
-    assert (rng.min_paise, rng.max_paise, rng.step_paise) == (1000, 3795, 1)
+    assert (rng.min_paise, rng.max_paise, rng.step_paise) == (1000, 3700, 1)
     assert rng.replaces_refund_paise == 3450
     capped = action.amount_range(_facts(s, 3450, used=s["voucher_uplift_max_per_90d"]))
     assert capped.max_paise == 3450  # an equal-value switch stays possible
@@ -326,7 +364,7 @@ def _bound_with(monkeypatch, s, total, *, chain=None, offers=False, offered=None
     )
 
 
-def test_a_rs_230_refund_under_a_rs_770_cap_allows_at_most_rs_264_50_at_15_percent(
+def test_a_rs_230_refund_under_a_rs_770_cap_allows_at_most_rs_264_at_15_percent(
     tenant, monkeypatch
 ):
     """The browser case: the voucher is measured against the Rs 230 refund being switched,
@@ -334,10 +372,10 @@ def test_a_rs_230_refund_under_a_rs_770_cap_allows_at_most_rs_264_50_at_15_perce
     _, s = _settings(tenant, voucher_uplift_max_pct=15, voucher_max_paise=30000)
     facts = _bound_with(monkeypatch, s, _total_for_cap(s, 77000), chain=23000)
     assert facts.voucher_replaces_refund_paise == 23000
-    assert replacement_cap_paise(facts) == 26450
+    assert replacement_cap_paise(facts) == 26400  # 26450 rounded down to Rs 264.00
     rng = get_action("free_item_voucher")().amount_range(facts)
-    assert (rng.max_paise, rng.replaces_refund_paise) == (26450, 23000)
-    assert not _check(facts, 26451)[2].ok and _check(facts, 26450)[2].ok
+    assert (rng.max_paise, rng.replaces_refund_paise) == (26400, 23000)
+    assert not _check(facts, 26401)[2].ok and _check(facts, 26400)[2].ok
 
 
 def test_a_refund_proposed_at_the_cap_keeps_the_cap_as_base(tenant, monkeypatch):
@@ -345,9 +383,9 @@ def test_a_refund_proposed_at_the_cap_keeps_the_cap_as_base(tenant, monkeypatch)
     total = _total_for_cap(s, 3450)
     facts = _bound_with(monkeypatch, s, total, chain=3450)
     assert facts.voucher_replaces_refund_paise == 3450
-    assert replacement_cap_paise(facts) == 3795
+    assert replacement_cap_paise(facts) == 3700
     rng = get_action("free_item_voucher")().amount_range(facts)
-    assert rng.max_paise == min(3795, total)  # the order total still applies on top
+    assert rng.max_paise == min(3700, total)  # the order total still applies on top
 
 
 def test_a_replaced_refund_above_the_cap_is_measured_at_the_cap(tenant, monkeypatch):

@@ -14,6 +14,7 @@ import { Alert, Badge, Button, Card, Dl, EmptyState, ErrorState, Field, Loading,
 import { age, categoryLabel, formatDateTime, humanize } from "../lib/format";
 import { formatPaise } from "../lib/money";
 import { voucherAboveOrder } from "../lib/approvals";
+import { EXPIRED_TEXT, checkLabel, durationLabel, isExpired, isPassFailCheck, orderSourceLabel } from "../lib/approvalLabels";
 import { useApi } from "../lib/useApi";
 
 export const NEEDS_SENIOR = "This is over your approval limit or outside your outlets, so it needs a senior approver.";
@@ -74,6 +75,7 @@ export function DecisionPanel({ proposal, onDone, onLocked }: { proposal: Pendin
               : "The remedy will be carried out. The case page shows its progress."
             : "The customer's case will show that no remedy was approved."}
         </p>
+        {approved && <ApprovalExpiry expiresAt={result.expires_at} />}
         <Link to="/queue" className="mt-2 inline-block font-medium underline underline-offset-2 hover:text-brand">
           Back to approvals
         </Link>
@@ -129,6 +131,33 @@ export function DecisionPanel({ proposal, onDone, onLocked }: { proposal: Pendin
   );
 }
 
+/** The approval's expiry exactly as the server stamped it. Past it, the approval can't be used. */
+export function ApprovalExpiry({ expiresAt }: { expiresAt: string | null | undefined }) {
+  if (!expiresAt) return null;
+  return isExpired(expiresAt) ? (
+    <p className="mt-1 font-medium" data-testid="approval-expiry">{EXPIRED_TEXT}.</p>
+  ) : (
+    <p className="mt-1" data-testid="approval-expiry">Approval valid until {formatDateTime(expiresAt)}.</p>
+  );
+}
+
+/** What the customer is shown on their case right now (the customer-safe status text from
+ *  GET /cases/{id}), so the approver knows what has been said before deciding. */
+function CustomerToldSoFar({ caseId }: { caseId: string }) {
+  const c = useApi(() => api.caseStatus(caseId), [caseId]);
+  return (
+    <Card className="p-4 sm:p-5">
+      <h2 className="font-montserrat text-sm font-semibold text-foreground">What the customer has been told</h2>
+      {c.data?.message ? (
+        <p className="mt-2 whitespace-pre-wrap text-sm text-foreground" data-testid="customer-told">{c.data.message}</p>
+      ) : (
+        <p className="mt-2 text-sm text-muted-foreground">{c.loading ? "Loading…" : "Not available."}</p>
+      )}
+      <p className="mt-2 text-xs text-muted-foreground">The status text on the customer's case page, in their language.</p>
+    </Card>
+  );
+}
+
 function ReviewHistory({ caseId }: { caseId: string }) {
   const history = useApi(() => api.timeline(caseId), [caseId]);
   return <CaseHistory timeline={history} />;
@@ -175,8 +204,8 @@ export function ApprovalDetailPage() {
   // `checks` mixes pass/fail booleans with values (amounts, counts) and flags (needs_*):
   // only real checks get a tick or a cross; the rest are facts shown as values.
   const entries = Object.entries(p.checks ?? {});
-  const checks = entries.filter(([k, v]) => typeof v === "boolean" && !k.startsWith("needs_"));
-  const facts = entries.filter(([k, v]) => typeof v !== "boolean" || k.startsWith("needs_"));
+  const checks = entries.filter(([k, v]) => isPassFailCheck(k, v));
+  const facts = entries.filter(([k, v]) => !isPassFailCheck(k, v));
   const factValue = (k: string, v: unknown): string =>
     typeof v === "boolean" ? (v ? "Yes" : "No")
     : typeof v === "number" && k.endsWith("_paise") ? formatPaise(v)
@@ -200,6 +229,7 @@ export function ApprovalDetailPage() {
           <>
             {categoryLabel(p.category)} · order <span className="font-mono">{p.order_ref ?? "-"}</span>
             {p.location_name && <> · {p.location_name}</>}
+            {orderSourceLabel(p.order_source) && <> · via {orderSourceLabel(p.order_source)}</>}
             {p.created_at && <> · waiting {age(p.created_at)}</>}
           </>
         }
@@ -233,6 +263,8 @@ export function ApprovalDetailPage() {
               View conversation →
             </Link>
           </Card>
+
+          <CustomerToldSoFar key={`told-${p.proposal_id}-${settled}`} caseId={p.case_id} />
 
           <ReviewHistory key={JSON.stringify([p.proposal_id, p.queue_reason, settled])} caseId={p.case_id} />
 
@@ -290,7 +322,7 @@ export function ApprovalDetailPage() {
                       >
                         {ok ? "✓" : "✗"}
                       </span>
-                      <span className="text-foreground">{humanize(name)}</span>
+                      <span className="text-foreground">{checkLabel(name)}</span>
                       <span className="sr-only">{ok ? "passed" : "failed"}</span>
                     </li>
                   ),
@@ -301,7 +333,7 @@ export function ApprovalDetailPage() {
               <dl className="mt-4 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2" aria-label="Details">
                 {facts.map(([name, value]) => (
                   <div key={name} className="flex justify-between gap-2 border-b border-border py-1">
-                    <dt className="text-muted-foreground">{humanize(name.replace(/_paise$/, ""))}</dt>
+                    <dt className="text-muted-foreground">{checkLabel(name)}</dt>
                     <dd className="font-mono font-medium tabular-nums text-foreground">{factValue(name, value)}</dd>
                   </div>
                 ))}
@@ -330,6 +362,10 @@ export function ApprovalDetailPage() {
                 ["Amount", <span key="a" className="font-semibold font-mono tabular-nums">{formatPaise(p.amount_paise)}</span>],
                 ["Order total", <span key="t" className="font-mono tabular-nums">{formatPaise(p.order_total_paise)}</span>],
                 ["Proposed", formatDateTime(p.created_at)],
+                ...(orderSourceLabel(p.order_source) ? [["Order channel", orderSourceLabel(p.order_source)] as [string, string]] : []),
+                ...(typeof p.approval_valid_minutes === "number"
+                  ? [["Approval expiry", `No expiry yet: an approval is valid for ${durationLabel(p.approval_valid_minutes)} once given`] as [string, string]]
+                  : []),
               ]}
             />
 

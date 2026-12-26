@@ -14,10 +14,35 @@ showing it to anyone.
 1. `.env` has `APP_ENV=dev`, `DEMO_AUTH=true`, `ENGINE_MODE=agents` and working LLM keys.
    `MOCK_STATE_FILE=var/mock_state.json` keeps mock refunds across an API restart.
 2. `make migrate`, `make seed TENANT=all`, `make api` (terminal 1), `make web` (terminal 2).
+   On the shared demo database never reseed: run `make demo-refresh` before a demo instead. It
+   adds recent orders up to today (so Insights and the 30-day Dashboard have data) and six
+   Swiggy/Zomato orders (`AGG-001`..`AGG-006`) for the demo customers. Their order cards show the
+   channel; a report on one gets a voucher or a person, never a refund.
 3. Open http://localhost:5173. The login page lists the demo accounts; pick one.
 4. Optional, for the platform portal: set the four platform variables from the RUNBOOK and run
    `APP_ENV=dev uv run python -m scripts.seed_portal_demo` once. Those portal rows are labelled
    demo data; they are not real activity.
+5. **Run `make demo-check` before a client demo.** It is read-only and prints PASS, WARN or FAIL
+   per business with a one-line fix: order data freshness (whether the 30-day views will be
+   empty), an unused late order and an unused missing-item order for the demo customers
+   (delivery-app orders are listed apart: the app refunds them, so they never count), fair-use
+   room, stuck cases and payments, whether the growth signal fires (businesses with Growth on),
+   the database role, chaos and clock, and whether each
+   LLM provider is configured. `make demo-check ARGS=--probe` also sends each provider one tiny
+   synthetic prompt. Fix every FAIL before the demo. Chaos and the clock live in the API process,
+   so press **Reset** on **Demo controls** (or restart the API) whatever the check says.
+6. **Turn on client mode with `?client=1` before a client demo** (for example
+   http://localhost:5173/login?client=1). It hides the demo accounts panel, the Developer docs
+   link and the Demo controls menu item, and shows a small "Client view" marker in the footer.
+   The browser remembers it; `?client=0` turns it off. With it on, sign in by typing the account
+   (or pick the account before adding `?client=1`), and open **Demo controls** for step 4 at
+   http://localhost:5173/demo directly. It hides UI only; the server still checks every request.
+
+**Rehearsing changes live behaviour.** Fair use stops auto-approval once a customer has had
+`fair_use_max_grants_30d` refunds or vouchers approved in 30 days (3 by default), counting both
+rule and person approvals. Rehearse an auto-approved voucher more often than that with one
+customer and, in the demo, the same voucher waits for a person instead. Orders that already have
+a case stay used. Rehearse with the other demo customer, or check `make demo-check` afterwards.
 
 Accounts used:
 
@@ -42,7 +67,11 @@ Accounts used:
    it reads *Processing*, never paid.
 2. **Voucher, auto-approved (BrewCo, browser-checked).**
    *Dev P.* → report, pick **Quality**, "My cappuccino was lukewarm and tasted burnt" → ₹100 voucher,
-   under the ₹150 auto-approve cap → **Confirmed**, "Your voucher worth ₹100.00 has been issued."
+   within BrewCo's ₹100 auto-approve limit → **Confirmed**, "Your voucher worth ₹100.00 has been
+   issued." The limit is the setting `voucher_auto_approve_max_paise`: ₹150 by default in both
+   vertical packs, set to ₹100 for all of BrewCo and for Spice Route's Bowl Theory brand (Biryani
+   Box and Midnight Pizza Co. keep ₹150). A larger voucher, up to `voucher_max_paise` (₹300 by
+   default), waits for a person.
 3. **Outlet scope (BrewCo).** *Neha Joshi* (Baner manager) sees only Baner's cases;
    *Meera Iyer* (HQ) sees all five outlets; *Vikram Rao* sees his two.
 4. **Payment timeout, shown honestly.** As an HQ owner open **Demo controls** and pick the preset
@@ -125,7 +154,7 @@ completed demo order `DEMO-BELL-01`.
 4. **B3, reject and switch.** On a `DMISS-` order, report a missing item. The refund waits for a
    person. As the manager, use **Switch remedy** to change it to a voucher. The form shows the
    range measured against the refund it replaces, for example "in place of a refund of ₹230.00, so
-   it can be worth up to ₹264.50". The switched remedy needs its own decision from another
+   it can be worth up to ₹264.00" (rounded down to the rupee). The switched remedy needs its own decision from another
    authorized person, because the earlier approval does not carry over. Reject one proposal and
    check that the customer's message is plain and honest.
 5. **B4, payment timeout.** As an HQ owner (*Asha Kulkarni* or *Meera Iyer*), open **Demo

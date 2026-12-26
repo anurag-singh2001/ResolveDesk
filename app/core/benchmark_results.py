@@ -45,9 +45,24 @@ CONFIG_KEYS = frozenset(
         "scenario_set", "scenario_sha256", "labels_version", "gates_version", "variant_set", "seed",
         "prompt_template_version", "graph_revision", "pipeline", "role", "provider", "model",
         "temperature", "fallback_provider", "cache", "mode", "target", "retry_attempts",
-        "max_provider_requests",
+        "max_provider_requests", "thinking_level",
     }
 )  # fmt: skip
+# Runs written before S22.2c have no thinking_level; they stay readable (they meant "default"),
+# and compare refuses to pair them with a newer run (config_mismatch:thinking_level).
+LEGACY_CONFIG_KEYS = CONFIG_KEYS - {"thinking_level"}
+THINKING_LEVELS = frozenset({"default", "minimal", "low", "medium", "high"})
+STATUS_KEYS = frozenset(
+    {"state", "reason", "error_kind", "cases_run", "cases_total", "variants_run",
+     "variants_total"}
+)  # fmt: skip
+# error_kind is written only for a provider stop (S22). Without it a run reads as null:
+# every other run, and provider stops written before S22.
+LEGACY_STATUS_KEYS = STATUS_KEYS - {"error_kind"}
+ERROR_KINDS = frozenset(
+    {"overloaded", "rate_limited", "timeout", "auth", "bad_request", "network", "other"}
+)
+PROVIDER_STOPS = frozenset({"rate_limited", "provider_failed"})
 ROW_KEYS = frozenset(
     {
         "id", "case_id", "family", "shape", "language", "audience", "ran", "gates", "quality",
@@ -66,12 +81,12 @@ BMETRIC_KEYS = frozenset(
     {"state", "numerator", "denominator", "percent_tenths", "ci_low_tenths", "ci_high_tenths",
      "label"}
 )  # fmt: skip
-PROVIDERS = frozenset({"stub", "gemini", "groq", "ollama"})
+PROVIDERS = frozenset({"stub", "gemini", "groq", "ollama", "openrouter"})
 
 _HEX64 = re.compile(r"[a-f0-9]{64}")
 _TOKEN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,79}")
 _MODEL = re.compile(r"[\x21-\x7e]{1,80}")  # printable ASCII, no spaces ("org/model:tag")
-_TEMPERATURE = re.compile(r"\d{1,2}\.\d{1,3}")
+_TEMPERATURE = re.compile(r"unset|\d{1,2}\.\d{1,3}")  # "unset" = none sent (S22.2c)
 _TARGET = re.compile(r"stub|local|isolated:[a-z0-9][a-z0-9_-]{0,39}")
 _REVISION = re.compile(r"[a-f0-9]{40}(-dirty)?")
 _SHORT_SHA = re.compile(r"sha256:[a-f0-9]{16}")
@@ -138,7 +153,9 @@ def _is_list(value, limit=MAX_ROWS):
 
 
 def _check_config(c):
-    _keys(c, CONFIG_KEYS)
+    if not (isinstance(c, dict) and c.keys() == LEGACY_CONFIG_KEYS):
+        _keys(c, CONFIG_KEYS)
+        _one_of(c["thinking_level"], THINKING_LEVELS)
     for key in ("scenario_set", "labels_version", "gates_version"):
         _match(_TOKEN, c[key])
     _match(_HEX64, c["scenario_sha256"])
@@ -161,7 +178,15 @@ def _check_config(c):
 
 
 def _check_status(s):
-    _keys(s, {"state", "reason", "cases_run", "cases_total", "variants_run", "variants_total"})
+    if not (isinstance(s, dict) and s.keys() == LEGACY_STATUS_KEYS):
+        _keys(s, STATUS_KEYS)
+        kind = s["error_kind"]
+        _one_of(kind, ERROR_KINDS)  # present means a label, never null or free text
+        # Only a provider stop carries one; a rate-limit stop is always rate_limited.
+        if s["reason"] not in PROVIDER_STOPS:
+            raise ValueError("error_kind only labels a provider stop")
+        if s["reason"] == "rate_limited" and kind != "rate_limited":
+            raise ValueError("a rate-limit stop has error_kind rate_limited")
     _one_of(s["state"], {"complete", "partial", "not_run"})
     for key in ("cases_run", "cases_total", "variants_run", "variants_total"):
         _int(s[key])
@@ -519,7 +544,7 @@ def run_summary(run: Run) -> dict:
         "variant_set": c["variant_set"],
         "mode": c["mode"],
         "labels_version": c["labels_version"],
-        "status": dict(s),
+        "status": {"error_kind": None, **s},  # legacy runs have no error_kind
         "gates": run_gates(run),
         "cases": run_cases(run),
         "tokens_in": t["tokens_in"],

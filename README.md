@@ -32,7 +32,7 @@ Two demo tenants run on the same code, configured only by data:
 - **Voucher sizing limits.** A voucher that replaces a refund is measured against that refund, not
   the order's refund cap. It may exceed the refund only by a small uplift, which is a per-vertical
   setting with its own limit per 90 days. The switch form shows the range, for example "in place of
-  a refund of ₹230.00, so it can be worth up to ₹264.50".
+  a refund of ₹230.00, so it can be worth up to ₹264.00" (rounded down to the rupee).
 - **Sign-in landing per role.** After sign-in each role lands on its own home. A staff page left
   open in the tab no longer sends a customer to "Page not found", and the reverse also holds.
 
@@ -125,6 +125,8 @@ cp env.example .env        # fill in the Neon URLs, GEMINI_API_KEY / GROQ_API_KE
 make db-check              # connects, and checks the app role cannot bypass RLS
 make migrate
 make seed TENANT=all       # both tenants + a synthetic order history (SEED=42)
+make demo-refresh          # before a demo: adds orders up to today + a few delivery-app orders
+                           # (dev only, additive, safe to repeat; never reseeds)
 make api                   # terminal 1: API on :8000
 make web-install web       # terminal 2: web app on http://localhost:5173
 ```
@@ -157,6 +159,20 @@ franchisee owner, HQ owner, and the platform portal), is in
 [docs/DEMO-SCRIPT.md](docs/DEMO-SCRIPT.md) (about 15 minutes; the first five steps are the
 original 5-minute demo). With `DEMO_AUTH=true` the login page lists the demo accounts; pick one,
 no typing needed.
+
+Before a client demo run `make demo-check`. It is a read-only preflight (no writes, counts only,
+no keys printed) that reports PASS, WARN or FAIL per business: data freshness, unused late and
+missing-item orders for the demo customers, fair-use room for auto-approval, stuck cases and
+payments, chaos and clock, and LLM configuration. It exits 1 on any FAIL. Add `ARGS=--probe` to
+call each LLM provider once with a synthetic prompt.
+
+**Turn on client mode with `?client=1` before a client demo** (add it to any URL, e.g.
+`http://localhost:5173/login?client=1`; `?client=0` turns it off; the choice is remembered in the
+browser). It hides developer-facing UI: the demo accounts panel on the sign-in page, the
+Developer docs link and the Demo controls menu item. A small "Client view" marker in the footer
+shows it is on. A build can default to it with `VITE_CLIENT_MODE=1`. It is cosmetic only: the API
+and its auth are unchanged, and `/demo` still opens by URL for an HQ owner when the API serves
+`/admin`.
 
 The chaos step (a payment that times out after accepting) and the repeat-complainer step are
 covered by the chaos and fair-use test suites; walk through them once before showing them live.

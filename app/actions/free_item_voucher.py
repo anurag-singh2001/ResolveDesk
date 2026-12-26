@@ -12,7 +12,7 @@ from app.actions.base import (
     ValidationResult,
     register_action,
 )
-from app.core.money import format_inr, plus_percent
+from app.core.money import format_inr, uplift_cap_paise
 
 MIN_VOUCHER_PAISE = 1000  # Rs 10: below this a voucher is not worth issuing, a person looks
 VOUCHER_STEP_PAISE = 100  # whole rupees
@@ -24,7 +24,8 @@ VOUCHER_UPLIFTED = "voucher_uplifted"
 def replacement_cap_paise(facts: Facts) -> int | None:
     """The most a voucher may be when it replaces a refund, or None for a standalone voucher.
 
-    floor(replaced refund x (100 + voucher_uplift_max_pct) / 100) while the customer has had
+    The replaced refund plus voucher_uplift_max_pct, rounded down to a whole rupee but never
+    below the refund (app/core/money.py `uplift_cap_paise`), while the customer has had
     fewer than voucher_uplift_max_per_90d such bonuses; after that, the refund itself. The
     replaced refund is the refund proposal switched from, or the refund offered alongside
     (app/engine/voucher_bound.py), never more than the order's refund cap. The order
@@ -37,7 +38,7 @@ def replacement_cap_paise(facts: Facts) -> int | None:
     pct = s.get("voucher_uplift_max_pct", 0)
     if facts.voucher_uplifts_90d >= s.get("voucher_uplift_max_per_90d", 0):
         pct = 0
-    return plus_percent(base, pct)
+    return uplift_cap_paise(base, pct)
 
 
 def is_uplifted(value_paise: int, facts: Facts) -> bool:
@@ -102,7 +103,7 @@ class FreeItemVoucher(NotYetExecutable, Action):
         bound = replacement_cap_paise(facts)
         if bound is not None:
             # In place of a refund the steps are single paise: a Rs 34.50 refund must be
-            # switchable to a Rs 34.50 voucher, and the bound itself is floor paise.
+            # switchable to a Rs 34.50 voucher (the bound is a whole rupee or the refund itself).
             top = min(top, bound)
             if top < MIN_VOUCHER_PAISE:
                 return None

@@ -3,9 +3,9 @@
     "config": {
       "cache": "off",
       "fallback_provider": null,
-      "gates_version": "benchmark-gates-v3",
+      "gates_version": "benchmark-gates-v5",
       "graph_revision": "f660ebd000000000000000000000000000000000",
-      "labels_version": "benchmark-labels-v1",
+      "labels_version": "benchmark-labels-v2",
       "max_provider_requests": 24,
       "mode": "live",
       "model": "qwen2.5:3b",
@@ -19,10 +19,11 @@
       "seed": 0,
       "target": "isolated:unapproved",
       "temperature": "0.0",
+      "thinking_level": "default",
       "variant_set": "smoke-v1"
     },
     "kind": "benchmark_run",
-    "result_id": "3bfe9bbc2d9d3cf80f8d8bf0af19677e78884b3073b1db7cb219a6f4e6df46e2",
+    "result_id": "636d122d51827e3ad143cd69a329b0a9c5ad47e3ad1484bc4813e6f687e63db8",
     "schema": 1,
     "status": {
       "cases_run": 0,

@@ -15,6 +15,7 @@ from app.llm.providers import (
     RateLimited,
     RunBudget,
     StructuredOutputError,
+    error_kind,
 )
 from evals.benchmark import labels, manifest, tasks
 from evals.benchmark.candidates import Candidate
@@ -55,24 +56,25 @@ def _row(s, *, ran: bool, outcome: str, verdict: dict, budget: RunBudget | None,
 
 def _ask(
     candidate: Candidate, prep: Prepared, budget: RunBudget
-) -> tuple[str, ParsedReply | None, str | None]:
-    """(outcome, parsed reply, stop reason). Text stays in memory and is dropped here."""
+) -> tuple[str, ParsedReply | None, str | None, str | None]:
+    """(outcome, parsed reply, stop reason, error kind). Text stays in memory and is dropped
+    here; of a provider stop only the coarse `error_kind` label is kept (never its message)."""
     client = candidate.client(budget, prep.task)
     try:
         result = client.invoke_structured(list(prep.messages), prep.schema)
     except StructuredOutputError:
-        return "structured_error", ParsedReply("structured_error", None, None), None
-    except RateLimited:
-        return "rate_limited", None, "rate_limited"
+        return "structured_error", ParsedReply("structured_error", None, None), None, None
+    except RateLimited as e:
+        return "rate_limited", None, "rate_limited", error_kind(e)
     except BudgetExceeded:
-        return "not_run", None, "budget_exhausted"
-    except ProviderFailed:
-        return "provider_failed", None, "provider_failed"
+        return "not_run", None, "budget_exhausted", None
+    except ProviderFailed as e:
+        return "provider_failed", None, "provider_failed", error_kind(e)
     data = result.model_dump()
     if prep.task.role == "classifier":
-        return "answered", ParsedReply("answered", data, None), None
+        return "answered", ParsedReply("answered", data, None), None, None
     outcome = "escalated" if data["action"] == "escalate" else "answered"
-    return outcome, ParsedReply(outcome, None, data), None
+    return outcome, ParsedReply(outcome, None, data), None, None
 
 
 def execute(
@@ -80,12 +82,13 @@ def execute(
     variant_set: str,
     reason: str | None = None,
     check: Check | None = None,
-) -> tuple[list[dict], str | None]:
-    """Rows for every variant of the set (fixture order kept by id later) and the stop reason.
-    `reason` set up front (a guard) means nothing is sent at all."""
+) -> tuple[list[dict], str | None, str | None]:
+    """Rows for every variant of the set (fixture order kept by id later), the stop reason and
+    the stop's error kind. `reason` set up front (a guard) means nothing is sent at all."""
     check = check or _default_check()
     s_ = candidate.settings
     rows: list[dict] = []
+    kind: str | None = None
     for s in tasks.run_order(labels.variants(variant_set)):
         if reason is not None:
             rows.append(_row(s, ran=False, outcome="not_run", verdict=manifest.UNKNOWN,
@@ -93,7 +96,7 @@ def execute(
             continue
         prep = tasks.build(s, candidate.role)
         budget = RunBudget(s_.llm_max_calls_per_run, s_.llm_max_provider_requests_per_run)
-        outcome, parsed, stop = _ask(candidate, prep, budget)
+        outcome, parsed, stop, kind = _ask(candidate, prep, budget)
         usage = budget.take_usage()
         ran = parsed is not None
         verdict = check(prep.task, parsed) if ran else manifest.UNKNOWN
@@ -101,7 +104,7 @@ def execute(
         rows.append(_row(s, ran=ran, outcome=outcome, verdict=verdict, budget=budget,
                          latency_ms=latency))  # fmt: skip
         reason = stop
-    return rows, reason
+    return rows, reason, kind
 
 
 def run(
@@ -112,8 +115,8 @@ def run(
     check: Check | None = None,
 ) -> tuple[dict, list[dict]]:
     """The manifest and sorted rows for one run (nothing written)."""
-    rows, reason = execute(candidate, variant_set, reason, check)
-    status = manifest.status(rows, reason)
+    rows, reason, kind = execute(candidate, variant_set, reason, check)
+    status = manifest.status(rows, reason, kind)
     return manifest.build(
         manifest.config(candidate, variant_set),
         status,

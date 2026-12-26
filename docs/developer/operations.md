@@ -13,11 +13,11 @@ Use the repository root for the commands below. Python 3.12 and Node 20 match `.
 
 ### Optional services
 
-`ENGINE_MODE` defaults to `deterministic`. For `agents`, inspect `LLM_PROVIDER`, `LLM_CLASSIFIER_PROVIDER` and `LLM_FALLBACK_PROVIDER` together. Depending on selection, configure `GEMINI_API_KEY`, `GROQ_API_KEY` or `OLLAMA_BASE_URL`. Treat live provider runs as separate from local tests. The development `LLM_CACHE` can contain prompts, customer text and replies.
+`ENGINE_MODE` defaults to `deterministic`. For `agents`, inspect `LLM_PROVIDER`, `LLM_CLASSIFIER_PROVIDER` and `LLM_FALLBACK_PROVIDER` together. Depending on selection, configure `GEMINI_API_KEY`, `GROQ_API_KEY` or `OLLAMA_BASE_URL`. Treat live provider runs as separate from local tests. `openrouter` is benchmark-only: settings validation rejects it for the three role variables, and the model factory refuses it outside `evals/benchmark` and in prod. `OPENROUTER_API_KEY` is read only by benchmark runs, which send synthetic cases. The development `LLM_CACHE` can contain prompts, customer text and replies.
 
 The platform console needs `PLATFORM_ADMIN_EMAIL`, `PLATFORM_ADMIN_PASSWORD_HASH`, `PLATFORM_DATABASE_URL` and an independent `PLATFORM_JWT_SECRET`. An absent or invalid configuration can cause a 404. Check `platform_admin_enabled` before debugging routes.
 
-The platform AI page reads local result folders and never writes to them. `EVAL_RESULTS_DIR` holds `evals.document_qa run` outputs, one folder per run. `BENCHMARK_RESULTS_DIR` holds `evals.benchmark` output. Keep the two folders separate and short, because Windows limits paths to 260 characters. When a folder is unset, its section says "not configured". Live benchmark runs need `--live`, `RESOLVEDESK_BENCHMARK_LIVE=1`, an `APP_ENV` of `dev`, `test` or `local`, and no `CI` variable. They use free tiers only. The runbook has the full steps.
+The platform AI page reads local result folders and never writes to them. `EVAL_RESULTS_DIR` holds `evals.document_qa run` outputs, one folder per run. `BENCHMARK_RESULTS_DIR` holds `evals.benchmark` output. Keep the two folders separate and short, because Windows limits paths to 260 characters. When a folder is unset, its section says "not configured". Live benchmark runs need `--live`, `RESOLVEDESK_BENCHMARK_LIVE=1`, an `APP_ENV` of `dev`, `test` or `local`, and no `CI` variable. They use free tiers only. `--temperature` and `--thinking-level` set the Gemini knobs for one run and are recorded in its config; runs that differ in them are not compared. The runbook has the full steps.
 
 For real PDF indexing, warm the local model cache once under the same operating-system account and environment as the API. The first run can download the embedding model. Use synthetic text.
 
@@ -35,8 +35,10 @@ The upload path relies on local model files. For a 503 during indexing, check ca
 | `make refresh` | In development, updates packs, tenant settings and Markdown policies while preserving simulated history. Needs the owner role for shared packs. |
 | `make seed TENANT=all SEED=42` | Replaces simulated history for every selected tenant. Restrict to an approved reset target. |
 | `uv run python -m scripts.seed all --no-history` | Skips replacing history but still writes configuration and policy data. |
+| `make demo-refresh` | Before a demo, adds simulated orders from the newest history order up to today (at most 45 days, `RCT` order numbers) and six delivery-app orders (`AGG-`) for the demo customers. Development only, refuses with `CI` set, additive and idempotent: it never updates or deletes a row. Prints the growth repeat-rate reading for each planted location. |
 | `APP_ENV=dev uv run python -m scripts.seed_missing_item_orders` | Adds synthetic `DMISS-` orders with one item short to each tenant, for scenarios that need a refund awaiting a person. Development only and idempotent. Creates no cases or money movement. |
 | `make sweep` | Runs pending work against the configured application database. This can change case state. |
+| `make demo-check` | Read-only demo preflight (`scripts/demo_check.py`). Reads each tenant in a `READ ONLY` transaction as the app role, always rolled back, and prints PASS/WARN/FAIL rows with fix hints: freshness, unused late and missing-item orders for the demo customers (delivery-app orders excluded, listed apart), fair-use room, the repeat-rate growth signal for tenants with the `growth` flag on (WARN when no location is flagged, N/A when off), stuck cases and payments, database role, chaos and clock, LLM configuration. Prints counts only and no keys. `ARGS=--probe` calls each LLM provider once with a synthetic prompt. Exit code 1 on any FAIL. |
 
 ## Background work and retention
 

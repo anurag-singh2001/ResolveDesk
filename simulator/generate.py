@@ -20,6 +20,7 @@ from app.core.models import (
 )
 from app.core.tenant_config import ProblemCfg, SimulationCfg, TenantConfig
 from app.core.verticals import VerticalPack
+from app.modules.growth.signals import RECENT_DAYS
 
 # Local business time. A fixed offset (no DST in India) keeps generation independent of tzdata.
 LOCAL_TZ = timezone(timedelta(hours=5, minutes=30))
@@ -77,6 +78,27 @@ class History:
         return h.hexdigest()
 
 
+@dataclass(frozen=True)
+class Extension:
+    """Recent orders appended after a seeded history (scripts/seed_recent_activity.py).
+
+    Customers are the tenant's EXISTING ones (no customer, ticket or consent rows are made), so
+    the same weighting, locations, sources and planted problems apply to the new days. `key`
+    namespaces ids and order numbers, so the new rows never collide with the seeded ones and a
+    rerun of the same window produces the same keys.
+    """
+
+    start_day: date  # first local date of the new window
+    days: int
+    customer_ids: list[uuid.UUID]  # existing customers, in a stable order
+    home: list[str]  # home location slug per customer
+    demo: list[bool]  # customers who can log in (weighted like demo customers)
+    ordered_at: dict[str, set[int]]  # location slug -> customer indexes who already ordered there
+    key: str
+    ref_prefix: str
+    not_after: datetime | None = None  # orders placed later than this are not generated
+
+
 def stable_seed(seed: int, slug: str) -> int:
     """Per-tenant seed; hashlib (not hash()) so it is the same in every process."""
     return int.from_bytes(hashlib.sha256(f"{seed}:{slug}".encode()).digest()[:8], "big")
@@ -91,24 +113,38 @@ def problem_applies(p: ProblemCfg, location: str, local: datetime) -> bool:
 
 
 def generate(
-    cfg: TenantConfig, pack: VerticalPack, refs: Refs, seed: int = 42, scale: float = 1.0
+    cfg: TenantConfig,
+    pack: VerticalPack,
+    refs: Refs,
+    seed: int = 42,
+    scale: float = 1.0,
+    extension: Extension | None = None,
 ) -> History:
+    """The seeded history, or with `extension` only the orders of a later window (orders, line
+    items, payments, fulfilments) for existing customers. Same inputs give the same rows."""
     if cfg.simulation is None:
         return History()
-    return _Generator(cfg, pack, refs, seed, scale).run()
+    return _Generator(cfg, pack, refs, seed, scale, extension).run()
 
 
 class _Generator:
-    def __init__(self, cfg, pack, refs, seed, scale):
+    def __init__(self, cfg, pack, refs, seed, scale, extension=None):
         self.cfg, self.pack, self.refs = cfg, pack, refs
         self.sim: SimulationCfg = cfg.simulation
-        self.rng = random.Random(stable_seed(seed, cfg.slug))
+        self.ext: Extension | None = extension
+        label = cfg.slug if extension is None else f"{cfg.slug}:{extension.key}"
+        self.rng = random.Random(stable_seed(seed, label))
         self.scale = scale
         self.out = History()
         # (order_id, customer index, completed_at, problem kind | None), for past tickets
         self.problem_orders: list[tuple] = []
         self.plain_orders: list[tuple] = []
-        self.start_day: date = self.sim.end_date - timedelta(days=self.sim.days - 1)
+        if extension is None:
+            self.days = self.sim.days
+            self.start_day: date = self.sim.end_date - timedelta(days=self.sim.days - 1)
+        else:
+            self.days = extension.days
+            self.start_day = extension.start_day
         self.out.window_start = datetime.combine(self.start_day, time(0), LOCAL_TZ)
         self.locations = [loc.slug for loc in cfg.locations]
         self.brands_at = {loc.slug: loc.brands for loc in cfg.locations}
@@ -117,12 +153,18 @@ class _Generator:
             self.items_by_brand.setdefault(item.brand, []).append(item)
 
     def uid(self, kind: str, n: int) -> uuid.UUID:
+        if self.ext is not None:
+            return uuid.uuid5(self.refs.tenant_id, f"sim:{self.ext.key}:{kind}:{n}")
         return uuid.uuid5(self.refs.tenant_id, f"sim:{kind}:{n}")
 
     def scaled(self, n: int, minimum: int = 0) -> int:
         return max(minimum, round(n * self.scale))
 
     def run(self) -> History:
+        if self.ext is not None:
+            self._existing_customers()
+            self._orders()
+            return self.out
         self._customers()
         self._orders()
         self._tickets()
@@ -142,11 +184,11 @@ class _Generator:
             if i < len(demo):
                 name, email = demo[i].name, demo[i].email
                 user_id = self.refs.user_ids.get(email)
-                weight = 25.0  # demo customers always have a real order history
+                weight = self._weight(demo=True)
             else:
                 name = f"{rng.choice(FIRST_NAMES)} {chr(65 + rng.randrange(26))}."
                 email, user_id = None, None
-                weight = min(rng.paretovariate(1.3), 20.0)  # few regulars, many occasional
+                weight = self._weight(demo=False)
             self.out.customers.append(
                 {
                     "id": self.uid("customer", i),
@@ -177,11 +219,39 @@ class _Generator:
                 extra = rng.choice([slug for slug in self.locations if slug != home])
                 self.pools[extra].append(i)
 
+        self.customer_ids = [self.uid("customer", i) for i in range(n)]
+        self._index(weights)
+
+    def _weight(self, demo: bool) -> float:
+        if demo:
+            return 25.0  # demo customers always have a real order history
+        return min(self.rng.paretovariate(1.3), 20.0)  # few regulars, many occasional
+
+    def _index(self, weights: list[float]) -> None:
         self.cum_weights = {
             slug: list(itertools.accumulate(weights[i] for i in pool))
             for slug, pool in self.pools.items()
         }
-        self.n_customers = n
+        self.n_customers = len(weights)
+
+    def _existing_customers(self) -> None:
+        """Pools and weights over the tenant's existing customers: home location plus every
+        location they have already ordered at (the multi-location customers of the seed)."""
+        ext = self.ext
+        self.customer_ids = list(ext.customer_ids)
+        if not self.customer_ids:
+            raise ValueError("an extension needs existing customers")
+        self.pools = {slug: [] for slug in self.locations}
+        weights = [self._weight(demo=d) for d in ext.demo]
+        for i, home in enumerate(ext.home):
+            if home in self.pools:
+                self.pools[home].append(i)
+        for slug in self.locations:
+            known = set(self.pools[slug])
+            self.pools[slug] += sorted(set(ext.ordered_at.get(slug, ())) - known)
+            if not self.pools[slug]:  # nobody lives or ordered here: anyone may
+                self.pools[slug] = list(range(len(self.customer_ids)))
+        self._index(weights)
 
     def _pick_customer(self, location: str) -> int:
         pool, cum = self.pools[location], self.cum_weights[location]
@@ -194,31 +264,47 @@ class _Generator:
         loc_weights = [sim.location_weights.get(s, 1.0) for s in self.locations]
         sources = self.pack.order_sources
         src_weights = [sim.source_weights.get(s, 1.0) for s in sources]
-        n_in = self.scaled(sim.orders, minimum=1)
-        n_out = self.scaled(sim.messy.orders_outside_window)
+        if self.ext is None:
+            n_in = self.scaled(sim.orders, minimum=1)
+            n_out = self.scaled(sim.messy.orders_outside_window)
+        else:  # the seeded daily volume, over the new window; no messy old orders
+            n_in = max(1, round(sim.orders * self.scale * self.days / sim.days))
+            n_out = 0
 
         slots = []
         for _ in range(n_in):
-            slots.append((rng.randrange(sim.days), self._minute_of_day()))
+            slots.append((rng.randrange(self.days), self._minute_of_day()))
         for _ in range(n_out):  # messy: history from before the analysis window
             slots.append((-rng.randint(1, 30), self._minute_of_day()))
         slots.sort()
 
-        drops = [p for p in sim.problems if p.kind == "repeat_drop"]
+        drops = [(p, self.drop_from_day(p)) for p in sim.problems if p.kind == "repeat_drop"]
         seen_at: dict[str, set[int]] = {slug: set() for slug in self.locations}
         for n, (day, minute) in enumerate(slots):
             location = rng.choices(self.locations, weights=loc_weights)[0]
             local = datetime.combine(self.start_day + timedelta(days=day), time(0), LOCAL_TZ)
             local += timedelta(minutes=minute)
+            cutoff = self.ext.not_after if self.ext is not None else None
+            if cutoff is not None and local > cutoff:
+                break  # slots are in time order: every later one is in the future too
             customer = self._pick_customer(location)
             if day >= 0 and any(
-                d.location == location and day >= d.from_day and rng.random() < d.factor
-                for d in drops
+                d.location == location and day >= from_day and rng.random() < d.factor
+                for d, from_day in drops
             ):
                 customer = self._newcomer(seen_at[location])
             seen_at[location].add(customer)
             source = rng.choices(sources, weights=src_weights)[0]
             self._order(n, day, local, location, customer, source)
+
+    def drop_from_day(self, p: ProblemCfg) -> int:
+        """First window day a repeat drop affects. In an extension the drop covers the final
+        days, as in the seed, but no more than the growth signal's recent window: the window
+        before it then shows the location's normal rate, so the signal still fires after a
+        refresh. A later, shorter refresh lies wholly inside the drop."""
+        if self.ext is None:
+            return p.from_day
+        return max(0, self.days - min(self.sim.days - p.from_day, RECENT_DAYS))
 
     def _minute_of_day(self) -> int:
         start, end = self.sim.hours
@@ -277,11 +363,11 @@ class _Generator:
             {
                 "id": order_id,
                 "tenant_id": tid,
-                "customer_id": self.uid("customer", customer),
+                "customer_id": self.customer_ids[customer],
                 "brand_id": self.refs.brand_ids[brand],
                 "location_id": self.refs.location_ids[location],
                 "source": source,
-                "external_ref": f"O{n:07d}",
+                "external_ref": f"{self.ext.ref_prefix if self.ext else 'O'}{n:07d}",
                 "placed_at": placed,
                 "total_paise": total,
                 "status": "completed",
@@ -333,7 +419,7 @@ class _Generator:
                 {
                     "id": ticket_id,
                     "tenant_id": tid,
-                    "customer_id": self.uid("customer", customer),
+                    "customer_id": self.customer_ids[customer],
                     "transaction_id": order_id,
                     "category": category,
                     "status": rng.choice(["resolved", "closed"]),

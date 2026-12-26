@@ -43,11 +43,18 @@ The review page shows everything you need to decide:
    fact.
 2. **Why this was proposed**: the reason, in plain words, based on the order's records.
 3. **Policy cited**: links to the exact policy section (document title and section number, with the version in force at the decision). Under "Why this was proposed", plain lines say which rule set the amount. Policy text never sets the amount; your configured rules do. If a section has changed since, the link opens the document and says so.
-4. **Checks**: a list with ✓ (passed) or ✗ (failed), for example that the amount is within the
-   limit and the order belongs to the customer. Any problems are listed under the checks.
-5. **Proposal**: the action, the amount, the order total, and when it was proposed. **Open the
-   case** shows the customer's view and the audit trail.
-   The case page also shows an **Order** card (items ordered vs received, total, times, outlet, brand) and **Customer said** with the customer's exact words.
+4. **What the customer has been told**: the status text the customer sees on their case right
+   now, in their language, so you know what has already been said before you decide.
+5. **Checks**: a list with ✓ (passed) or ✗ (failed), in plain words, for example "Customer within
+   the repeat-claim limit". Amounts and counts (for example "Still refundable on this order" or
+   "Needs HQ approval: No") are listed as values under the checks, and any problems below them.
+6. **Proposal**: the action, the amount, the order total, when it was proposed, the **Order
+   channel** (for example *Delivery app* or *In-store (POS)*), and **Approval expiry**. A waiting
+   proposal has no expiry yet: the page says how long an approval stays valid once given (4 hours
+   by default). After you approve, it shows the exact time the approval is valid until; past that
+   time it says **Expired, needs a fresh decision**. **Open the case** shows the customer's view
+   and the audit trail.
+   The case page also shows an **Order** card (items ordered vs received, total, times, outlet, brand, and the **Channel**; a delivery-app order such as Swiggy says the app handles refunds for it, so no refund can be proposed) and **Customer said** with the customer's exact words.
 
 ## Approving or rejecting
 
@@ -79,7 +86,7 @@ not used within a few hours, it expires and has to be approved again.
 If the proposed remedy is not the fair one (say a voucher where a partial refund fits, or the voucher is too small), click **Switch remedy** instead of rejecting. You get the remedies the rules allow for this case, each with its amount range. Choose one, enter the amount in rupees, and say **why** (it is saved in the audit trail). Optionally tick **Approve it now as well**. Then **Review switch** and confirm with **Yes, switch** (**Cancel** is selected first).
 
 - The old proposal is replaced and can no longer be approved. A new proposal is created and checked by the same rules as any other (limits, voucher not above the order total, repeat-claim warning).
-- **A voucher in place of a refund** is capped by that refund. It can be at most the refund being replaced (the refund proposal you switch from, or the refund offered to the customer) plus a small bonus (10% for a cloud kitchen and 15% for a coffee chain by default; your business may set less). For example, the range for a ₹34.50 refund at 10% is ₹10.00 to ₹37.95, and a ₹230.00 refund at 15% allows up to ₹264.50 even if the refund limit for the order is higher. The bonus is given only twice per customer in 90 days. After that the voucher can be worth no more than the refund. A voucher worth more than the refund always waits for a person. The form shows the refund it replaces under the range.
+- **A voucher in place of a refund** is capped by that refund. It can be at most the refund being replaced (the refund proposal you switch from, or the refund offered to the customer) plus a small bonus (10% for a cloud kitchen and 15% for a coffee chain by default; your business may set less). The top is rounded down to a whole rupee, but never below the refund itself. For example, the range for a ₹34.50 refund at 10% is ₹10.00 to ₹37.00, and a ₹230.00 refund at 15% allows up to ₹264.00 even if the refund limit for the order is higher. The bonus is given only twice per customer in 90 days. After that the voucher can be worth no more than the refund. A voucher worth more than the refund always waits for a person. The form shows the refund it replaces under the range.
 - **You are the author of the new proposal**, so you cannot approve it yourself, except as a **downgrade**: a smaller amount of the same remedy, or a voucher worth no more in place of a refund. Anything higher waits for a different approver, and above your limit for a senior approver (the case is handed to HQ); you are told so.
 - The customer only ever sees the result of the new proposal, never the one you replaced.
 - "Someone has already decided or switched this proposal" means another approver got there first; reload the queue.
@@ -159,7 +166,9 @@ an HQ owner; the screen shows who has approved so far and any reason the system 
 - At the top, **Day** or **Week** sets the size of each bar or point, and **Period** sets how far back to look (last 7, 14, 30, 90, 180 or 366 days; 30 is the default, and periods over 90 days start weekly). Your choices stay in the page address.
 - Charts: **Cases opened**, **Remedy spend** (refunds and vouchers, by when they succeeded), **Median decision time** (minutes from proposal to a person's decision, with a dashed line at the decision target of 240 minutes), **Decisions within SLA**, **Repeat rate**, **AI accuracy** (share of AI proposals staff did not override), **Orders** and **Average order value**. Under each chart, **Table view** shows the same numbers as a table. A gap in a line means there was no data for that period, not zero.
 - If you look after more than one outlet, a **By location** table lists cases, remedy spend, orders and revenue for each. Click a name to drill in; **All in scope** takes you back.
-- If the period has no activity the page says so; try a longer period.
+- **Ops view** sits above the tables. It shows **Remedy spend as share of revenue** for the period (for example 2.3%, with the rupee amounts and order count under it), worked out by the server from whole-paise totals, and a table of complaint categories by location with each location's cases, remedy spend and share of revenue. A location with no orders in the period shows **No orders**, never 0%.
+- Every rate shows how many cases it is based on, for example **90.5% (n = 42)**. With fewer than 30 cases the page says **Too few cases to judge (n = 12)** instead of a percentage, and those days or weeks are left out of the line. This is the same rule the platform's AI quality view uses.
+- If the period has no orders the page says **No orders in this period** and suggests a longer range, rather than showing zeros that look like real figures.
 - Times are in the business's own time zone, shown under the title.
 
 ## Segments

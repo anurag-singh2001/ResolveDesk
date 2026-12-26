@@ -154,8 +154,25 @@ def _tampered_runs():
         v["rows"][0]["ran"] = False
         reseal_run(v)
 
+    def bad_thinking_level(v):  # S22.2c: only the five known levels
+        v["manifest"]["config"]["thinking_level"] = "extreme"
+        reseal_run(v)
+
+    def bad_temperature(v):
+        v["manifest"]["config"]["temperature"] = "warm"
+        reseal_run(v)
+
+    def bad_error_kind(v):  # S22: only the coarse labels, never free text
+        v["manifest"]["status"]["error_kind"] = "HTTP 503 from host"
+        reseal_run(v)
+
+    def error_kind_without_provider_stop(v):  # a complete run carries no error kind
+        v["manifest"]["status"]["error_kind"] = "overloaded"
+        reseal_run(v)
+
     return [edit_rows, edit_status, text_in_row, float_tokens, bad_model, counts_lie,
-            ran_false_with_result]  # fmt: skip
+            ran_false_with_result, bad_thinking_level, bad_temperature, bad_error_kind,
+            error_kind_without_provider_stop]  # fmt: skip
 
 
 @pytest.mark.parametrize("change", _tampered_runs())
@@ -166,6 +183,27 @@ def test_tampered_run_is_counted_unreadable(tmp_path, change):
     save_run(tmp_path, "run_partial")
     runs, _, unreadable = br.load_all(tmp_path)
     assert unreadable == 1 and len(runs) == 1
+
+
+@pytest.mark.parametrize(
+    "edit",
+    [
+        {"temperature": "unset", "thinking_level": "minimal"},
+        {"temperature": "1.0", "thinking_level": "medium"},
+        {"thinking_level": None},  # written before S22.2c: no thinking_level key
+    ],
+)
+def test_gemini_knob_configs_are_readable(tmp_path, edit):
+    value = copy.deepcopy(fixture("run_complete"))
+    config = value["manifest"]["config"]
+    for key, v in edit.items():
+        if v is None:
+            del config[key]
+        else:
+            config[key] = v
+    save_run(tmp_path, "run_complete", reseal_run(value))
+    runs, _, unreadable = br.load_all(tmp_path)
+    assert unreadable == 0 and len(runs) == 1
 
 
 def _tampered_comparisons():
@@ -301,3 +339,31 @@ def test_linked_root_is_file_not_found(tmp_path):
     _symlink(real, tmp_path / "link", directory=True)
     with pytest.raises(FileNotFoundError):
         br.load_all(tmp_path / "link")
+
+
+def _partial_with(change):
+    value = copy.deepcopy(fixture("run_partial"))
+    change(value["manifest"]["status"])
+    return reseal_run(value)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda st: st.update(error_kind=None),  # present means a label, never null
+        lambda st: st.update(error_kind="overloaded"),  # a rate-limit stop is rate_limited
+        lambda st: st.update(error_kind=503),
+    ],
+)
+def test_reader_rejects_a_wrong_error_kind(tmp_path, change):
+    save_run(tmp_path, "run_partial", _partial_with(change))
+    assert br.load_all(tmp_path) == ([], [], 1)
+
+
+def test_reader_accepts_error_kind_and_legacy_runs_without_it(tmp_path):
+    save_run(tmp_path, "run_overloaded")
+    save_run(tmp_path, "run_legacy", _partial_with(lambda st: st.pop("error_kind")))
+    runs, _, unreadable = br.load_all(tmp_path)
+    assert unreadable == 0 and len(runs) == 2
+    kinds = sorted(str(br.run_summary(r)["status"]["error_kind"]) for r in runs)
+    assert kinds == ["None", "overloaded"]  # a legacy run reads as null

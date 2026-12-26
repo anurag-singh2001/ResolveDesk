@@ -26,7 +26,10 @@ when you are done on a shared computer.
 - the **brand and outlet** that made it,
 - the **date and time** you placed it,
 - the **total** in rupees,
-- the order's **status** (for example *Delivered*).
+- the order's **status** (for example *Delivered*),
+- where you placed it, the **channel** (for example *In store*). An order placed on a delivery app
+  such as Swiggy or Zomato says **Ordered on Swiggy · delivery app**: that app took your payment
+  and handles refunds for it, so we offer a voucher or pass your report to a person instead.
 
 Click a card to open the order. The order page shows:
 
@@ -110,7 +113,7 @@ timeline shows "You replied".
 3. For a refund, you can also type **Did my refund go through?** Submitted or processing means completion is still unconfirmed. A policy alone cannot prove payment or tell you when money will reach your account.
 4. If the answer links to a policy, follow it to the approved passage for your case. **HQ review requested** means the business has a request to check this case. It does not mean a refund was approved.
 
-The panel recognizes a limited set of questions. Try a suggested question if your wording isn't recognized. To ask about another order, open its own case. After switching tabs you may need to ask again.
+You can also ask in everyday words about your own case, for example **Where is my order?**, **Has my refund been paid?**, **When will I get my money back?** or **Why was my refund only half?**, in English, Hindi or Hinglish (such as **Mera order kahan hai?** or **Kab tak refund aayega?**). The panel recognizes a limited set of questions. Try a suggested question if your wording isn't recognized. A question that mentions an order number, or another person, order or outlet, shows "This question is unavailable". To ask about another order, open its own case. After switching tabs you may need to ask again.
 
 Asking never posts a message or chooses a remedy. To provide details requested by the team, use the reply area on the case. The HQ review request identifies the case without forwarding the words you typed.
 

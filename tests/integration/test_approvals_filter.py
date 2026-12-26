@@ -164,3 +164,26 @@ def test_another_tenants_location_is_404(queue, app_engine):
     assert foreign is not None
     for headers in (queue["hq"], queue["mgr"]):
         assert _get(queue, headers, location_id=str(foreign)).status_code == 404
+
+
+def test_card_fields_come_from_the_order_and_settings(queue, app_engine):
+    # S22 approval card: the order's source and the configured approval validity, read-only.
+    tid = tenant_id_for(queue["cfg"].slug)
+    rows = _mine(queue, _get(queue, queue["hq"]))
+    assert len(rows) == 4
+    with tenant_session(tid, app_engine) as s:
+        sources = dict(
+            s.execute(
+                select(Case.id, Transaction.source)
+                .join(Transaction, Transaction.id == Case.transaction_id)
+                .where(Case.id.in_([uuid.UUID(r["case_id"]) for r in rows]))
+            ).all()
+        )
+        order_id = s.scalar(
+            select(Case.transaction_id).where(Case.id == uuid.UUID(rows[0]["case_id"]))
+        )
+        minutes = order_facts(s, order_id)[1].settings["approval_expiry_minutes"]
+    for r in rows:
+        assert r["order_source"] == sources[uuid.UUID(r["case_id"])]
+        assert r["order_source"]
+        assert r["approval_valid_minutes"] == minutes
