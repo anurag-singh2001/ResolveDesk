@@ -10,7 +10,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
-from sqlalchemy import select, text, update
+from sqlalchemy import Engine, event, select, text, update
 
 from app.api.deps import get_clock
 from app.api.routes_home import NEEDS_LIMIT
@@ -126,6 +126,33 @@ def test_four_sections_with_integer_counts_and_paise(api, seeded_history, tenant
         assert m["deductions"] == {"state": "unknown", "paise": None, "label": "No payout data yet"}
 
 
+# Each database round trip costs ~60 ms on the hosted database, so the home page keeps a fixed
+# budget: sign-in check, settings, flag, scope, the needs-you lists, the privacy queue and one
+# query for every count and sum (S25). A new section must fit or raise this on purpose.
+HOME_QUERY_BUDGET = 13
+
+
+@pytest.mark.parametrize("role", ["hq_owner", "franchisee_owner"])
+def test_home_stays_within_its_query_budget(api, seeded_history, tenant, role):
+    cfg = seeded_history[tenant.name]
+    hdr = _hdr(api, cfg, role)
+    _at_history_end(api, cfg)
+    statements: list[str] = []
+
+    def count(conn, cursor, statement, *args):
+        statements.append(statement)
+
+    event.listen(Engine, "before_cursor_execute", count)
+    try:
+        resp = api.get(URL, headers=hdr)
+    finally:
+        event.remove(Engine, "before_cursor_execute", count)
+    assert resp.status_code == 200
+    assert 0 < len(statements) <= HOME_QUERY_BUDGET, len(statements)
+    # All the counts and sums arrive in one statement.
+    assert sum("UNION ALL" in s for s in statements) == 1
+
+
 def test_grouping_follows_the_setting(api, app_engine, seeded_history, tenant):
     cfg = seeded_history[tenant.name]
     hq = _hdr(api, cfg, "hq_owner")
@@ -218,6 +245,22 @@ def test_seeded_activity_shows_with_exact_counts_and_paise(api, app_engine, one_
     only = api.get(URL, params={"channel": seeded.source}, headers=hq).json()
     assert only["yesterday"]["total"]["orders"]["actual"] == 1
     assert only["money_lost"]["yesterday"]["total_paise"] == 0  # money sits on another order
+
+
+def test_a_refund_two_weeks_old_stays_out_of_the_money_windows(api, app_engine, one_location):
+    """One query fetches refunds for both sections over the yesterday baseline (four weeks);
+    the money windows must still keep only their own days (S25). A refund made 14 days before
+    "yesterday" falls on a baseline day, inside that fetch, but in neither money window."""
+    cfg, loc, made = one_location
+    hq = _hdr(api, cfg, "hq_owner")
+    later = datetime.now(UTC) + timedelta(days=15)  # yesterday = 14 days after today
+    api.app.dependency_overrides[get_clock] = lambda: later
+    before = api.get(URL, headers=hq).json()
+    made.append(home_seed.seed_location(app_engine, cfg, loc, "old"))
+    after = api.get(URL, headers=hq).json()
+    assert after["money_lost"] == before["money_lost"]
+    t = after["yesterday"]["total"]
+    assert t["refunds"]["actual"] == before["yesterday"]["total"]["refunds"]["actual"]
 
 
 def test_channel_filter_narrows_and_bad_values_are_422(api, seeded_history, tenant):

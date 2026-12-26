@@ -10,6 +10,7 @@ Attribution matches /insights: an order, case, refund or voucher belongs to the 
 brand of the order it is about. Days are calendar days in the tenant's business time zone.
 """
 
+import re
 import uuid
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Literal
@@ -274,11 +275,13 @@ def _open_signals(ctx: TenantContext, db: Session) -> list[Signal]:
     return [s for s in rows if camp.in_scope(ctx, s.location_id)]
 
 
-def _privacy_items(db: Session, now: datetime, within_days: int) -> list[NeedsItem]:
-    """Open privacy requests within `within_days` of their target date, or past it, from the
-    privacy queue itself (same target, same days left)."""
+def _privacy_items(db: Session, now: datetime, settings: dict) -> list[NeedsItem]:
+    """Open privacy requests within the due-soon days of their target date, or past it, from
+    the privacy queue itself (same target, same days left). `settings` are the effective
+    settings this request already loaded, so the queue does not load them again."""
+    within_days = rules.due_soon_days(settings)
     out = []
-    for item in privacy_queue.queue(db, now)["items"]:
+    for item in privacy_queue.queue(db, now, settings)["items"]:
         if item["days_left"] > within_days and not item["overdue"]:
             continue
         out.append(
@@ -363,7 +366,7 @@ _VOUCHERS = (
 _CHANNELS = (
     "SELECT DISTINCT t.source FROM transactions t WHERE "
     + _SCOPE
-    + " AND t.placed_at >= :lo AND t.placed_at < :hi ORDER BY 1"
+    + " AND t.placed_at >= :lo AND t.placed_at < :hi"
 )
 
 
@@ -395,13 +398,72 @@ class _Scope:
         rows = self.brands if group_by == "brand" else self.locations
         self.groups = [(r.id, r.name) for r in rows]
 
-    def run(self, db: Session, sql: str, *, channel: bool = True, **extra):
+    def render(self, sql: str, *, channel: bool = True) -> str:
         sql = sql.replace("{g}", self.gexpr).replace("{brand}", self.brand_sql)
-        sql = sql.replace("{channel}", self.channel_sql if channel else "")
-        params = {**self.params, **extra}
-        if not channel:
-            params.pop("channel", None)
-        return db.execute(text(sql), params)
+        return sql.replace("{channel}", self.channel_sql if channel else "")
+
+
+# Each figure query becomes one arm of a single UNION ALL, so the page costs one database round
+# trip for all its counts instead of seven (each round trip to the hosted database is ~60 ms).
+# Every arm has the same columns: kind, group, local day, two numbers and an order source.
+# (kind, query, select list, lower bound param, channel filter applies)
+_ARMS = (
+    ("orders", _Y_ORDERS, "grp, day, orders, late, NULL", "lo_y", True),
+    ("complaints", _Y_CASES, "grp, day, n, 0, NULL", "lo_y", True),
+    # One refunds arm serves both sections: the yesterday window (baseline weeks) starts before
+    # the money window, and each section keeps only its own days.
+    ("refunds", _REFUNDS, "grp, day, n, paise, NULL", "lo_y", True),
+    ("vouchers", _VOUCHERS, "grp, day, n, paise, NULL", "lo_m", True),
+    ("first", _FIRST_DAY, "grp, first, 0, 0, NULL", None, True),
+    ("channel", _CHANNELS, "NULL, NULL, 0, 0, source", "lo_y", False),
+)
+_LO = re.compile(r":lo\b")
+
+
+class _Figures:
+    """Rows of the single figures query, by kind."""
+
+    def __init__(self, rows):
+        self.by_kind: dict[str, list] = {}
+        for r in rows:
+            self.by_kind.setdefault(r.kind, []).append(r)
+
+    def __call__(self, kind: str) -> list:
+        return self.by_kind.get(kind, [])
+
+
+def _figures(
+    db: Session, scope: _Scope, settings: dict, tz_name: str, day: date, base: list[date]
+) -> _Figures:
+    tz = ZoneInfo(tz_name)
+    days = [day, *base]
+    lo_y, hi = _bounds(tz, min(days), day)
+    lo_m, _ = _bounds(tz, day - timedelta(days=MONEY_DAYS - 1), day)
+    tiers = settings.get("late_delivery_tiers") or []
+    arms = []
+    for kind, sql, cols, lo, channel in _ARMS:
+        body = scope.render(sql, channel=channel)
+        if lo:
+            body = _LO.sub(f":{lo}", body)
+        a, b, c, d, e = (x.strip() for x in cols.split(","))
+        arms.append(
+            f"SELECT '{kind}'::text AS kind, CAST({a} AS uuid) AS grp, CAST({b} AS date) AS day, "
+            f"CAST({c} AS bigint) AS a, CAST({d} AS bigint) AS b, CAST({e} AS text) AS src "
+            f"FROM ({body}) AS {kind}_q"
+        )
+    params = {
+        **scope.params,
+        "lo_y": lo_y,
+        "lo_m": lo_m,
+        "hi": hi,
+        "tz": tz_name,
+        "days": days,
+        "late_mins": [rules.late_threshold_minutes(tiers, d) for d in days],
+        "excluded": [str(c) for c in settings.get("late_delivery_excluded_causes") or []],
+        "not_complaints": list(rules.NOT_COMPLAINTS),
+        "actions": list(VOUCHER_ACTIONS),
+    }
+    return _Figures(db.execute(text(" UNION ALL ".join(arms)), params))
 
 
 def _bounds(tz: ZoneInfo, first: date, last: date) -> tuple[datetime, datetime]:
@@ -446,20 +508,16 @@ def _group(
 
 
 def _yesterday(
-    db: Session,
     scope: _Scope,
+    figures: _Figures,
     settings: dict,
     tz_name: str,
     day: date,
+    base: list[date],
     channel: str | None,
 ) -> Yesterday:
-    tz = ZoneInfo(tz_name)
-    base = rules.baseline_days(day)
     days = [day, *base]
-    lo, hi = _bounds(tz, min(days), day)
     tiers = settings.get("late_delivery_tiers") or []
-    late_mins = [rules.late_threshold_minutes(tiers, d) for d in days]
-    excluded = [str(c) for c in settings.get("late_delivery_excluded_causes") or []]
     wanted = set(days)
     acc: dict[uuid.UUID, dict[date, dict[str, int]]] = {gid: {} for gid, _ in scope.groups}
 
@@ -467,21 +525,13 @@ def _yesterday(
         if grp in acc and d in wanted:
             acc[grp].setdefault(d, {})[key] = int(n)
 
-    args = {"lo": lo, "hi": hi, "tz": tz_name}
-    for r in scope.run(
-        db,
-        _Y_ORDERS,
-        **args,
-        days=days,
-        late_mins=late_mins,
-        excluded=excluded,
-    ):
-        add(r.grp, r.day, "orders", r.orders)
-        add(r.grp, r.day, "late", r.late)
-    for r in scope.run(db, _Y_CASES, **args, not_complaints=list(rules.NOT_COMPLAINTS)):
-        add(r.grp, r.day, "complaints", r.n)
-    for r in scope.run(db, _REFUNDS, **args):
-        add(r.grp, r.day, "refunds", r.n)
+    for r in figures("orders"):
+        add(r.grp, r.day, "orders", r.a)
+        add(r.grp, r.day, "late", r.b)
+    for r in figures("complaints"):
+        add(r.grp, r.day, "complaints", r.a)
+    for r in figures("refunds"):
+        add(r.grp, r.day, "refunds", r.a)
 
     total: dict[date, dict[str, int]] = {}
     for per_day in acc.values():
@@ -489,13 +539,13 @@ def _yesterday(
             for k, v in counts.items():
                 total.setdefault(d, {})[k] = total.get(d, {}).get(k, 0) + v
 
-    first = {r.grp: r.first for r in scope.run(db, _FIRST_DAY, hi=hi, tz=tz_name)}
+    first = {r.grp: r.day for r in figures("first")}
     # The total's history starts with its earliest group: a newer outlet's earlier weeks were
     # real zero days for the business as a whole.
     known = [d for d in first.values() if d is not None]
     total_first = min(known) if known else None
 
-    channels = [r.source for r in scope.run(db, _CHANNELS, channel=False, lo=lo, hi=hi)]
+    channels = sorted(r.src for r in figures("channel") if r.src is not None)
     return Yesterday(
         date=day,
         timezone=tz_name,
@@ -503,7 +553,7 @@ def _yesterday(
         channel=channel,
         channels=channels,
         baseline_days=base,
-        late_after_minutes=late_mins[0],
+        late_after_minutes=rules.late_threshold_minutes(tiers, day),
         min_sample=MIN_SAMPLE,
         groups=[
             _group(gid, name, acc[gid], day, base, first.get(gid)) for gid, name in scope.groups
@@ -512,20 +562,17 @@ def _yesterday(
     )
 
 
-def _money(db: Session, scope: _Scope, tz_name: str, day: date, channel: str | None) -> MoneyLost:
-    tz = ZoneInfo(tz_name)
+def _money(figures: _Figures, day: date, channel: str | None) -> MoneyLost:
     first = day - timedelta(days=MONEY_DAYS - 1)
-    lo, hi = _bounds(tz, first, day)
-    args = {"lo": lo, "hi": hi, "tz": tz_name}
     by_day: dict[date, list[int]] = {}  # day -> [refund n, refund paise, voucher n, paise]
-    for r in scope.run(db, _REFUNDS, **args):
+    for r in figures("refunds"):
         slot = by_day.setdefault(r.day, [0, 0, 0, 0])
-        slot[0] += int(r.n)
-        slot[1] += int(r.paise)
-    for r in scope.run(db, _VOUCHERS, **args, actions=list(VOUCHER_ACTIONS)):
+        slot[0] += int(r.a)
+        slot[1] += int(r.b)
+    for r in figures("vouchers"):
         slot = by_day.setdefault(r.day, [0, 0, 0, 0])
-        slot[2] += int(r.n)
-        slot[3] += int(r.paise)
+        slot[2] += int(r.a)
+        slot[3] += int(r.b)
 
     def window(start: date) -> MoneyWindow:
         rn = rp = vn = vp = 0
@@ -580,8 +627,10 @@ def home(
             for s in signals
         ]
     if ctx.role == "hq_owner":  # the privacy queue is HQ-only
-        items += _privacy_items(db, now, rules.due_soon_days(settings))
+        items += _privacy_items(db, now, settings)
     ranked = rules.rank_needs(items, _rank_key)
+    base = rules.baseline_days(day)
+    figures = _figures(db, scope, settings, tz_name, day, base)
 
     if not growth:
         fix = FixThisWeek(state="module_off")
@@ -615,7 +664,7 @@ def home(
         needs_you=NeedsYou(
             items=ranked[:NEEDS_LIMIT], total=len(ranked), truncated=len(ranked) > NEEDS_LIMIT
         ),
-        yesterday=_yesterday(db, scope, settings, tz_name, day, channel),
-        money_lost=_money(db, scope, tz_name, day, channel),
+        yesterday=_yesterday(scope, figures, settings, tz_name, day, base, channel),
+        money_lost=_money(figures, day, channel),
         fix_this_week=fix,
     )

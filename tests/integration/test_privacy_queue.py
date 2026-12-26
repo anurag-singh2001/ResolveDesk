@@ -16,6 +16,7 @@ from app.api.deps import get_clock
 from app.core.db import tenant_session
 from app.core.i18n import t
 from app.core.models import AuditEvent, Case, Customer, DataRequest, Ticket
+from app.core.settings_resolver import effective_settings
 from app.core.tenant_config import load_tenant, tenant_dirs
 from app.engine import data_rights as privacy
 from app.engine import privacy_queue
@@ -464,6 +465,21 @@ def test_queue_says_when_it_is_truncated(
     monkeypatch.setattr(privacy_queue, "QUEUE_LIMIT", 0)
     body = api.get("/data-requests/queue", headers=hq).json()
     assert body["truncated"] is True and body["items"] == []
+
+
+def test_queue_with_preloaded_settings_matches_its_own_lookup(
+    api, app_engine, tid, made, people, tenant, slug
+):
+    """The home page hands the queue the settings it already loaded (S25); the answer must be
+    the same as when the queue loads them itself."""
+    cid, auth = people()
+    _erasable(app_engine, tid, made, cid)
+    _request(api, auth)
+    now = datetime.now(UTC)
+    with tenant_session(tid, app_engine) as s:
+        own = privacy_queue.queue(s, now)
+        handed = privacy_queue.queue(s, now, effective_settings(s))
+    assert own["items"] and handed == own
 
 
 def _reject(api, hq, rid, reason="legal_hold"):

@@ -2,6 +2,14 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-27 · Home page speed: fewer database round trips (branch feature/S25-home-speed)
+
+- **Cause** — profiling GET /home on the demo DB showed 21 SQL statements at about 60 ms each. Nearly all of that is the network round trip to the hosted database, not query work, so the page waited about 1.5–2 s on the server.
+- **Change** — `app/api/routes_home.py`: the seven count and sum queries behind "Yesterday" and "Money lost" now run as one `UNION ALL` statement (`_figures`). The SQL of each part, its scope and its time window are unchanged. One refunds part serves both sections, and each section keeps only its own days. `app/engine/privacy_queue.queue()` accepts the settings the home page already loaded, so they are not loaded a second time.
+- **Result** — 21 → 13 statements for HQ, 17 → 11 for a franchisee; server time about 1.7 s → 1.1 s on the demo DB.
+- **Verification** — the existing home, home-scope, home-rules and privacy-queue tests pass on the test DB (123 passed, 1 skipped). New: `test_home_stays_within_its_query_budget` (at most 13 statements, exactly one `UNION ALL`) `test_a_refund_two_weeks_old_stays_out_of_the_money_windows` (from the safety review) and `test_queue_with_preloaded_settings_matches_its_own_lookup`. Safety review: no blocker; the medium finding (no test of the money window edge) is fixed by that test.
+- **Next** — browser timing of the whole page; the case queue (9 statements) and `/me` (5) are the next round-trip candidates.
+
 ## 2026-12-26 · S22.3 core-v1 free-tier retry
 
 - **Change** — none to code or defaults. Results recorded in `docs/sprints/sprint-22.md` and EPICS.

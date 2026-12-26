@@ -272,10 +272,12 @@ def record_approval(
 # --- the queue --------------------------------------------------------------------------
 
 
-def queue(s: Session, now: datetime) -> dict[str, Any]:
+def queue(s: Session, now: datetime, settings: dict[str, Any] | None = None) -> dict[str, Any]:
     """Open erasure requests, oldest first (nearest its target on top). Withdrawn and
-    completed requests are not here. Customers are shown by masked reference only."""
-    days = data_held.target_days(effective_settings(s))
+    completed requests are not here. Customers are shown by masked reference only.
+    `settings`: the tenant-level effective settings, when the caller already loaded them in
+    this same session (saves two queries)."""
+    days = data_held.target_days(settings if settings is not None else effective_settings(s))
     rows = s.execute(
         select(DataRequest, Customer.external_ref)
         .join(Customer, Customer.id == DataRequest.customer_id)
