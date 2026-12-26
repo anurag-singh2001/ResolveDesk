@@ -150,6 +150,21 @@ The Sprint 23 full run held the shared test DB, so the DB tests above are still 
 | Isolation, all (`-m isolation`) | 432 passed, 3 skipped, 0 failed |
 | Safety review of the fix | no blocker; the medium (cap not atomic) and the low (missing re-raise case) are fixed |
 
+## Evidence · browser check before merging `test` to `main` (26 December 2026)
+
+API restarted on `97e5a11` (the `test` head, Sprints 23 and 24) against the demo DB; web on the same code.
+
+| Role | Checked | Result |
+| --- | --- | --- |
+| HQ owner, cloud kitchen | Home (per-brand rows, "Demo data"), Cases to handle, Channels, partner panel new order then send again | pass: applied then duplicate; Zomato and ONDC "Simulated", nothing "Connected" |
+| HQ owner, coffee chain | Home (the waiting ₹230 refund decision flagged past target), Channels | pass: ONDC "Simulated", POS "Demo data", Google reviews "Available on request" |
+| Franchisee owner | Home, menu | pass: only their outlets (the HQ-owned outlet's refund is not shown) |
+| Location manager | landing page, `/home`, `/channels` | pass: lands on the queue; Home and Channels say "Page not found" |
+| Customer | My orders, `/channels` | pass: orders with partner badges; Channels says "Page not found" |
+| Console | errors | none |
+
+Recording: `release_v4_precheck_roles.gif` (browser downloads). The home page took about 5 s to load on the demo DB.
+
 ## Demo run-sheet step (backend)
 
 1. Apply migration 0042 to the demo database, then run `make partner-endpoints`.
