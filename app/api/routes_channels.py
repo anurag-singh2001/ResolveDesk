@@ -10,7 +10,7 @@ The list of requests is read only by the platform owner (GET /platform/channel-r
 
 import re
 import uuid
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -23,8 +23,9 @@ from app.config import get_settings
 from app.connectors.base import registered_connectors
 from app.core import audit
 from app.core import channels as ch
+from app.core import partner_webhooks as pw
 from app.core.business_time import business_date
-from app.core.models import ChannelRequest, Transaction
+from app.core.models import ChannelRequest, PartnerEndpoint, PartnerEvent, Transaction
 from app.core.settings_resolver import effective_settings, tenant_pack
 from app.core.tenancy import TenantContext
 
@@ -114,7 +115,9 @@ def _catalogue(db: Session) -> tuple[list, dict]:
 
 @router.get("")
 def list_channels(
-    ctx: TenantContext = Depends(require_channels), db: Session = Depends(tenant_db)
+    ctx: TenantContext = Depends(require_channels),
+    db: Session = Depends(tenant_db),
+    now: datetime = Depends(get_clock),
 ) -> ChannelsOut:
     cards, settings = _catalogue(db)
     app_settings = get_settings()
@@ -125,6 +128,7 @@ def list_channels(
         selected=frozenset(ch.selected_connectors(settings)),
         last_received={},  # no connector is real, so nothing has ever been received
         live_allowed=live,
+        simulated_sources=_simulated(db, ctx, app_settings.app_env, now),
     )
     requested: dict[str, datetime] = {}
     if ctx.role == "hq_owner":
@@ -155,6 +159,29 @@ def list_channels(
             )
         )
     return ChannelsOut(demo=not live, channels=out)
+
+
+def _simulated(db: Session, ctx: TenantContext, app_env: str, now: datetime) -> frozenset[str]:
+    """S24: delivery apps whose simulated endpoint applied an event in the last 24 hours, at a
+    location the caller may see. Only in dev and test, where the simulator exists."""
+    if not pw.secret_available(app_env):
+        return frozenset()
+    last = func.max(PartnerEvent.received_at).filter(PartnerEvent.status == "applied")
+    rows = db.execute(
+        select(
+            PartnerEndpoint.source_key,
+            PartnerEndpoint.location_id,
+            PartnerEndpoint.disabled_at,
+            last,
+        )
+        .outerjoin(PartnerEvent, PartnerEvent.endpoint_id == PartnerEndpoint.id)
+        .group_by(PartnerEndpoint.id)
+    )
+    activity = [
+        ch.EndpointActivity(source, location, disabled is None, at)
+        for source, location, disabled, at in rows
+    ]
+    return ch.simulated_sources(activity, max(now, datetime.now(UTC)), ctx.can_see_location)
 
 
 @router.post("/{key}/requests", status_code=status.HTTP_201_CREATED)

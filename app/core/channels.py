@@ -6,6 +6,9 @@ vertical pack. This module only decides the status, from evidence:
 - connected: a connector marked real, selected in the tenant's settings, with a last-received
   time. Never in dev, test or a demo-auth deployment (`live_status_allowed`), and no connector
   is real today, so it cannot appear at all yet.
+- simulated (S24): a delivery app whose SIMULATED webhook endpoint (enabled, in the caller's
+  scope) applied at least one event in the last 24 hours. Labelled as a test endpoint, never a
+  live connection; computed only in dev and test, where the simulator exists.
 - demo_data: the tenant has orders from this system, or its demo traffic runs through a mock
   connector that serves it. Everything today is seeded or mocked.
 - needs_approval: the pack says the system's owner must also agree to live data.
@@ -15,16 +18,22 @@ vertical pack. This module only decides the status, from evidence:
 """
 
 import logging
-from collections.abc import Collection, Mapping
+import uuid
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Literal
 
 from app.connectors.base import Connector
 from app.core.verticals import ChannelCard
 
 Status = Literal[
-    "connected", "demo_data", "needs_approval", "ready_to_set_up", "available_on_request"
+    "connected",
+    "simulated",
+    "demo_data",
+    "needs_approval",
+    "ready_to_set_up",
+    "available_on_request",
 ]
 
 log = logging.getLogger(__name__)
@@ -63,6 +72,37 @@ class Evidence:
     # connector name -> when it last received real data; empty while no connector is real.
     last_received: Mapping[str, datetime]
     live_allowed: bool
+    # Delivery-app sources with a simulated endpoint that applied an event recently (S24).
+    simulated_sources: frozenset[str] = frozenset()
+
+
+SIMULATED_WINDOW = timedelta(hours=24)
+SIMULATED_NOTE = "Receiving simulated events from a test endpoint. Not a live connection."
+
+
+@dataclass(frozen=True)
+class EndpointActivity:
+    """One simulated partner endpoint, as the Channels page sees it."""
+
+    source_key: str
+    location_id: uuid.UUID
+    enabled: bool
+    last_applied_at: datetime | None
+
+
+def simulated_sources(
+    endpoints: Iterable[EndpointActivity], now: datetime, visible: Callable[[uuid.UUID], bool]
+) -> frozenset[str]:
+    """Sources with an enabled endpoint at a location the caller may see and an applied event
+    in the last 24 hours (SIMULATED_WINDOW). Anything else is not "simulated"."""
+    return frozenset(
+        e.source_key
+        for e in endpoints
+        if e.enabled
+        and e.last_applied_at is not None
+        and now - SIMULATED_WINDOW <= e.last_applied_at <= now + timedelta(minutes=5)
+        and visible(e.location_id)
+    )
 
 
 def channel_status(
@@ -79,6 +119,8 @@ def channel_status(
         ]
         if times:
             return "connected", max(times)
+    if card.kind == "delivery_app" and card.key in ev.simulated_sources:
+        return "simulated", None
     if set(card.order_sources) & ev.order_sources_seen or any(
         not c.real and c.name in ev.selected for c in known
     ):

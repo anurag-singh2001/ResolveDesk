@@ -111,9 +111,13 @@ def is_aggregator_order(order: Transaction, settings: dict) -> bool:
     """Placed through a third-party delivery app. The channel is the order's `source`; the
     sources that count are the code floor plus the setting `aggregator_order_sources`, compared
     case-insensitively, so an override can add a delivery app but cannot hide swiggy or zomato."""
+    return str(order.source or "").strip().lower() in aggregator_sources(settings)
+
+
+def aggregator_sources(settings: dict) -> frozenset[str]:
+    """The code floor plus the setting `aggregator_order_sources`, lower-cased."""
     configured = settings.get("aggregator_order_sources") or []
-    names = AGGREGATOR_SOURCES_FLOOR | {str(x).strip().lower() for x in configured}
-    return str(order.source or "").strip().lower() in names
+    return AGGREGATOR_SOURCES_FLOOR | {str(x).strip().lower() for x in configured}
 
 
 def vouchers_on_order(
