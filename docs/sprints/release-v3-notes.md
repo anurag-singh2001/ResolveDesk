@@ -74,5 +74,5 @@ The policy PDF test with a planted instruction (B6) was run on the shared demo r
 
 ## Verification
 
-- Full run on `4ee5542`: `<full run result>`
-- Commit on `main`: `<main commit>`
+- Full run on `4ee5542`: green, 19 of 19 batches on the first try, 26 Dec 2026: 4,844 passed, 0 failed (unit 2,652; integration 1,793; isolation 395; chaos 4)
+- On `main` as the merge commit tagged `v3` (26 Dec 2026). CI green on the release head (Python and web).
