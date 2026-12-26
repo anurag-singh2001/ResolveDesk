@@ -159,5 +159,6 @@ describe("partner webhooks (simulated) card", () => {
     expect(reasonText("stale_timestamp")).toBe("the timestamp was too old");
     expect(reasonText("unknown_customer")).toBe("unknown customer");
     expect(resultLine(sent("ignored", 200, "unknown_order"))).toBe("Signature verified. Event ignored: unknown order.");
+    expect(resultLine(sent("invalid", 200))).toMatch(/did not match the expected format, so nothing was saved/);
   });
 });

@@ -32,6 +32,7 @@ const STATUS_TEXT: Record<PartnerEventStatus, string> = {
   duplicate: "Duplicate",
   ignored: "Ignored",
   rejected: "Rejected",
+  invalid: "Invalid",
 };
 
 const STATUS_TONE: Record<PartnerEventStatus, "success" | "neutral" | "warning" | "danger"> = {
@@ -39,6 +40,7 @@ const STATUS_TONE: Record<PartnerEventStatus, "success" | "neutral" | "warning" 
   duplicate: "neutral",
   ignored: "warning",
   rejected: "danger",
+  invalid: "danger",
 };
 
 const REASON_TEXT: Record<string, string> = {
@@ -66,6 +68,8 @@ export function resultLine(r: PartnerSendResult): string {
       return "Signature verified. Duplicate event: already received, nothing changed.";
     case "ignored":
       return `Signature verified. Event ignored${why ? `: ${why}` : ""}.`;
+    case "invalid":
+      return "Signature verified, but the event did not match the expected format, so nothing was saved.";
   }
 }
 

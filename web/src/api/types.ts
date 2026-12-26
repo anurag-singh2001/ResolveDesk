@@ -26,7 +26,7 @@ export interface PartnerEndpoint {
   secret?: string | null;
 }
 
-export type PartnerEventStatus = "applied" | "duplicate" | "ignored" | "rejected";
+export type PartnerEventStatus = "applied" | "duplicate" | "ignored" | "rejected" | "invalid";
 
 // GET /admin/partner-events?limit=20, newest first.
 export interface PartnerEvent {
