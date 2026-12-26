@@ -73,13 +73,15 @@ function sourceLabel(e: PartnerEndpoint): string {
   return `${e.label} (${e.location_name})`;
 }
 
-function OrderPanel({ orderRef }: { orderRef: string }) {
-  // HQ may read any order of its business (GET /orders). A fresh webhook order is among the newest.
+function OrderPanel({ orderRef, orderId }: { orderRef: string; orderId?: string | null }) {
+  // HQ may read any order of its business (GET /orders/{id}). Without an id from the log, look the
+  // ref up among the newest orders, where a fresh webhook order sits.
   const { data, error, loading } = useApi(async (): Promise<OrderDetail | null> => {
+    if (orderId) return api.order(orderId);
     const recent = await api.orders(200);
     const hit = recent.find((o) => o.external_ref === orderRef);
     return hit ? api.order(hit.id) : null;
-  }, [orderRef]);
+  }, [orderRef, orderId]);
   if (loading) return <p className="mt-2 text-xs text-muted-foreground">Looking up the order…</p>;
   if (error != null) return <p className="mt-2 text-xs text-red-700 dark:text-red-400">{errorMessage(error)}</p>;
   if (!data) return <p className="mt-2 text-xs text-muted-foreground">Not found in the latest 200 orders.</p>;
@@ -103,7 +105,8 @@ function OrderPanel({ orderRef }: { orderRef: string }) {
 
 function EventRow({ e, label }: { e: PartnerEvent; label: string }) {
   const [open, setOpen] = useState(false);
-  const canOpen = e.status === "applied" && !!e.order_ref;
+  // Only where the order exists: the server's order id when it sends the field, else an applied event.
+  const canOpen = !!e.order_ref && (e.order_id !== undefined ? !!e.order_id : e.status === "applied");
   return (
     <li className="min-w-0 py-2.5">
       <div className="flex flex-wrap items-center gap-2">
@@ -130,7 +133,7 @@ function EventRow({ e, label }: { e: PartnerEvent; label: string }) {
           {open ? "Hide order" : `View order ${e.order_ref}`}
         </button>
       )}
-      {open && e.order_ref && <OrderPanel orderRef={e.order_ref} />}
+      {open && e.order_ref && <OrderPanel orderRef={e.order_ref} orderId={e.order_id} />}
     </li>
   );
 }

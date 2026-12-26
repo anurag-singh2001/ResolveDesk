@@ -37,6 +37,7 @@ export interface PartnerEvent {
   order_ref: string | null;
   status: PartnerEventStatus;
   reason: string | null;
+  order_id?: string | null; // the order in ResolveDesk, when one exists for this ref
 }
 
 export type PartnerScenario =

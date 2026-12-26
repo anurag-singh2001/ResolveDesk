@@ -122,6 +122,19 @@ describe("partner webhooks (simulated) card", () => {
     expect(panel).toHaveTextContent("Refunds for this order stay in the partner app.");
   });
 
+  it("opens the order straight from its id when the log carries one", async () => {
+    const order = { id: "o-7", external_ref: "SIM-7", brand_id: null, location_id: null, placed_at: "2026-12-26T09:00:00Z", total_paise: 12000, status: "placed", items: [], promised_at: null, completed_at: null };
+    const { calls } = setup({
+      "GET /admin/partner-events": { body: [ev({ type: "complaint.raised", status: "duplicate", order_ref: "SIM-7", order_id: "o-7" }), ev({ event_id: "evt-x", status: "ignored", order_ref: "SIM-404", order_id: null, reason: "unknown_order" })] },
+      "GET /orders/o-7": { body: order },
+    });
+    const c = await card();
+    expect(within(c).queryByRole("button", { name: "View order SIM-404" })).toBeNull();
+    await userEvent.click(await within(c).findByRole("button", { name: "View order SIM-7" }));
+    expect(await within(c).findByTestId("partner-order")).toHaveTextContent("Order SIM-7 is in ResolveDesk");
+    expect(calls.some((x) => x.path === "/orders")).toBe(false);
+  });
+
   it("hides itself when the server has no simulator (404)", async () => {
     setup({ "GET /admin/partner-endpoints": { status: 404, body: { detail: "not found" } } });
     expect(await screen.findByRole("heading", { name: "Simulated clock" })).toBeInTheDocument();
