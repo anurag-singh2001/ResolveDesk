@@ -41,6 +41,8 @@ from app.core.models import (
     MembershipBrand,
     MembershipLocation,
     Organization,
+    PartnerEndpoint,
+    PartnerEvent,
     Payment,
     PlaybookEntry,
     PolicyChunk,
@@ -440,6 +442,31 @@ def _seed_growth(s, t: SeededTenant, customer_id, now) -> None:
     )
 
 
+def _seed_partner(maint_engine: Engine, t: SeededTenant) -> None:
+    """S24: the app role may only read partner_endpoints, so the maintenance role adds one
+    simulated endpoint and one logged event for the TENANT_MODELS checks."""
+    endpoint_id = uuid.uuid4()
+    with tenant_session(t.tenant_id, maint_engine) as s:
+        s.add(
+            PartnerEndpoint(
+                id=endpoint_id,
+                tenant_id=t.tenant_id,
+                source_key="made_up_app",
+                location_id=t.location_id,
+                label="Made-up test endpoint (simulated)",
+            )
+        )
+        s.flush()
+        s.add(
+            PartnerEvent(
+                tenant_id=t.tenant_id,
+                endpoint_id=endpoint_id,
+                status="rejected",
+                reason="bad_signature",
+            )
+        )
+
+
 def _cleanup(engine: Engine, t: SeededTenant, maint_engine: Engine) -> None:
     # The app role may not delete engine or audit rows (by design): clean up as the
     # maintenance role. RLS confines it to this tenant; the filter is a second layer.
@@ -471,6 +498,13 @@ def tenants(app_engine, maint_engine) -> tuple[SeededTenant, SeededTenant]:
         b = _with_reconnect(_seed, app_engine)
     except Exception:
         _cleanup(app_engine, a, maint_engine)
+        raise
+    try:
+        _seed_partner(maint_engine, a)
+        _seed_partner(maint_engine, b)
+    except Exception:
+        _cleanup(app_engine, a, maint_engine)
+        _cleanup(app_engine, b, maint_engine)
         raise
     yield a, b
     _cleanup(app_engine, a, maint_engine)
