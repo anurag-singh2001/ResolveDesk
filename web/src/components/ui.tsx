@@ -1,4 +1,5 @@
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { Children, cloneElement, forwardRef, isValidElement, useCallback, useEffect, useRef, useState } from "react";
+import type { ButtonHTMLAttributes, ReactElement, ReactNode } from "react";
 import { errorMessage } from "../api/client";
 import type { Tone } from "../lib/stages";
 
@@ -12,12 +13,12 @@ type Variant = "solid" | "outline" | "soft" | "quiet" | "danger" | "primary" | "
 
 const VARIANT: Record<Variant, string> = {
   solid:
-    "btn-asym h-9 gap-2 bg-neutral-900 px-4 text-white hover:bg-black/90 dark:bg-white dark:text-black dark:hover:bg-neutral-200",
-  outline: "btn-asym-mirror h-9 gap-2 border border-border bg-transparent px-4 text-foreground hover:bg-neutral-100 dark:hover:bg-white/5",
-  soft: "h-8 rounded-md bg-primary px-3 font-semibold text-primary-foreground hover:bg-primary/90",
-  quiet: "h-8 rounded-md px-2.5 text-muted-foreground hover:bg-muted hover:text-foreground",
+    "btn-asym h-9 gap-2 bg-neutral-900 px-4 text-white enabled:hover:bg-black/90 enabled:active:bg-neutral-600 dark:bg-white dark:text-black dark:enabled:hover:bg-neutral-200 dark:enabled:active:bg-neutral-400",
+  outline: "btn-asym-mirror h-9 gap-2 border border-border bg-transparent px-4 text-foreground enabled:hover:bg-neutral-100 enabled:active:bg-neutral-200 dark:enabled:hover:bg-white/5 dark:enabled:active:bg-white/15",
+  soft: "h-8 rounded-md bg-primary px-3 font-semibold text-primary-foreground enabled:hover:bg-primary/90 enabled:active:bg-primary/75",
+  quiet: "h-8 rounded-md px-2.5 text-muted-foreground enabled:hover:bg-muted enabled:hover:text-foreground enabled:active:bg-border enabled:active:text-foreground",
   danger:
-    "h-9 rounded-md border border-red-600/50 px-4 text-red-700 hover:bg-red-600/10 dark:border-red-400/50 dark:text-red-400",
+    "h-9 rounded-md border border-red-600/50 px-4 text-red-700 enabled:hover:bg-red-600/10 enabled:active:bg-red-600/20 dark:border-red-400/50 dark:text-red-400",
   primary: "",
   secondary: "",
   ghost: "",
@@ -25,6 +26,8 @@ const VARIANT: Record<Variant, string> = {
 VARIANT.primary = VARIANT.solid;
 VARIANT.secondary = VARIANT.outline;
 VARIANT.ghost = VARIANT.quiet;
+
+const CELL = "col-start-1 row-start-1 inline-flex min-w-0 items-center justify-center gap-2";
 
 function ArrowUpRight() {
   return (
@@ -34,32 +37,60 @@ function ArrowUpRight() {
   );
 }
 
-export function Button({
+/** While `loading` the button is disabled and keeps its width: the busy label and spinner share the
+ * idle label's grid cell, so the cell is always as wide as the wider of the two. Without a
+ * `busyLabel` the spinner covers the label, which stays the button's name. */
+export const Button = forwardRef<
+  HTMLButtonElement,
+  ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; loading?: boolean; busyLabel?: string }
+>(function Button({
   variant = "primary",
   loading = false,
+  busyLabel,
   className,
   children,
   disabled,
   ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; loading?: boolean }) {
+}, ref) {
   const solid = variant === "solid" || variant === "primary";
   return (
     <button
       {...rest}
+      ref={ref}
       disabled={disabled || loading}
+      aria-busy={loading || undefined}
       className={cx(
-        "inline-flex items-center justify-center gap-2 text-sm font-medium transition-colors duration-200",
-        "disabled:cursor-not-allowed disabled:opacity-60",
+        "inline-flex items-center justify-center gap-2 text-sm font-medium transition-colors duration-base",
+        // Pressed shows at once; busy stays full strength so it does not look merely disabled.
+        "enabled:active:duration-0 motion-safe:enabled:active:translate-y-px",
+        loading ? "cursor-wait" : "disabled:cursor-not-allowed disabled:opacity-60",
         VARIANT[variant],
         className,
       )}
     >
-      {loading && <Spinner className="h-4 w-4" />}
-      {children}
-      {solid && !loading && <ArrowUpRight />}
+      <span className="grid min-w-0 items-center justify-items-center">
+        <span
+          aria-hidden={loading && busyLabel ? true : undefined}
+          className={cx(CELL, loading && (busyLabel ? "invisible" : "opacity-0"))}
+        >
+          {children}
+          {solid && <ArrowUpRight />}
+        </span>
+        {busyLabel && (
+          <span aria-hidden={loading ? undefined : true} className={cx(CELL, !loading && "invisible")}>
+            <Spinner className="h-4 w-4" />
+            {busyLabel}
+          </span>
+        )}
+        {loading && !busyLabel && (
+          <span className={CELL}>
+            <Spinner className="h-4 w-4" />
+          </span>
+        )}
+      </span>
     </button>
   );
-}
+});
 
 // Status is coloured text on a thin outline. Never a filled pill.
 type BadgeTone = Tone | "purple" | "muted" | "live";
@@ -113,7 +144,19 @@ export function Loading({ label = "Loading…" }: { label?: string }) {
   );
 }
 
-export function EmptyState({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
+export function EmptyState({
+  title,
+  children,
+  action,
+  level = 3,
+}: {
+  title: string;
+  children?: ReactNode;
+  action?: ReactNode;
+  /** Heading level. Use 2 directly under the page title, so no level is skipped. */
+  level?: 2 | 3;
+}) {
+  const Heading = `h${level}` as const;
   return (
     <div className="card-chai flex flex-col items-center justify-center border-dashed px-6 py-14 text-center">
       <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full border border-border text-muted-foreground" aria-hidden="true">
@@ -121,25 +164,60 @@ export function EmptyState({ title, children, action }: { title: string; childre
           <path d="M3 7h18M5 7l1 13h12l1-13M9 7V4h6v3" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </div>
-      <h3 className="font-montserrat text-sm font-semibold text-foreground">{title}</h3>
+      <Heading className="font-montserrat text-sm font-semibold text-foreground">{title}</Heading>
       {children && <p className="mt-1 max-w-sm text-sm text-muted-foreground">{children}</p>}
       {action && <div className="mt-4">{action}</div>}
     </div>
   );
 }
 
-export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
+/** `onRetry` must only read data again. If it returns a promise the button is busy until it settles. */
+export function ErrorState({
+  error,
+  onRetry,
+  title = "We couldn't load this.",
+}: {
+  error: unknown;
+  onRetry?: () => unknown;
+  title?: string;
+}) {
+  const [retrying, retry] = useRetry(onRetry);
   return (
     <div role="alert" className="card-chai px-4 py-4 text-sm">
-      <p className="font-medium text-red-700 dark:text-red-400">We couldn't load this.</p>
+      <p className="font-medium text-red-700 dark:text-red-400">{title}</p>
       <p className="mt-1 text-muted-foreground">{errorMessage(error)}</p>
       {onRetry && (
-        <Button variant="outline" className="mt-3" onClick={onRetry}>
+        <Button variant="outline" className="mt-3" loading={retrying} busyLabel="Trying again…" onClick={retry}>
           Try again
         </Button>
       )}
     </div>
   );
+}
+
+/** Runs a re-read once at a time and says while it is running. */
+export function useRetry(onRetry?: () => unknown): [boolean, () => void] {
+  const [retrying, setRetrying] = useState(false);
+  const running = useRef(false);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  const retry = async () => {
+    if (!onRetry || running.current) return;
+    running.current = true;
+    setRetrying(true);
+    try {
+      await onRetry();
+    } finally {
+      running.current = false;
+      if (alive.current) setRetrying(false);
+    }
+  };
+  return [retrying, () => void retry()];
 }
 
 export function Alert({ tone = "danger", children }: { tone?: "danger" | "warning" | "success" | "info"; children: ReactNode }) {
@@ -186,20 +264,78 @@ export function PageHeader({
   );
 }
 
-export function Field({ label, htmlFor, hint, children }: { label: string; htmlFor: string; hint?: string; children: ReactNode }) {
+/** Adds the hint and error links to the control whose id is `id`, however deep it sits in the JSX. */
+function linkControl(node: ReactNode, id: string, describedBy: string | undefined, invalid: boolean): ReactNode {
+  if (!isValidElement(node)) return node;
+  const el = node as ReactElement<Record<string, unknown>>;
+  if (el.props.id === id) {
+    const own = el.props["aria-describedby"] as string | undefined;
+    return cloneElement(el, {
+      "aria-describedby": cx(own, describedBy) || undefined,
+      "aria-invalid": invalid || el.props["aria-invalid"] || undefined,
+    });
+  }
+  const kids = el.props.children as ReactNode;
+  if (kids === undefined || typeof kids === "function") return el;
+  return cloneElement(el, undefined, linkControls(kids, id, describedBy, invalid));
+}
+
+function linkControls(children: ReactNode, id: string, describedBy: string | undefined, invalid: boolean): ReactNode {
+  return Array.isArray(children)
+    ? Children.map(children, (c) => linkControl(c, id, describedBy, invalid))
+    : linkControl(children, id, describedBy, invalid);
+}
+
+/** Move focus to the first field marked invalid inside `root`. False when there is none. */
+export function focusFirstInvalid(root: ParentNode | null | undefined): boolean {
+  const field = root?.querySelector<HTMLElement>('[aria-invalid="true"]:not([disabled])');
+  field?.focus();
+  return Boolean(field);
+}
+
+/** For a form's submit handler: set the field errors, then call `focusInvalid()`. Focus moves once
+ * the errors are on the page. Put `formRef` on the form or its wrapper. */
+export function useInvalidFocus<T extends HTMLElement = HTMLFormElement>() {
+  const formRef = useRef<T>(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (attempt > 0) focusFirstInvalid(formRef.current);
+  }, [attempt]);
+  const focusInvalid = useCallback(() => setAttempt((n) => n + 1), []);
+  return { formRef, focusInvalid };
+}
+
+/** The hint and `error` are linked to the control inside whose id is `htmlFor`. */
+export function Field({
+  label,
+  htmlFor,
+  hint,
+  error,
+  children,
+}: {
+  label: string;
+  htmlFor: string;
+  hint?: string;
+  error?: string | null;
+  children: ReactNode;
+}) {
+  const hintId = `${htmlFor}-hint`;
+  const errorId = `${htmlFor}-error`;
+  const describedBy = cx(error && errorId, hint && hintId) || undefined;
   return (
     <div>
       <label htmlFor={htmlFor} className="block text-sm font-medium text-foreground">
         {label}
       </label>
-      <div className="mt-1.5">{children}</div>
-      {hint && <p className="mt-1.5 text-xs text-muted-foreground">{hint}</p>}
+      <div className="mt-1.5">{linkControls(children, htmlFor, describedBy, Boolean(error))}</div>
+      {error && <p id={errorId} className="mt-1.5 text-body text-red-700 dark:text-red-400">{error}</p>}
+      {hint && <p id={hintId} className="mt-1.5 text-xs text-muted-foreground">{hint}</p>}
     </div>
   );
 }
 
 export const inputClass =
-  "block w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring disabled:opacity-60";
+  "block w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring disabled:opacity-60 aria-[invalid=true]:border-red-600 dark:aria-[invalid=true]:border-red-400";
 
 // Table styling helpers: warm hairline rows, column heads are data labels (the one place caps are fine).
 export const tableWrapClass = "card-chai overflow-x-auto";
@@ -239,7 +375,7 @@ export function Switch({
         aria-labelledby={`${id}-label`}
         disabled={disabled}
         onClick={() => onChange(!checked)}
-        className="inline-flex items-center gap-2 rounded-full border border-border px-2.5 py-1 text-xs font-medium text-foreground disabled:opacity-50"
+        className="inline-flex items-center gap-2 rounded-full border border-border px-2.5 py-1 text-xs font-medium text-foreground transition-colors duration-base enabled:hover:bg-muted enabled:active:bg-border enabled:active:duration-0 disabled:opacity-50"
       >
         <span
           aria-hidden="true"
@@ -248,6 +384,21 @@ export function Switch({
         {stateLabel}
       </button>
     </div>
+  );
+}
+
+/** A chart's legend as ordinary page text, so it wraps with the page. The words use the text colour;
+ * only the key beside them carries the series colour. */
+export function ChartLegend({ items }: { items: Array<{ label: string; color: string }> }) {
+  return (
+    <ul aria-label="Chart legend" className="mt-control flex flex-wrap justify-center gap-x-4 gap-y-1 text-caption text-foreground">
+      {items.map((i) => (
+        <li key={i.label} className="flex items-center gap-1.5">
+          <span aria-hidden="true" className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ backgroundColor: i.color }} />
+          {i.label}
+        </li>
+      ))}
+    </ul>
   );
 }
 

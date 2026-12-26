@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { OutletInsight, Role } from "../api/types";
 import { makeMe, mockFetch, renderApp, seedSession } from "../test/utils";
@@ -76,4 +76,22 @@ describe("insights page", () => {
     expect(screen.queryByRole("link", { name: "Insights" })).not.toBeInTheDocument();
     expect(calls.some((c) => c.path === "/insights/outlets")).toBe(false);
   });
+});
+
+it("marks the figures as not updated when a refresh fails", async () => {
+  let down = false;
+  seedSession();
+  mockFetch({
+    "GET /me": { body: makeMe("hq_owner") },
+    "GET /insights/outlets": () => (down ? { status: 503 } : { body: [row] }),
+  });
+  renderApp("/insights");
+  await screen.findByText("Main Street");
+  down = true;
+  fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+  expect(await screen.findByText(/Couldn't update/)).toBeInTheDocument();
+  expect(screen.getByText("Main Street")).toBeInTheDocument();
+  down = false;
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(screen.queryByText(/Couldn't update/)).not.toBeInTheDocument());
 });

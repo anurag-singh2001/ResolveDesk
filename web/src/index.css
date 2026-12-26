@@ -18,19 +18,44 @@
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
+  --muted-foreground: oklch(0.53 0 0); /* 4.8:1 on --muted, 5.2:1 on --background */
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);
   --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  --input: oklch(0.62 0 0); /* form control edges need 3:1; dividers stay on --border */
+  --ring: oklch(0.439 0 0);
   --brand: oklch(66.6% 0.179 58.318);
 
   --highlight: oklch(0.476 0.114 61.907); /* yellow-800 */
   --card-edge: rgb(120 53 15 / 0.15); /* amber-900/15 */
   --card-edge-hover: rgb(120 53 15 / 0.25);
   --card-fill: rgb(255 255 255 / 0.7);
+  --skeleton: oklch(0.922 0 0);
+
+  /* Spacing, by purpose. */
+  --space-page: 1.5rem;
+  --space-section: 1.5rem;
+  --space-card: 1rem;
+  --space-row: 0.75rem;
+  --space-control: 0.5rem;
+
+  /* Type size, by purpose. */
+  --text-page-title: 1.5rem;
+  --text-section-title: 1.125rem;
+  --text-body: 0.875rem;
+  --text-caption: 0.75rem;
+
+  /* Layers, lowest first. */
+  --layer-header: 30;
+  --layer-popover: 40;
+  --layer-notice: 45;
+  --layer-skip-link: 50;
+
+  /* Motion: 150 to 300 ms. */
+  --motion-fast: 150ms;
+  --motion-base: 200ms;
+  --motion-slow: 300ms;
 }
 
 .dark {
@@ -50,19 +75,24 @@
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);
   --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
+  --input: oklch(0.54 0 0);
+  --ring: oklch(0.708 0 0);
   --brand: oklch(75% 0.183 55.934);
 
   --highlight: oklch(0.954 0.038 75.164); /* orange-100 */
   --card-edge: rgb(255 247 237 / 0.15); /* orange-50/15 */
   --card-edge-hover: rgb(255 247 237 / 0.3);
   --card-fill: rgb(0 0 0 / 0.1);
+  --skeleton: oklch(0.269 0 0);
 }
 
 @layer base {
   html {
     color-scheme: light;
+    /* Keep the scrollbar's room, so a page growing past the window does not move sideways. */
+    scrollbar-gutter: stable;
+    /* Set from the real header by lib/headerClearance.ts. */
+    scroll-padding-top: var(--header-clearance, 0px);
   }
   html.dark {
     color-scheme: dark;
@@ -109,6 +139,41 @@
   }
   .btn-asym-mirror {
     border-radius: var(--radius) 0 var(--radius) 0;
+  }
+
+  /* Stays in view, except in a very short window (a phone on its side, high zoom), where it would
+     take up to a third of the height. */
+  .site-header {
+    position: relative;
+  }
+  @media (min-height: 30rem) {
+    .site-header {
+      position: sticky;
+      top: 0;
+    }
+  }
+
+  /* The page area: at least a window tall, so the footer never sits in view under a short loading
+     block and then jumps away when the content arrives. */
+  .page-frame {
+    min-height: 100vh;
+    min-height: 100svh;
+  }
+
+  /* Placeholder shapes. Opacity only; reduced motion stops the pulse. */
+  .skeleton {
+    border-radius: calc(var(--radius) - 4px);
+    background: var(--skeleton);
+    animation: chai-pulse 1.6s ease-in-out infinite;
+  }
+
+  .fade-in {
+    animation: fade-in var(--motion-base) ease-out;
+  }
+
+  /* While the offline notice covers the bottom edge, focused items scroll clear of it. */
+  html:has(.offline-notice) {
+    scroll-padding-bottom: 5rem;
   }
 
   /* Live dot for the processing status. */
@@ -158,6 +223,12 @@
   }
   .manual a {
     @apply font-medium text-foreground underline underline-offset-2 hover:text-brand;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
   }
 }
 

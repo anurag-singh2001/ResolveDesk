@@ -115,7 +115,7 @@ describe("switch remedy", () => {
     await openAndFill(user, "Refund", "400");
     await user.click(screen.getByRole("button", { name: "Review switch" }));
     expect(screen.getByText("The amount must be between ₹1.00 and ₹320.00.")).toBeInTheDocument();
-    expect(screen.queryByRole("group", { name: "Confirm switch" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(calls.some((c) => c.path.endsWith("/switch"))).toBe(false);
   });
 
@@ -136,7 +136,7 @@ describe("switch remedy", () => {
     const user = userEvent.setup();
     await openAndFill(user, "Refund", "180.50", "customer was charged twice");
     await user.click(screen.getByRole("button", { name: "Review switch" }));
-    const group = screen.getByRole("group", { name: "Confirm switch" });
+    const group = screen.getByRole("alertdialog");
     expect(group).toHaveTextContent("Replace free item voucher of ₹50.00 with refund of ₹180.50");
     expect(group.querySelector("button")).toHaveFocus();
     expect(group.querySelector("button")).toHaveTextContent("Cancel");
@@ -188,9 +188,9 @@ describe("switch remedy", () => {
     await openAndFill(user, "Free item voucher", "90");
     await user.click(screen.getByLabelText("Approve it now as well"));
     await user.click(screen.getByRole("button", { name: "Review switch" }));
-    expect(screen.getByRole("group", { name: "Confirm switch" })).toHaveTextContent("and approve it");
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("and approve it");
     await user.click(screen.getByRole("button", { name: "Yes, switch" }));
-    expect(await screen.findByText(/It is approved\./)).toBeInTheDocument();
+    expect(await screen.findByText(/It is approved\./)).toHaveTextContent("It is queued: nothing is confirmed until the case shows it.");
     expect(calls.find((c) => c.path === "/approvals/p-1/switch")!.body).toMatchObject({ approve: true, amount_paise: 9000 });
   });
 
@@ -200,7 +200,7 @@ describe("switch remedy", () => {
     await openAndFill(user, "Refund", "100");
     await user.click(screen.getByRole("button", { name: "Review switch" }));
     await user.click(screen.getByRole("button", { name: "Yes, switch" }));
-    expect(await screen.findByText("Someone has already decided or switched this proposal.")).toBeInTheDocument();
+    expect(await screen.findByText("This proposal has already been decided or replaced.")).toBeInTheDocument();
   });
 
   it("shows a message when no other remedy is allowed", async () => {

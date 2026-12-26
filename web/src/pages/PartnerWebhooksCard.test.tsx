@@ -186,3 +186,19 @@ describe("partner webhooks (simulated) card", () => {
     expect(resultLine(sent("invalid", 200))).toMatch(/did not match the expected format, so nothing was saved/);
   });
 });
+
+it("says the event log is not updated when the re-read after sending fails", async () => {
+  let down = false;
+  setup({
+    "GET /admin/partner-events": () => (down ? { status: 503 } : { body: [ev()] }),
+    "POST /admin/partner-sim/send": () => {
+      down = true;
+      return { body: sent("applied") };
+    },
+  });
+  const c = await card();
+  await within(c).findByRole("list", { name: "Partner event log" });
+  await userEvent.click(within(c).getByRole("button", { name: "New order" }));
+  expect(await within(c).findByText(/Couldn't update/)).toBeInTheDocument();
+  expect(within(c).getByRole("list", { name: "Partner event log" })).toBeInTheDocument();
+});

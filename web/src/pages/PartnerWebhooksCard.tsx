@@ -5,6 +5,7 @@ import type { OrderDetail, PartnerEndpoint, PartnerEvent, PartnerEventStatus, Pa
 import { Alert, Badge, Button, Card, Field, inputClass } from "../components/ui";
 import { formatDateTime } from "../lib/format";
 import { formatPaise } from "../lib/money";
+import { Updating } from "../components/states";
 import { useApi } from "../lib/useApi";
 
 // Simulated delivery-partner webhooks (S24). The server builds and signs each event and passes it
@@ -269,6 +270,7 @@ export function PartnerWebhooksCard() {
               Refresh
             </Button>
           </div>
+          {events.data && <Updating active={events.refreshing} error={events.refreshError} onRetry={events.reload} />}
           {events.loading ? (
             <p className="mt-2 text-sm text-muted-foreground" role="status">Loading events…</p>
           ) : events.error != null ? (

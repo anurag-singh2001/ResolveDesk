@@ -61,3 +61,24 @@ describe("manual spend form", () => {
     expect(screen.queryByText("Add spend by hand")).not.toBeInTheDocument();
   });
 });
+
+it("says the list is not updated when the re-read after saving fails", async () => {
+  let down = false;
+  const old = { id: "m-0", channel: "leaflets", amount_paise: 5000, period_start: "2026-09-01", period_end: "2026-09-30" };
+  seedSession();
+  mockFetch({
+    "GET /me": { body: makeMe("hq_owner", { growth_enabled: true }) },
+    "GET /growth/signals": { body: [] },
+    "GET /locations": { body: [] },
+    "GET /growth/channel-mix": () => (down ? { status: 503 } : { body: { ...mix, manual_spend: [old] } }),
+    "POST /growth/spend": () => {
+      down = true;
+      return { status: 201, body: { id: "m-1" } };
+    },
+  });
+  renderApp("/growth");
+  await screen.findByText(/on leaflets/);
+  await fill(userEvent.setup(), "1500");
+  expect(await screen.findByText(/Couldn't update/)).toBeInTheDocument();
+  expect(screen.getByText(/on leaflets/)).toBeInTheDocument();
+});

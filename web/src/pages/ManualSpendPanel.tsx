@@ -3,12 +3,13 @@ import { api } from "../api/endpoints";
 import { errorMessage } from "../api/client";
 import { Alert, Button, Card, Field, inputClass } from "../components/ui";
 import { formatPaise, parseRupeesToPaise } from "../lib/money";
+import { Updating } from "../components/states";
 import { useApi } from "../lib/useApi";
 
 /** S12.7: HQ enters offline spend (e.g. aggregator ads) in rupees. The amount is turned into
  * integer paise with digit maths here and checked again by POST /growth/spend. */
 export function ManualSpendPanel() {
-  const { data, reload } = useApi(() => api.channelMix(), []);
+  const { data, refreshing, refreshError, reload } = useApi(() => api.channelMix(), []);
   const [channel, setChannel] = useState("aggregator_ads");
   const [rupees, setRupees] = useState("");
   const [start, setStart] = useState("");
@@ -83,6 +84,7 @@ export function ManualSpendPanel() {
           <Alert tone="info">Saved. It now counts in the channel totals.</Alert>
         </div>
       )}
+      {data && <Updating active={refreshing} error={refreshError} onRetry={reload} />}
       {rows.length > 0 && (
         <ul className="mt-3 space-y-1 text-sm text-muted-foreground" data-testid="manual-spend-list">
           {rows.map((r) => (

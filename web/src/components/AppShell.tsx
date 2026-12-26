@@ -7,8 +7,11 @@ import type { NavItem } from "../lib/roles";
 import { api } from "../api/endpoints";
 import { useApi } from "../lib/useApi";
 import { ClientModeIndicator, useClientMode } from "../lib/clientMode";
+import { useHeaderClearance } from "../lib/headerClearance";
+import { usePageFade } from "../lib/usePageArrival";
 import { ThemeSwitcher } from "./theme";
 import { CustomerUpdatesProvider, NotificationBell } from "./CustomerUpdates";
+import { OfflineNotice } from "./states";
 import { Badge, Button, Loading, cx } from "./ui";
 
 const ICON: Record<NavItem["icon"], string> = {
@@ -63,9 +66,18 @@ export function AppShell() {
   return <CustomerUpdatesProvider key={scope} scope={scope}><Shell /></CustomerUpdatesProvider>;
 }
 
+/** Its own component so that it sits inside the Suspense boundary, as usePageFade needs. */
+function Page() {
+  const ref = useRef<HTMLDivElement>(null);
+  usePageFade(ref, useLocation().pathname);
+  return <div ref={ref}><Outlet /></div>;
+}
+
 function Shell() {
   const { me, businessName, signOut } = useAuth();
   const scrolled = useScrolled();
+  const header = useRef<HTMLElement>(null);
+  useHeaderClearance(header);
   const clientMode = useClientMode();
   if (!me) return null;
   // The demo controls exist only where the API mounts /admin (dev/test): a 404 hides it.
@@ -113,12 +125,13 @@ function Shell() {
 
   return (
     <div className="min-h-screen bg-background text-foreground">
-      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded focus:bg-background focus:px-3 focus:py-2 focus:text-foreground">
+      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-skip-link focus:rounded focus:bg-background focus:px-3 focus:py-2 focus:text-foreground">
         Skip to content
       </a>
       <header
+        ref={header}
         className={cx(
-          "sticky top-0 z-30 border-b transition-colors duration-200",
+          "site-header z-header border-b transition-colors duration-200",
           scrolled ? "border-border bg-background/70 backdrop-blur-md" : "border-transparent bg-transparent",
         )}
       >
@@ -180,24 +193,26 @@ function Shell() {
             <div className="truncate">{me.email}</div>
           </div>
         </aside>
-        <main id="main" className="min-w-0 flex-1 py-6 sm:py-8">
+        <main id="main" className="page-frame min-w-0 flex-1 py-6 sm:py-8">
           <Suspense fallback={<Loading />}>
-            <Outlet />
+            <Page />
           </Suspense>
         </main>
       </div>
       <footer className="mx-auto flex max-w-6xl items-center justify-between gap-4 border-t border-border px-6 py-4 text-xs text-muted-foreground sm:px-12">
         {privacy && privacy.email ? (
-          <a href={`mailto:${privacy.email}`} title={privacy.name} className="underline underline-offset-2 transition-colors duration-200 hover:text-brand">
+          <a href={`mailto:${privacy.email}`} title={privacy.name} className="inline-flex min-h-6 items-center underline underline-offset-2 transition-colors duration-200 hover:text-brand">
             Privacy and grievance contact
           </a>
         ) : (
-          <NavLink to="/help" className="underline underline-offset-2 transition-colors duration-200 hover:text-brand">
+          <NavLink to="/help" className="inline-flex min-h-6 items-center underline underline-offset-2 transition-colors duration-200 hover:text-brand">
             Privacy and grievance contact
           </NavLink>
         )}
         {clientMode && <ClientModeIndicator />}
       </footer>
+      {/* Only here: before /me answers there is no shell, and App says it is offline itself. */}
+      <OfflineNotice />
     </div>
   );
 }

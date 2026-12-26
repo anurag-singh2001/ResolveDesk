@@ -6,6 +6,7 @@ import { api } from "../api/endpoints";
 import { errorMessage } from "../api/client";
 import type { ChaosSettings, ClockState, SweepReport } from "../api/types";
 import { Alert, Button, Card, ErrorState, Field, Loading, PageHeader, inputClass } from "../components/ui";
+import { Updating } from "../components/states";
 import { useApi } from "../lib/useApi";
 import { PartnerWebhooksCard } from "./PartnerWebhooksCard";
 
@@ -183,7 +184,7 @@ function ClockCard() {
 
 export function DevPage() {
   const clientMode = useClientMode();
-  const { data, error, loading, reload } = useApi(() => api.chaos(), []);
+  const { data, error, loading, refreshing, refreshError, reload } = useApi(() => api.chaos(), []);
   const [sweeping, setSweeping] = useState(false);
   const [report, setReport] = useState<SweepReport | null>(null);
   const [sweepError, setSweepError] = useState<unknown>(null);
@@ -221,6 +222,7 @@ export function DevPage() {
         <ErrorState error={error} onRetry={reload} />
       ) : (
         <div className="space-y-6">
+          <Updating active={refreshing} error={refreshError} onRetry={reload} />
           <Card className="p-4">
             <h2 className="font-montserrat text-sm font-semibold text-foreground">Presets</h2>
             <p className="mt-1 text-sm text-muted-foreground">

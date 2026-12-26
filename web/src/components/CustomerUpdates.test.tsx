@@ -78,3 +78,18 @@ it("never fetches or renders a customer inbox for a staff account", async () => 
   expect(screen.queryByRole("button", { name: bell })).toBeNull();
   expect(calls.some(c => c.path === "/customer/updates")).toBe(false);
 });
+
+it("says so when a later refresh fails, instead of showing old updates as current", async () => {
+  const user = userEvent.setup();
+  let down = false;
+  mount(() => (down ? { status: 503 } : { body: [update] }));
+  await user.click(await screen.findByRole("button", { name: /Notifications, 1 unread/ }));
+  await screen.findByText(update.message);
+  down = true;
+  fireEvent.focus(window);
+  expect(await screen.findByText(/Couldn’t load updates/)).toBeVisible();
+  expect(screen.queryByText(update.message)).toBeNull();
+  down = false;
+  await user.click(screen.getByRole("button", { name: "Retry" }));
+  expect(await screen.findByText(update.message)).toBeVisible();
+});

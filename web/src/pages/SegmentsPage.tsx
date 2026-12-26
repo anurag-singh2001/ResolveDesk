@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api } from "../api/endpoints";
 import type { CohortGroup, SegmentCell, SegmentGroup } from "../api/types";
-import { Card, EmptyState, ErrorState, Loading, PageHeader, numClass, tableClass, tableWrapClass, tdClass, thClass } from "../components/ui";
+import { Card, ChartLegend, EmptyState, ErrorState, Loading, PageHeader, numClass, tableClass, tableWrapClass, tdClass, thClass } from "../components/ui";
 import { NO_DATA, formatBp } from "../lib/dashboard";
 import { formatPaise, formatPaiseShort } from "../lib/money";
 import { useApi } from "../lib/useApi";
@@ -87,6 +87,11 @@ function SegmentTable({ group, minimum }: { group: SegmentGroup; minimum: number
   );
 }
 
+const SERIES = [
+  { dataKey: "in_segment", name: "Customers", fill: "var(--viz-1)" },
+  { dataKey: "contactable", name: "Can be messaged on WhatsApp", fill: "var(--viz-2)" },
+];
+
 function SegmentChart({ group }: { group: SegmentGroup }) {
   const axis = { fill: "var(--muted-foreground)", fontSize: 11 };
   // A hidden segment is left out of the chart, not drawn as zero.
@@ -99,22 +104,26 @@ function SegmentChart({ group }: { group: SegmentGroup }) {
       <p className="mt-0.5 text-xs text-muted-foreground">
         Segments overlap, so the bars do not add up to the customer total. The second bar is who you may message on WhatsApp.
       </p>
-      <div className="mt-3 h-64 w-full" data-testid="chart-segments">
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
-            <CartesianGrid stroke="var(--border)" vertical={false} />
-            <XAxis dataKey="label" tick={axis} tickLine={false} axisLine={{ stroke: "var(--border)" }} interval={0} />
-            <YAxis tick={axis} tickLine={false} axisLine={false} width={48} allowDecimals={false} />
-            <Tooltip
-              cursor={{ fill: "var(--muted)" }}
-              contentStyle={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 8, color: "var(--foreground)", fontSize: 12 }}
-            />
-            <Legend />
-            <Bar dataKey="in_segment" name="Customers" fill="var(--viz-1)" radius={[4, 4, 0, 0]} maxBarSize={28} isAnimationActive={false} />
-            <Bar dataKey="contactable" name="Can be messaged on WhatsApp" fill="var(--viz-2)" radius={[4, 4, 0, 0]} maxBarSize={28} isAnimationActive={false} />
-          </BarChart>
-        </ResponsiveContainer>
+      <div className="relative mt-3 h-64 w-full" data-testid="chart-segments">
+        {/* Out of the page's flow, so the drawn width can never hold the card open when the window shrinks. */}
+        <div className="absolute inset-0">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+              <CartesianGrid stroke="var(--border)" vertical={false} />
+              <XAxis dataKey="label" tick={axis} tickLine={false} axisLine={{ stroke: "var(--border)" }} interval={0} />
+              <YAxis tick={axis} tickLine={false} axisLine={false} width={48} allowDecimals={false} />
+              <Tooltip
+                cursor={{ fill: "var(--muted)" }}
+                contentStyle={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 8, color: "var(--foreground)", fontSize: 12 }}
+              />
+              {SERIES.map((s) => (
+                <Bar key={s.dataKey} {...s} radius={[4, 4, 0, 0]} maxBarSize={28} isAnimationActive={false} />
+              ))}
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
       </div>
+      <ChartLegend items={SERIES.map((s) => ({ label: s.name, color: s.fill }))} />
       <p className="mt-2 text-xs text-muted-foreground">Total spend per segment: {group.segments.filter((c) => !c.suppressed).map((c) => `${LABEL[c.segment]} ${formatPaiseShort(c.total_spend_paise)}`).join(" · ")}</p>
     </Card>
   );

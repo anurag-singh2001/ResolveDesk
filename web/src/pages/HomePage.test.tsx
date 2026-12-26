@@ -216,3 +216,19 @@ describe("HQ home", () => {
     expect(container.innerHTML).not.toMatch(/\bmin-w-\[\d|\bw-\[\d{3,}px\]/);
   });
 });
+
+it("marks the page as not updated when a refresh fails", async () => {
+  let down = false;
+  seedSession();
+  mockFetch({
+    "GET /me": { body: makeMe("hq_owner", { growth_enabled: true }) },
+    "GET /cases/queue": { body: [] },
+    "GET /home": () => (down ? { status: 503 } : { body: home() }),
+  });
+  renderApp("/");
+  await screen.findByRole("heading", { name: "Money lost", level: 2 });
+  down = true;
+  fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+  expect(await screen.findByText(/Couldn't update/)).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Money lost", level: 2 })).toBeInTheDocument();
+});

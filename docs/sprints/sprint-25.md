@@ -26,7 +26,7 @@ Rules: `.claude/skills/ui-standards/SKILL.md`. Look: `.claude/skills/chaiui/SKIL
 | S25.6 Filters | 3 | B | Filters live in the address, with "Clear filters" |
 | S25.7 Approval queue | 3 | after A and B | Uses all of the above |
 | S25.8 Approval page | 5 | after A and B, Safety | "Queued", not "sent"; waiting for the customer is not "already decided" |
-| S27.3 Manual spend saved once | 3 | after the owner's review, Safety | Moved from Sprint 27; server change. A migration and its rollback are tested on a copy of the data first |
+| S25.10 Manual spend saved once (was S27.3) | 3 | after the owner's review, Safety | Moved from Sprint 27; server change. A migration and its rollback are tested on a copy of the data first |
 
 S25.9 (show who decided) moved to Sprint 27. Work stops after S25.8 for the owner's review.
 
@@ -46,3 +46,16 @@ Neither lane edits other pages. Existing names and props keep working.
 
 ## Evidence
 - Baseline on d2dbbcf, 27 December: 49 web test files, 443 tests passed; type check clean.
+- Built and reviewed 27 December: S25.0 to S25.8. Waiting for the owner's review; not merged.
+- Final web run: 62 files, 653 tests passed. Type check clean, production build passes, axe not in the build.
+- Layout shift at 1280x800, before and after: customer orders 0.917 to 0.004, customer case 0.66 to 0, privacy 1.062 to 0, export 0.913 to 0, policies 0.99 to 0.077, help 0.958 to 0.045, manager approval 0.574 to 0.001, manager dashboard 0.965 to 0. Local development server, so indicative.
+- axe: no serious or critical issue on login, queue, approval, cases, customer orders, customer case, privacy, export and dashboard, in both themes.
+- Safety review: clean for S25.5 and S25.8 after one fix round. A later note on uploads with an out-of-date list is fixed with a test.
+
+## Carried to later stories
+- S26.2: the Segments table cannot be scrolled by keyboard. Go through the dashboard's axe "needs review" items.
+- S27.2: campaign calendar bars are under 3:1 in light.
+- S27.4: "Review again" on a privacy request does not turn Approve back on.
+- S27.5: the platform portal needs the time limit and unknown-outcome handling.
+- S27.6: names are cut in the header between 640 and 768 px; real 200% zoom, reduced motion and screen readers.
+- Approval page: after approving, the details still say "No expiry yet", and empty states show a bin icon. Owner to decide at the review.

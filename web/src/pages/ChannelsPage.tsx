@@ -6,6 +6,7 @@ import type { Channel, ChannelStatus } from "../api/types";
 import { useAuth } from "../auth/session";
 import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, Loading, PageHeader, inputClass } from "../components/ui";
 import { formatDateTime } from "../lib/format";
+import { Updating } from "../components/states";
 import { useApi } from "../lib/useApi";
 
 // Plain words for each status. The server decides the status; this page only names it.
@@ -151,7 +152,7 @@ function ChannelCard({ c, demo, canRequest, onSent }: { c: Channel; demo: boolea
 
 export function ChannelsPage() {
   const { me } = useAuth();
-  const { data, error, loading, reload } = useApi(() => api.channels(), []);
+  const { data, error, loading, refreshing, refreshError, reload } = useApi(() => api.channels(), []);
   const canRequest = me?.role === "hq_owner";
   return (
     <div>
@@ -163,6 +164,7 @@ export function ChannelsPage() {
       {error != null && <ErrorState error={error} onRetry={reload} />}
       {data && (
         <div className="space-y-4">
+          <Updating active={refreshing} error={refreshError} onRetry={reload} />
           {data.demo && (
             <Alert tone="info">Demo data: no system is connected. Orders and messages here come from sample data.</Alert>
           )}

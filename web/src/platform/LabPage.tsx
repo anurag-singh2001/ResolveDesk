@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ApiError } from "../api/client";
 import { Alert, Badge, Button, EmptyState, ErrorState, Field, Loading, PageHeader, inputClass, tableClass, tableWrapClass, tdClass, thClass } from "../components/ui";
+import { Updating } from "../components/states";
 import { useApi } from "../lib/useApi";
 import { Section } from "./parts";
 import { usePlatform } from "./session";
@@ -74,7 +75,7 @@ function Comparison({ c }: { c: LabComparison }) {
 export function LabPage() {
   const { get, send } = usePlatform();
   const [tenant, setTenant] = useState<string>("");
-  const { data: fresh, error, loading, reload } = useApi(
+  const { data: fresh, error, loading, refreshing, refreshError, reload } = useApi(
     () => get<LabListing>(`/lab/scenarios?tenant=${encodeURIComponent(tenant)}`),
     [get, tenant],
   );
@@ -190,6 +191,7 @@ export function LabPage() {
               </select>
             </Field>
           </div>
+          {fresh && <Updating active={refreshing} error={refreshError} onRetry={reload} />}
           <Section title="Scenarios">
             {data.scenarios.length === 0 ? (
               <EmptyState title="No scenarios">This business has no scenario files yet.</EmptyState>

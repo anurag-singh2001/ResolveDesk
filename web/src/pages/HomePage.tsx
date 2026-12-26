@@ -6,6 +6,7 @@ import { Badge, Button, Card, ErrorState, Loading, PageHeader, cx, inputClass, n
 import { age, channelLabel, formatDateTime } from "../lib/format";
 import { dayLabel, lateShareText, needsLink, needsTitle, points, privacyDueText } from "../lib/home";
 import { formatPaise } from "../lib/money";
+import { Updating } from "../components/states";
 import { useApi } from "../lib/useApi";
 
 function Section({ id, title, note, children }: { id: string; title: string; note?: string; children: ReactNode }) {
@@ -211,7 +212,7 @@ function FixThisWeek({ data }: { data: HomeResponse["fix_this_week"] }) {
  * every figure is the server's, in the caller's scope. */
 export function HomePage() {
   const [channel, setChannel] = useState("");
-  const { data, error, loading, reload } = useApi(() => api.home(channel || null), [channel]);
+  const { data, error, loading, refreshing, refreshError, reload } = useApi(() => api.home(channel || null), [channel]);
 
   return (
     <>
@@ -231,6 +232,7 @@ export function HomePage() {
           </>
         }
       />
+      {data && <Updating active={refreshing} error={refreshError} onRetry={reload} />}
       {loading && !data ? (
         <Loading label="Loading your home page…" />
       ) : error ? (

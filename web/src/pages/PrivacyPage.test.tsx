@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { api } from "../api/endpoints";
 import type { Consents, DataHeld, ErasureInfo, ErasureRequest, Role } from "../api/types";
 import { makeMe, mockFetch, renderApp, seedSession } from "../test/utils";
 
@@ -377,4 +378,67 @@ describe("privacy page", () => {
     expect(await screen.findByText("Page not found")).toBeInTheDocument();
     expect(calls.some((c) => c.path.startsWith("/me/"))).toBe(false);
   });
+});
+
+describe("an erasure change with no clear answer", () => {
+  function unclear(before: ErasureRequest | null, after: ErasureRequest | null) {
+    const state = { sent: false, down: true };
+    seedSession();
+    const write = () => {
+      state.sent = true;
+      return { status: 503 };
+    };
+    mockFetch({
+      "GET /me/data-held": { body: held() },
+      "GET /me": { body: makeMe("customer") },
+      "GET /orders": { body: [] },
+      "GET /me/consents": { body: consents(false) },
+      "GET /me/erasure-info": { body: erasureInfo },
+      "GET /me/erasure-request": () => (!state.sent ? { body: before } : state.down ? { status: 503 } : { body: after }),
+      "POST /me/erasure-request": write,
+      "POST /me/erasure-request/cancel": write,
+    });
+    renderApp("/privacy");
+    return state;
+  }
+
+  it("hides the old status and every button until a fresh read answers (withdrawal)", async () => {
+    const state = unclear(received, withdrawn);
+    fireEvent.click(await screen.findByRole("button", { name: "Withdraw my request" }));
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    expect(screen.queryByTestId("erasure-status")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Withdraw my request" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Request erasure" })).not.toBeInTheDocument();
+    state.down = false;
+    fireEvent.click(retry);
+    expect(await screen.findByTestId("erasure-status")).toHaveTextContent("Withdrawn");
+  });
+
+  it("does not offer a second request until a fresh read answers", async () => {
+    const state = unclear(null, received);
+    fireEvent.click(await screen.findByRole("button", { name: "Request erasure" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Yes, request erasure" }));
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    expect(screen.queryByRole("button", { name: /request erasure/i })).not.toBeInTheDocument();
+    state.down = false;
+    fireEvent.click(retry);
+    expect(await screen.findByTestId("erasure-status")).toHaveTextContent("Received");
+    expect(screen.queryByRole("button", { name: /request erasure/i })).not.toBeInTheDocument();
+  });
+});
+
+it("holds the place of every card while the page loads, with one contact box before and after", async () => {
+  let answer!: (d: DataHeld) => void;
+  vi.spyOn(api, "dataHeld").mockReturnValue(new Promise((r) => (answer = r)));
+  setup();
+  renderApp("/privacy");
+  await screen.findByRole("heading", { level: 1, name: "Privacy & data" });
+  const cards = () => [...document.querySelectorAll("#main .space-y-4 > .card-chai, #main .space-y-4 > div > div > .card-chai")];
+  const placeholder = document.querySelector("#main .min-h-28");
+  expect(placeholder).toBeInTheDocument();
+  expect(screen.queryByTestId("privacy-contact")).toBeNull();
+  expect(cards().length).toBeGreaterThanOrEqual(3);
+  answer(held());
+  const contact = (await screen.findAllByTestId("privacy-contact"))[0];
+  expect(placeholder).toContainElement(contact); // the same box, so nothing is inserted above
 });

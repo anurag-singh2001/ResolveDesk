@@ -1,5 +1,6 @@
 .developer { --top: 4.5rem; --tint: color-mix(in srgb, var(--brand) 8%, var(--background)); }
 .developer > header { position: sticky; top: 0; z-index: 10; background: var(--background); border-bottom: 1px solid var(--border); }
+@media (max-height: 29.99rem) { .developer > header { position: relative; } }
 .doc-bar, .doc-layout { max-width: 86rem; margin: auto; padding-inline: 2rem; }
 .doc-bar { display: flex; align-items: center; gap: 1.5rem; height: var(--top); }
 .doc-search { display: flex; align-items: center; width: min(32vw, 25rem); margin-right: auto; padding: .5rem .8rem; background: var(--muted); border-radius: .65rem; font-size: .875rem; }
@@ -21,7 +22,7 @@
 .doc-picker, .doc-mobile-index { display: none; }
 .developer h1 { margin: .55rem 0 1rem; font: 600 clamp(1.9rem, 3vw, 2.55rem)/1.2 Onest, sans-serif; letter-spacing: -.045em; }
 .developer .manual { max-width: none; }
-.developer .manual h2 { scroll-margin-top: calc(var(--top) + 1rem); font-size: 1.25rem; font-weight: 600; }
+.developer .manual h2 { scroll-margin-top: 1rem; font-size: 1.25rem; font-weight: 600; }
 .developer .manual h2 a { font-weight: inherit; text-decoration: none; }
 .developer .manual h2:target a, .doc-feature a:hover { color: var(--highlight); }
 .developer .manual pre { overflow: auto; padding: 1rem; background: var(--muted); border-radius: .6rem; }
@@ -49,7 +50,7 @@
 .doc-story, .doc-commit { display: grid; grid-template-columns: 5rem 1fr 3rem 6rem; align-items: center; gap: .7rem; padding-block: .9rem; border-bottom: 1px solid var(--border); font-size: .875rem; }
 .doc-commit { grid-template-columns: 6rem 5rem 1fr; font-size: .8rem; }
 .doc-done { color: var(--highlight); font-weight: 600; }
-.doc-story { scroll-margin-top: calc(var(--top) + 1rem); }
+.doc-story { scroll-margin-top: 1rem; }
 .doc-selected { background: var(--tint); }
 @media (max-width: 1150px) {
   .doc-layout { grid-template-columns: 12rem minmax(0, 1fr); }

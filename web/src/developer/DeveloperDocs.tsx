@@ -1,8 +1,9 @@
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { API_URL } from "../api/client";
 import { Logo } from "../components/AppShell";
 import { ThemeSwitcher } from "../components/theme";
+import { useHeaderClearance } from "../lib/headerClearance";
 import { renderMarkdown } from "../manual";
 import { Activity, Sprint } from "./Delivery";
 import { guides, searchGuides } from "./handbook";
@@ -100,9 +101,12 @@ export default function DeveloperDocs() {
   const guide = guides.find(g => g.path === pathname.replace(/\/$/, ""));
   const [query, setQuery] = useState("");
   const input = useRef<HTMLInputElement>(null);
+  const header = useRef<HTMLElement>(null);
+  useHeaderClearance(header);
   const searching = !!query.trim();
   const results = searchGuides(query);
-  useEffect(() => {
+  // Layout effect: a plain effect runs after the page shows, and a "/" pressed in between was lost.
+  useLayoutEffect(() => {
     function shortcut(e: KeyboardEvent) {
       if (e.key === "/" && !e.ctrlKey && !e.altKey && !e.metaKey && document.activeElement !== input.current) {
         e.preventDefault();
@@ -113,13 +117,14 @@ export default function DeveloperDocs() {
     window.addEventListener("keydown", shortcut);
     return () => window.removeEventListener("keydown", shortcut);
   }, []);
-  useEffect(() => { setQuery(""); }, [pathname, hash]);
+  // The same: run late, this cleared what was typed as soon as the page showed.
+  useLayoutEffect(() => { setQuery(""); }, [pathname, hash]);
   useEffect(() => {
     const target = !searching && hash ? document.getElementById(hash.slice(1)) : null;
     (target ?? document.documentElement).scrollIntoView?.();
   }, [pathname, hash, searching]);
   return <div className="developer">
-    <header>
+    <header ref={header}>
       <div className="doc-bar">
         <Link to="/docs"><Logo /></Link>
         <label className="doc-search">

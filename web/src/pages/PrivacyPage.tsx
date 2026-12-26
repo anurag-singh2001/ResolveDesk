@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { errorMessage } from "../api/client";
+import { UnknownOutcomeError, errorMessage } from "../api/client";
 import { api } from "../api/endpoints";
 import type { Consents, DataHeld, ErasureInfo, ErasureRequest, ErasureStage, PrivacyContact } from "../api/types";
 import {
@@ -20,6 +20,7 @@ import {
   tdClass,
   thClass,
 } from "../components/ui";
+import { Skeleton, SkeletonCard, SkeletonGroup, SkeletonRows } from "../components/states";
 import { useApi } from "../lib/useApi";
 
 
@@ -141,6 +142,44 @@ const STAGE_TONE: Record<ErasureStage, "info" | "warning" | "success" | "neutral
   rejected: "warning",
 };
 
+// The skeletons below follow the server's fixed copy (app/engine/data_held.py): eight items held,
+// and what an erasure removes, keeps and waits for.
+
+function ErasureSkeleton() {
+  const list = (rows: number, row: string) => (
+    <div className="space-y-2">
+      <Skeleton className="h-4 w-1/4" />
+      {Array.from({ length: rows }, (_, i) => <Skeleton key={i} className={row} />)}
+    </div>
+  );
+  return (
+    <Card className="p-5">
+      <SkeletonGroup className="space-y-4">
+        <div className="space-y-2">
+          <Skeleton className="h-6 w-40" />
+          <Skeleton className="h-10 sm:h-5" />
+        </div>
+        {list(6, "h-4 w-1/2")}
+        {list(6, "h-20 sm:h-9")}
+        {list(2, "h-14 sm:h-9")}
+        <Skeleton className="h-9 w-40" />
+      </SkeletonGroup>
+    </Card>
+  );
+}
+
+function HeldSkeleton() {
+  return (
+    <Card className="p-5">
+      <SkeletonGroup className="space-y-4">
+        <Skeleton className="h-6 w-56" />
+        <SkeletonRows rows={8} rowClassName="h-44 sm:h-24" />
+        <Skeleton className="h-24 sm:h-20" />
+      </SkeletonGroup>
+    </Card>
+  );
+}
+
 function ErasureCard() {
   const info = useApi(() => api.erasureInfo(), []);
   const current = useApi(() => api.myErasureRequest(), []);
@@ -148,24 +187,34 @@ function ErasureCard() {
   const [confirming, setConfirming] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [latest, setLatest] = useState<ErasureRequest | null>(null);
+  // The last request or withdrawal got no clear answer, so only a fresh read may show a status.
+  const [unsure, setUnsure] = useState(false);
   const [via, setVia] = useState<"phone" | "email" | null>(null);
 
-  if (info.loading || current.loading) return <Loading />;
+  if (info.loading || current.loading) return <ErasureSkeleton />;
   if (info.error || !info.data) return <ErrorState error={info.error} onRetry={info.reload} />;
   if (current.error) return <ErrorState error={current.error} onRetry={current.reload} />;
   const text = info.data;
   const notice = text.completion_notice;
   const req = latest ?? current.data;
   const open = req?.can_withdraw ?? false;
+  const unchecked = unsure && (current.refreshing || current.refreshError != null);
 
   async function act(call: () => Promise<ErasureRequest>) {
     setBusy(true);
     setFailure(null);
+    setUnsure(false);
     try {
       setLatest(await call());
       setConfirming(false);
     } catch (err) {
       setFailure(errorMessage(err));
+      if (err instanceof UnknownOutcomeError) {
+        setUnsure(true);
+        setLatest(null);
+        setConfirming(false);
+        await current.reload();
+      }
     } finally {
       setBusy(false);
     }
@@ -177,7 +226,8 @@ function ErasureCard() {
       <p className="mt-1 text-sm text-muted-foreground">{text.intro}</p>
       <ErasureExplained info={text} />
       {failure && <Alert>{failure}</Alert>}
-      {req && (
+      {unchecked && (current.refreshError != null ? <ErrorState error={current.refreshError} onRetry={current.reload} /> : <Loading />)}
+      {!unchecked && req && (
         <div className="mt-4 border-t border-border pt-3 text-sm" data-testid="erasure-status">
           <h3 className="font-semibold text-foreground">{text.status_title}</h3>
           <p className="mt-2">
@@ -191,21 +241,21 @@ function ErasureCard() {
           </div>
         </div>
       )}
-      {open && (
+      {!unchecked && open && (
         <div className="mt-3">
           <Button variant="outline" loading={busy} onClick={() => void act(() => api.withdrawErasure())}>
             {text.buttons.withdraw}
           </Button>
         </div>
       )}
-      {!open && !confirming && (
+      {!unchecked && !open && !confirming && (
         <div className="mt-3">
           <Button variant="danger" onClick={() => setConfirming(true)}>
             {text.buttons.request}
           </Button>
         </div>
       )}
-      {!open && confirming && (
+      {!unchecked && !open && confirming && (
         <div role="alertdialog" aria-labelledby="erase-confirm-title" className="mt-3 rounded-md border border-border p-4" data-testid="erase-confirm">
           <h3 id="erase-confirm-title" className="text-sm font-semibold text-foreground">{text.confirm.title}</h3>
           <p className="mt-1 text-sm text-muted-foreground">{text.confirm.body}</p>
@@ -358,28 +408,36 @@ export function PrivacyPage() {
   const downloadText = held.data?.headings ?? FALLBACK;
   return (
     <>
-      <PageHeader title={held.data?.headings.page_title ?? FALLBACK.page_title} subtitle={held.data?.headings.page_subtitle} />
+      <PageHeader title={held.data?.headings.page_title ?? FALLBACK.page_title} subtitle={held.data?.headings.page_subtitle ?? (held.loading && <Skeleton className="h-10 w-96 sm:h-6" />)} />
       <div className="space-y-4">
-        {held.data && (
-          <Card className="p-4">
-            <ContactLine contact={held.data.contact} />
+        {(held.loading || held.data) && (
+          // One height for both, so the cards below stay put when the contact arrives.
+          <Card className="min-h-28 p-4 sm:min-h-20">
+            {held.data ? (
+              <ContactLine contact={held.data.contact} />
+            ) : (
+              <SkeletonGroup label="" className="space-y-2">
+                <Skeleton />
+                <Skeleton className="h-4 w-3/5" />
+              </SkeletonGroup>
+            )}
           </Card>
         )}
         {held.loading ? (
-          <Loading />
+          <HeldSkeleton />
         ) : held.error || !held.data ? (
           <ErrorState error={held.error} onRetry={held.reload} />
         ) : (
           <HeldCard data={held.data} />
         )}
         {consents.loading ? (
-          <Loading />
+          <SkeletonCard lines={7} className="h-96" />
         ) : consents.error || !current ? (
           <ErrorState error={consents.error} onRetry={consents.reload} />
         ) : (
           <ConsentCard data={current} onChange={setLatest} />
         )}
-        {!held.loading && (
+        {held.loading ? <SkeletonCard label="" lines={2} className="h-40" /> : (
         <Card className="p-5">
           <h2 className="font-montserrat text-base font-semibold text-foreground">{downloadText.download_title}</h2>
           <p className="mt-1 text-sm text-muted-foreground">{downloadText.download_body}</p>

@@ -1,7 +1,12 @@
 import { fireEvent, screen } from "@testing-library/react";
+import { useLayoutEffect } from "react";
+import { flushSync } from "react-dom";
+import { createRoot } from "react-dom/client";
+import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { summarizeGit } from "../../developerActivity";
 import { mockFetch, renderApp } from "../test/utils";
+import DeveloperDocs from "./DeveloperDocs";
 import { guides, progress, readSprints, searchGuides, tracker } from "./handbook";
 
 describe("local developer handbook", () => {
@@ -19,6 +24,30 @@ describe("local developer handbook", () => {
     expect(await screen.findByRole("heading", { name: "RAG & PDF indexing" })).toBeVisible();
     expect(document.querySelector("#embeddings-and-storage")).toBeTruthy();
     expect(calls).toEqual([]);
+  });
+
+  it("hears the search shortcut as soon as the page is there", () => {
+    // No act(): it would also run the late effects that a real first paint leaves for later.
+    const box = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(box);
+    const inAct = (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean });
+    const was = inAct.IS_REACT_ACT_ENVIRONMENT;
+    inAct.IS_REACT_ACT_ENVIRONMENT = false;
+    const seen: boolean[] = [];
+    const watch = vi.spyOn(window, "addEventListener");
+    function Shown() {
+      // The last layout effect of the first commit: what a reader can already press.
+      useLayoutEffect(() => { seen.push(watch.mock.calls.some(([type]) => type === "keydown")); });
+      return null;
+    }
+    try {
+      flushSync(() => root.render(<MemoryRouter initialEntries={["/docs"]}><DeveloperDocs /><Shown /></MemoryRouter>));
+      expect(seen[0]).toBe(true);
+    } finally {
+      root.unmount();
+      box.remove();
+      inAct.IS_REACT_ACT_ENVIRONMENT = was;
+    }
   });
 
   it("has unique targets and searches generated API paths and schema sections", () => {

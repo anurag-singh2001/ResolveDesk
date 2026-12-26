@@ -2,6 +2,7 @@ import { api } from "../api/endpoints";
 import { Button, EmptyState, ErrorState, Loading, PageHeader, numClass, tableClass, tableWrapClass, tdClass, thClass } from "../components/ui";
 import { DEFAULT_MIN_SAMPLE, tooFewText } from "../lib/dashboard";
 import { formatPaise } from "../lib/money";
+import { Updating } from "../components/states";
 import { useApi } from "../lib/useApi";
 
 /** Basis points → "12.5%" with integer maths. */
@@ -15,7 +16,7 @@ function minutes(m: number | null): string {
 }
 
 export function InsightsPage() {
-  const { data, error, loading, reload } = useApi(() => api.outletInsights(), []);
+  const { data, error, loading, refreshing, refreshError, reload } = useApi(() => api.outletInsights(), []);
 
   return (
     <>
@@ -28,6 +29,7 @@ export function InsightsPage() {
           </Button>
         }
       />
+      {data && <Updating active={refreshing} error={refreshError} onRetry={reload} />}
       {loading ? (
         <Loading label="Loading insights…" />
       ) : error ? (

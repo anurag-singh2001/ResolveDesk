@@ -39,7 +39,7 @@ function OlderSection({ anchor }: { anchor: string }) {
 export function PoliciesPage() {
   const { me } = useAuth();
   const staff = isStaff(me?.role);
-  const { data, error, loading, reload } = useApi(() => api.policies(), [me?.role]);
+  const { data, error, refreshError, loading, reload } = useApi(() => api.policies(), [me?.role]);
   const [refreshing, setRefreshing] = useState(false);
   async function refreshPublished() {
     // useApi keeps its last response during a reload. Hide withdrawn text immediately.
@@ -77,6 +77,9 @@ export function PoliciesPage() {
       {!refreshing && hash && !known && <OlderSection anchor={decodeURIComponent(hash)} />}
       {refreshing ? (
         <Loading label="Refreshing published policies…" />
+      ) : refreshError ? (
+        // The old list could still show a withdrawn policy.
+        <ErrorState error={refreshError} onRetry={refreshPublished} />
       ) : docs.length === 0 ? (
         <EmptyState title="No policies are published yet" />
       ) : (
@@ -104,7 +107,7 @@ export function PoliciesPage() {
           <div className="space-y-6">
             {docs.map((d) => (
               <Card key={d.id} className="p-5 sm:p-6">
-                <section id={d.id} aria-labelledby={`${d.id}-title`} className="scroll-mt-24">
+                <section id={d.id} aria-labelledby={`${d.id}-title`} className="scroll-mt-4">
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 id={`${d.id}-title`} className="font-montserrat text-lg font-semibold text-foreground">
                       {d.title}
@@ -118,7 +121,7 @@ export function PoliciesPage() {
                   </p>
                   <div className="mt-4 space-y-5">
                     {d.sections.map((s) => (
-                      <section key={s.anchor} id={s.anchor} aria-labelledby={`${s.anchor}-title`} className="scroll-mt-24">
+                      <section key={s.anchor} id={s.anchor} aria-labelledby={`${s.anchor}-title`} className="scroll-mt-4">
                         <h3 id={`${s.anchor}-title`} className="font-montserrat text-sm font-semibold text-foreground">
                           <a href={`#${s.anchor}`} className="underline-offset-2 transition-colors duration-200 hover:text-brand hover:underline">
                             {s.id} {s.title}

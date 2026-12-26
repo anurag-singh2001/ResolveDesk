@@ -5,6 +5,7 @@ import type { PrivacyDryRun, PrivacyQueueItem } from "../api/types";
 import { Alert, Badge, Button, Card, EmptyState, ErrorState, Loading, PageHeader, inputClass, numClass, tableClass, tableWrapClass, tdClass, thClass } from "../components/ui";
 import { formatDateTime } from "../lib/format";
 import { hashTargetClass, useHashTarget } from "../lib/useHashTarget";
+import { Updating } from "../components/states";
 import { useApi } from "../lib/useApi";
 
 const REMOVE_LABEL: Record<string, string> = {
@@ -109,7 +110,7 @@ function RejectRequest({ itemId, onDone }: { itemId: string; onDone: () => void 
 }
 
 function Review({ item, onDone, onClose }: { item: PrivacyQueueItem; onDone: () => void; onClose: () => void }) {
-  const { data, error, loading, reload } = useApi(() => api.privacyDryRun(item.id), [item.id]);
+  const { data, error, loading, refreshing, refreshError, reload } = useApi(() => api.privacyDryRun(item.id), [item.id]);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -145,6 +146,7 @@ function Review({ item, onDone, onClose }: { item: PrivacyQueueItem; onDone: () 
         <ErrorState error={error} onRetry={reload} />
       ) : (
         <>
+          <Updating active={refreshing} error={refreshError} onRetry={reload} />
           <div className="mt-4 grid gap-6 sm:grid-cols-2">
             <Counts title="Will be removed" labels={REMOVE_LABEL} counts={data.remove} />
             <Counts title="Will be kept" labels={KEEP_LABEL} counts={data.keep} />
@@ -201,7 +203,7 @@ function Review({ item, onDone, onClose }: { item: PrivacyQueueItem; onDone: () 
 }
 
 export function PrivacyRequestsPage() {
-  const { data, error, loading, reload } = useApi(() => api.privacyQueue(), []);
+  const { data, error, loading, refreshing, refreshError, reload } = useApi(() => api.privacyQueue(), []);
   const [open, setOpen] = useState<PrivacyQueueItem | null>(null);
   const target = useHashTarget(Boolean(data && data.items.length));
 
@@ -227,6 +229,7 @@ export function PrivacyRequestsPage() {
           }}
         />
       ) : null}
+      {data && <Updating active={refreshing} error={refreshError} onRetry={reload} />}
       {data?.truncated ? (
         <div className="mb-4">
           <Alert tone="warning">Showing the oldest {data.items.length} requests. More are waiting; finish these to see them.</Alert>

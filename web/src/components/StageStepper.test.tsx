@@ -63,4 +63,14 @@ describe("<StageStepper>", () => {
     render(<StageStepper stage="awaiting_info" />);
     expect(screen.getByRole("listitem", { current: "step" })).toHaveTextContent("Waiting for your reply");
   });
+
+  it("never fades the words of steps still to come or skipped", () => {
+    for (const stage of ["received", "declined"]) {
+      const { container, unmount } = render(<StageStepper stage={stage} />);
+      for (const li of container.querySelectorAll('[data-state="upcoming"], [data-state="skipped"]')) {
+        expect(li.outerHTML).not.toMatch(/text-muted-foreground\/\d/);
+      }
+      unmount();
+    }
+  });
 });

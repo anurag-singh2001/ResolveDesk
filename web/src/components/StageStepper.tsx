@@ -35,7 +35,7 @@ function Marker({ step, index }: { step: Step; index: number }) {
     <span
       className={cx(
         "flex h-7 w-7 items-center justify-center rounded-full border font-mono text-xs",
-        step.state === "skipped" ? "border-dashed border-border text-muted-foreground/50" : "border-border text-muted-foreground",
+        step.state === "skipped" ? "border-dashed border-border text-muted-foreground" : "border-border text-muted-foreground",
       )}
       aria-hidden="true"
     >
@@ -79,9 +79,7 @@ export function StageStepper({ stage }: { stage: string }) {
                 "text-sm",
                 step.state === "current"
                   ? cx("font-semibold", step.tone === "warning" || step.tone === "info" ? LABEL_WARN : "text-foreground")
-                  : step.state === "done"
-                    ? "text-muted-foreground"
-                    : "text-muted-foreground/60",
+                  : "text-muted-foreground",
                 step.state === "skipped" && "line-through",
               )}
             >

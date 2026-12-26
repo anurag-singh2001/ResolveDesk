@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { api } from "../api/endpoints";
-import { ApiError, errorMessage } from "../api/client";
+import { ApiError, UnknownOutcomeError, errorMessage } from "../api/client";
 import type { ManagedPolicyDoc } from "../api/types";
 import { Alert, Badge, Button, Card, EmptyState, Loading } from "../components/ui";
 import { useApi } from "../lib/useApi";
@@ -10,10 +10,22 @@ import { isRetired, PdfDeadlines, PolicyPdfRetention } from "./PolicyPdfRetentio
 
 const today = new Date().toISOString().slice(0, 10);
 
+/** The server's own words for a definite "nothing was saved" (app/api/routes_policies.py). */
+const INDEXING_FAILED = /^PDF indexing failed\. No draft was saved\./;
+
+const noAnswer = {
+  saved: (title: string) => `We didn't get an answer about this upload, but "${title}" is in the list below. Don't upload it again.`,
+  absent: "We didn't get an answer about this upload. The document is not in the list so far. Refresh and check the list again before you upload it again.",
+  unsure: (title: string) => `We didn't get an answer about this upload. "${title}" is in the list, but it may be an older upload. Check it before you upload again.`,
+  unread: "We didn't get an answer about this upload, and we couldn't load the list to check. It may have been saved. Check the list before you upload it again.",
+};
+
 export function PolicyPdfManager({ onStatusChange }: { onStatusChange: () => Promise<void> }) {
-  const { data, error, loading, reload } = useApi(() => api.managedPolicies(), []);
+  // After a failed re-read, statuses, holds and deadlines may have changed: hide them, as on a first failure.
+  const { data, error: loadError, refreshError, loading, reload } = useApi(() => api.managedPolicies(), []);
+  const error = loadError ?? refreshError;
   const retention = useApi(() => api.pdfRetention(), []);
-  const preview = retention.error ? undefined : retention.data;
+  const preview = retention.error || retention.refreshError ? undefined : retention.data;
   const deadlines = new Map(preview?.documents.map((item) => [item.doc_key, item]));
   const { data: scopes, error: scopesError } = useApi(() => api.policyScopes(), []);
   const categories = useApi(() => api.categories(), []);
@@ -72,6 +84,8 @@ export function PolicyPdfManager({ onStatusChange }: { onStatusChange: () => Pro
     }
     if (scope !== "org") payload.append("scope_slug", scopeSlug);
 
+    // Null when the list on screen is not known to be current.
+    const before = data && !refreshError ? new Set(data.map((doc) => doc.doc_key)) : null;
     setBusy(true);
     setProblem(null);
     setMessage(null);
@@ -84,9 +98,22 @@ export function PolicyPdfManager({ onStatusChange }: { onStatusChange: () => Pro
       setMessage(`Indexed ${pages} in ${chunks}. This draft is not searchable. Review the original before publishing.`);
       await Promise.all([reload(), retention.reload()]);
     } catch (err) {
-      setProblem(err instanceof ApiError && err.status === 503
-        ? "PDF indexing is unavailable. Ask an operator to check the local model before retrying."
-        : errorMessage(err));
+      if (!(err instanceof UnknownOutcomeError)) setProblem(errorMessage(err));
+      else if (typeof err.serverDetail === "string" && INDEXING_FAILED.test(err.serverDetail)) {
+        setProblem("PDF indexing is unavailable. Ask an operator to check the local model before retrying.");
+      } else {
+        const [now] = await Promise.all([api.managedPolicies().catch(() => null), reload(), retention.reload()]);
+        const title = String(payload.get("title"));
+        const found = now?.find((doc) => doc.source_type === "pdf" && doc.title === title
+          && String(doc.version) === String(payload.get("version")) && !before?.has(doc.doc_key));
+        // Without a current list from before, a match may be an older upload, so don't claim it.
+        const saved = found && before;
+        if (saved) {
+          formEl.reset();
+          setTopic("");
+        }
+        setProblem(!now ? noAnswer.unread : saved ? noAnswer.saved(title) : found ? noAnswer.unsure(title) : noAnswer.absent);
+      }
     } finally {
       setBusy(false);
     }
@@ -106,6 +133,8 @@ export function PolicyPdfManager({ onStatusChange }: { onStatusChange: () => Pro
       setMessage(`${doc.title} has been revoked.`);
     } catch (err) {
       setProblem(errorMessage(err));
+      // It may have been withdrawn: show its status as it is now.
+      if (err instanceof UnknownOutcomeError) await refresh();
     } finally {
       setBusy(false);
     }

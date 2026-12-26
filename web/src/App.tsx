@@ -1,11 +1,13 @@
 import { lazy, Suspense, type ReactNode } from "react";
-import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useAuth } from "./auth/session";
 import { developerMode } from "./lib/developerMode";
 import { useClientMode } from "./lib/clientMode";
 import { AppShell } from "./components/AppShell";
-import { EmptyState, Loading } from "./components/ui";
+import { useOnline } from "./components/states";
+import { Button, Loading } from "./components/ui";
 import { canOpen, canSeeGrowth, canSeeHome, canSeeInsights, homePath, isStaff } from "./lib/roles";
+import { pageTitle, useDocumentTitle, usePageArrival } from "./lib/usePageArrival";
 import { LoginPage } from "./pages/LoginPage";
 
 /** Route-level code splitting (S12.4): a page's code (and heavy libraries like the charts)
@@ -34,13 +36,67 @@ const ReportProblemPage = lazy(() => import("./pages/ReportProblemPage").then((m
 const PlatformApp = lazy(() => import("./platform/PlatformApp").then((m) => ({ default: m.PlatformApp })));
 const DeveloperDocs = import.meta.env.DEV ? lazy(() => import("./developer/DeveloperDocs")) : null;
 
+const NOT_FOUND = "Page not found";
+
 /** Hides screens a role has no use for. Access itself is enforced by the API on every call. */
 function Only({ when, children }: { when: boolean; children: ReactNode }) {
   return when ? <>{children}</> : <NotFound />;
 }
 
 function NotFound() {
-  return <EmptyState title="Page not found">The page you're looking for doesn't exist or isn't available to you.</EmptyState>;
+  const { me } = useAuth();
+  return (
+    <div className="card-chai px-6 py-14 text-center">
+      <h1 className="text-2xl font-medium tracking-tight text-foreground sm:text-3xl">{NOT_FOUND}</h1>
+      <p className="mt-1.5 text-sm text-muted-foreground">The page you're looking for doesn't exist or isn't available to you.</p>
+      <Link to={homePath(me?.role ?? "")} className="mt-4 inline-flex min-h-6 items-center text-sm font-medium text-foreground underline underline-offset-2 transition-colors duration-200 hover:text-brand">
+        Go to your home page
+      </Link>
+    </div>
+  );
+}
+
+/** A stored session the server has not confirmed yet: no name, no business, no data. */
+function Unreachable() {
+  const { retry, retrying, signOut } = useAuth();
+  const offline = !useOnline();
+  return (
+    <main id="main" className="mx-auto max-w-xl px-6 py-16">
+      <h1 className="text-2xl font-medium tracking-tight text-foreground sm:text-3xl">{offline ? "You're offline" : "We can't reach the server"}</h1>
+      <p role="status" className="mt-1.5 text-sm text-muted-foreground">
+        {retrying
+          ? "Checking your sign-in…"
+          : offline
+            ? "We couldn't check your sign-in. We'll try again when you're back online. You don't need to sign in again for now."
+            : "We couldn't check your sign-in. You don't need to sign in again for now. Try again in a moment."}
+      </p>
+      <div className="mt-6 flex flex-wrap gap-3">
+        <Button onClick={retry} loading={retrying}>Try again</Button>
+        <Button variant="outline" onClick={signOut}>Sign out</Button>
+      </div>
+    </main>
+  );
+}
+
+function Title({ text }: { text: string | null }) {
+  useDocumentTitle(text);
+  return null;
+}
+
+/** The page to return to after signing in, from the state a redirect left; null unless it is an
+ * address in this app. Normalised, so what `canOpen` checks is what the router opens. */
+export function returnPath(state: unknown): string | null {
+  const from = (state as { from?: unknown } | null)?.from;
+  if (typeof from !== "string" || !from.startsWith("/")) return null;
+  try {
+    // "//host" and "/\host" are other sites to a browser.
+    const url = new URL(from, window.location.origin);
+    // "/..//host" only becomes "//host" once it is resolved.
+    if (url.origin !== window.location.origin || url.pathname.startsWith("//")) return null;
+    return url.pathname + url.search + url.hash;
+  } catch {
+    return null;
+  }
 }
 
 /** The platform portal is its own area with its own sign-in: it never waits for, or shares, a
@@ -49,12 +105,14 @@ export function App() {
   const { pathname } = useLocation();
   // Reads ?client=1 / ?client=0 before any redirect drops the query (cosmetic only).
   useClientMode();
+  usePageArrival();
   if (developerMode && DeveloperDocs && (pathname === "/docs" || pathname.startsWith("/docs/"))) {
-    return <Suspense fallback={<Loading />}><DeveloperDocs /></Suspense>;
+    return <Suspense fallback={<Loading />}><Title text={pageTitle(pathname)} /><DeveloperDocs /></Suspense>;
   }
   if (pathname === "/platform" || pathname.startsWith("/platform/")) {
     return (
       <Suspense fallback={<Loading />}>
+        <Title text={pageTitle(pathname) ?? NOT_FOUND} />
         <PlatformApp />
       </Suspense>
     );
@@ -65,8 +123,18 @@ export function App() {
 function TenantApp() {
   const { status, me, signedOutByUser } = useAuth();
   const location = useLocation();
+  const { pathname } = location;
+  // "/" and a signed-in "/login" only redirect. canOpen mirrors the routes below, so a page this
+  // role has no access to gets the same title as one that does not exist.
+  const redirects = pathname === "/" || pathname === "/login";
+  useDocumentTitle(
+    !me || redirects
+      ? pageTitle(pathname)
+      : (canOpen(pathname, me.role, me.growth_enabled) ? pageTitle(pathname, me.role === "customer") : null) ?? NOT_FOUND,
+  );
 
   if (status === "loading") return <Loading label="Signing you in…" />;
+  if (status === "unreachable") return <Unreachable />;
 
   if (status === "signed_out" || !me) {
     return (
@@ -74,14 +142,14 @@ function TenantApp() {
         <Route path="/login" element={<LoginPage />} />
         {/* Come back to a deep link or an expired session's page; not to the page someone left
             when they signed out. */}
-        <Route path="*" element={<Navigate to="/login" replace state={signedOutByUser ? null : { from: location.pathname }} />} />
+        <Route path="*" element={<Navigate to="/login" replace state={signedOutByUser ? null : { from: pathname + location.search + location.hash }} />} />
       </Routes>
     );
   }
 
   const customer = me.role === "customer";
   const staff = isStaff(me.role);
-  const from = (location.state as { from?: string } | null)?.from;
+  const from = returnPath(location.state);
   // Return to the earlier page only if this person's role can open it; otherwise their home.
   const back = from && canOpen(from, me.role, me.growth_enabled) ? from : homePath(me.role);
   // Keyed by person: when someone else signs in on this tab, every page and its in-memory data

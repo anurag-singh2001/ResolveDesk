@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { configureClient } from "../api/client";
+import { ApiError, configureClient } from "../api/client";
 import { api } from "../api/endpoints";
 import type { Business, Me } from "../api/types";
 
@@ -38,7 +38,9 @@ function writeStored(s: Stored | null) {
   }
 }
 
-type Status = "loading" | "signed_out" | "signed_in";
+/** "unreachable": this tab has a stored session, but the server has not confirmed it, because
+ * GET /me got no usable answer. Nothing of the business may show until it does. */
+type Status = "loading" | "signed_out" | "signed_in" | "unreachable";
 
 interface AuthValue {
   status: Status;
@@ -51,6 +53,10 @@ interface AuthValue {
   signedOutByUser: boolean;
   signIn: (tenant: string, email: string, password: string, business?: Business) => Promise<void>;
   signOut: () => void;
+  /** Ask GET /me again while "unreachable". A read, so it is safe to repeat. */
+  retry: () => void;
+  /** A retry is on its way. */
+  retrying: boolean;
 }
 
 const AuthContext = createContext<AuthValue | null>(null);
@@ -64,6 +70,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [signedOutByUser, setSignedOutByUser] = useState(false);
 
+  const [retrying, setRetrying] = useState(false);
+
   const clear = useCallback((why: string | null, byUser = false) => {
     tokenRef.current = null;
     writeStored(null);
@@ -72,6 +80,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setStatus("signed_out");
     setNotice(why);
     setSignedOutByUser(byUser);
+    setRetrying(false);
   }, []);
 
   useEffect(() => {
@@ -83,25 +92,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
   }, [clear]);
 
-  // Restore a session from this tab's storage.
+  // Restore a session from this tab's storage. Only a 401 ends it (the client reports that to
+  // onUnauthorized above). Any other failure says nothing about the session, so keep the token
+  // and let the person try again.
+  const restoring = useRef(0);
+  const restore = useCallback(async () => {
+    const token = tokenRef.current;
+    if (!token) return;
+    const mine = ++restoring.current;
+    // Late answers are dropped after a newer attempt, a sign-out or another sign-in.
+    const current = () => mine === restoring.current && tokenRef.current === token;
+    setRetrying(true);
+    try {
+      const m = await api.me();
+      if (!current()) return;
+      setMe(m);
+      setStatus("signed_in");
+    } catch (err) {
+      if (!current()) return;
+      if (err instanceof ApiError && err.status === 401) clear(SESSION_ENDED);
+      else setStatus("unreachable");
+    } finally {
+      if (current()) setRetrying(false);
+    }
+  }, [clear]);
+  const retry = useCallback(() => void restore(), [restore]);
+
   useEffect(() => {
     if (!initial.current) return;
-    let cancelled = false;
-    api
-      .me()
-      .then((m) => {
-        if (!cancelled) {
-          setMe(m);
-          setStatus("signed_in");
-        }
-      })
-      .catch(() => {
-        if (!cancelled && tokenRef.current) clear(SESSION_ENDED);
-      });
+    void restore();
     return () => {
-      cancelled = true;
+      restoring.current++;
     };
-  }, [clear]);
+  }, [restore]);
+
+  // Back online: check again without waiting for a click.
+  useEffect(() => {
+    if (status !== "unreachable") return;
+    window.addEventListener("online", retry);
+    return () => window.removeEventListener("online", retry);
+  }, [status, retry]);
 
   // End the session at expires_at even if no request is made.
   useEffect(() => {
@@ -149,8 +179,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signedOutByUser,
       signIn,
       signOut,
+      retry,
+      retrying,
     }),
-    [status, me, stored, notice, signedOutByUser, signIn, signOut],
+    [status, me, stored, notice, signedOutByUser, signIn, signOut, retry, retrying],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -43,7 +43,7 @@ async function approve(note?: string) {
   await screen.findByText("My fries never came.");
   if (note) await user.type(screen.getByLabelText("Note (optional)"), note);
   await user.click(screen.getByRole("button", { name: "Approve" }));
-  expect(screen.getByRole("group", { name: "Confirm decision" })).toHaveTextContent("₹180.50");
+  expect(screen.getByRole("alertdialog")).toHaveTextContent("₹180.50");
   await user.click(screen.getByRole("button", { name: "Yes, approve" }));
 }
 
@@ -118,7 +118,7 @@ describe("approval detail", () => {
   it("explains a 409 as already decided and hides the buttons", async () => {
     setup({ status: 409, body: { detail: "already decided" } });
     await approve();
-    expect(await screen.findByText("Someone has already decided this proposal.")).toBeInTheDocument();
+    expect(await screen.findByText("This proposal has already been decided or replaced.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
   });
 

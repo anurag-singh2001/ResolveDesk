@@ -75,7 +75,7 @@ Click **Review**. The page shows:
 - An **approved voucher** moves the case on.
 - A **rejection** shows the customer *Declined*.
 
-"Someone has already decided this proposal" means another approver decided first. An approval is
+"This proposal has already been decided or replaced" means another approver decided first. An approval is
 tied to exactly the proposal you saw and expires after a few hours if it isn't used.
 
 ## Switching the remedy
@@ -87,7 +87,7 @@ If the proposed remedy is not the fair one (say a voucher where a partial refund
 - **You are the author of the new proposal**, so you cannot approve it the way you approve someone else's. **Approve it now** works in the same step only for a **downgrade**: a smaller amount of the same remedy, or a voucher worth no more in place of a refund. Anything higher waits for a different approver ("a different approver has to approve it"). Above the escalation limit it waits for an HQ owner and the case is handed to HQ.
 - **No second person?** An HQ owner can tick **Approve it now as well** and fill **Reason for approving it yourself**, for amounts up to the tenant's small limit (₹500 by default). The approval is recorded as self-approved with your reason. Above the limit it simply waits until another person can approve; it never goes through silently.
 - The customer only ever sees the result of the new proposal, never the one you replaced.
-- "Someone has already decided or switched this proposal" means another approver got there first; reload the queue.
+- "This proposal has already been decided or replaced" means another approver got there first; reload the queue.
 
 ## Asking the customer first
 
@@ -304,3 +304,15 @@ In **Policies → PDF retention**, enter 1–30 whole days and choose **Save ret
 - Every refund is approved by a person.
 - It never promises money before the payment provider confirms it.
 - When the facts are unclear it asks the customer, or hands the case to your team.
+
+## When the page is not sure
+
+- **"We're checking what happened"**: the server did not answer in time. The page reads the
+  latest status by itself. It offers to send your decision again only if the proposal is still
+  waiting.
+- **"Approved and queued"**: your decision is saved. The refund is not confirmed until the
+  payment provider confirms it, and the case shows when that happens.
+- **The confirm step closed by itself**: the amount, the remedy or a check changed while you were
+  deciding. Read what changed, then decide again.
+- **Approve and Reject are switched off after a failed refresh**: the details may be out of date.
+  Choose **Try again**. Your note is kept.

@@ -131,9 +131,48 @@ describe("case questions", () => {
   it.each([200, 409])("opens a review from the HQ queue and acknowledges the selected request only (%s)", async ack => {
     const { calls } = setup("hq_owner", undefined, ack);
     renderApp("/queue");
-    fireEvent.click(await screen.findByRole("link", { name: /Review case/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Show case questions" }));
+    fireEvent.click(screen.getByRole("link", { name: /Review case/ }));
     fireEvent.click(await screen.findByText("Acknowledge review"));
     await waitFor(() => expect(screen.getByText(ack === 200 ? "Review acknowledged." : /request has changed/)).toBeVisible());
     expect(calls.filter(c => c.method === "POST").map(c => c.body)).toEqual([{ requested_at: stamp }]);
   });
+});
+
+it("marks the HQ inbox as not updated when a refresh fails", async () => {
+  let down = false;
+  seedSession();
+  mockFetch({
+    "GET /me": { body: makeMe("hq_owner") },
+    "GET /cases/queue": { body: [] },
+    "GET /case-question-reviews": () => (down ? { status: 503 } : { body: [{ case_id: "c-1", requested_at: stamp }] }),
+  });
+  renderApp("/queue");
+  fireEvent.click(await screen.findByRole("button", { name: "Show case questions" }));
+  expect(screen.getByText(/Review case/)).toBeInTheDocument();
+  down = true;
+  fireEvent.click(screen.getByRole("button", { name: "Refresh questions" }));
+  expect(await screen.findByText(/Couldn't update/)).toBeInTheDocument();
+  expect(screen.getByText(/Review case/)).toBeInTheDocument();
+});
+
+it("opens the HQ inbox only on request, and holds back what arrives while it is read", async () => {
+  let rows = [{ case_id: "c-1", requested_at: stamp }];
+  seedSession();
+  mockFetch({
+    "GET /me": { body: makeMe("hq_owner") },
+    "GET /cases/queue": { body: [] },
+    "GET /case-question-reviews": () => ({ body: rows }),
+  });
+  renderApp("/queue");
+  expect(await screen.findByText("1 question needs a review.")).toBeVisible();
+  expect(screen.queryByRole("link", { name: /Review case/ })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Show case questions" }));
+  expect(screen.getAllByRole("link", { name: /Review case/ })).toHaveLength(1);
+  rows = [...rows, { case_id: "c-2", requested_at: stamp }];
+  fireEvent.click(screen.getByRole("button", { name: "Refresh questions" }));
+  const more = await screen.findByRole("button", { name: "1 new, show it" });
+  expect(screen.getAllByRole("link", { name: /Review case/ })).toHaveLength(1);
+  fireEvent.click(more);
+  expect(screen.getAllByRole("link", { name: /Review case/ })).toHaveLength(2);
 });

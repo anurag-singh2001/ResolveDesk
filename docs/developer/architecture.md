@@ -61,6 +61,22 @@ Start with `web/src/lib/roles.ts` for navigation and `web/src/App.tsx` for route
 | Policies | `/policies` | `routes_policies.py` scopes document visibility and restricts PDF changes to HQ. |
 | Demo tools | `/demo` | HQ browser view. Check the environment guard around the admin router before debugging an unavailable operation. |
 
+## Build a web screen from the shared pieces
+
+Rules live in `.claude/skills/ui-standards/SKILL.md`. Use these before writing anything new.
+
+| Need | Use |
+| --- | --- |
+| Read data | `lib/useApi.ts`; `keepPrevious` for filters only; show `refreshError` |
+| Loading, empty, error, no match, offline | `components/states.tsx` (`Section`, skeletons, `Updating`, `NoMatch`) |
+| A write that matters | `lib/useAction.ts` with a read-only `check`; set `guarded` only when the server refuses duplicates |
+| A low-risk choice | `lib/useOptimistic.ts`; never money, approvals, campaigns, policy, consent or privacy |
+| Confirm step | `components/ConfirmPanel.tsx` |
+| Filters | `lib/useFilters.ts` and `components/FilterBar.tsx`, kept in the address |
+| Title, heading focus, scroll | `lib/usePageArrival.ts`; add the route's title there |
+
+Reads stop after 30 seconds, writes after 60, and uploads and other slow calls after 180. In development, run `await __axeCheck()` in the browser console to check a page in both themes. The platform portal still has its own fetch code without these limits (S27.5).
+
 ## Separate the operator from tenant staff
 
 An `hq_owner` manages one business, including its PDF lifecycle and privacy queue. The platform operator has a separate login, signing key, token audience and restricted database access to aggregate views. `app/core/platform_auth.py` rejects tenant tokens on operator routes. Platform tokens omit tenant identity and cannot authorize tenant calls.

@@ -1,6 +1,7 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { api } from "../api/endpoints";
 import type { QueueItem } from "../api/types";
 import { makeMe, mockFetch, renderApp, seedSession } from "../test/utils";
 
@@ -145,4 +146,101 @@ it("shows the chosen remedy and links to its replacement proposal", async () => 
   renderApp("/queue");
   expect(await screen.findByText(/Customer chose refund.*210/)).toBeVisible();
   expect(screen.getByRole("link", { name: /Review choice/ })).toHaveAttribute("href", "/approvals/new");
+});
+
+describe("states of the list", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  function start(path: string, role: "location_manager" | "hq_owner" = "location_manager") {
+    const server = { queue: { body: [item] } as { status?: number; body?: unknown }, questions: { body: [] } as { status?: number; body?: unknown } };
+    seedSession();
+    const mock = mockFetch({
+      "GET /me": { body: makeMe(role) },
+      "GET /cases/queue": () => server.queue,
+      "GET /case-question-reviews": () => server.questions,
+      "GET /meta/categories": { body: { categories: ["missing_items"], free_text: false } },
+    });
+    renderApp(path);
+    return { server, ...mock };
+  }
+
+  it("shows a skeleton while loading, with the filters already there", async () => {
+    vi.spyOn(api, "caseQueue").mockReturnValue(new Promise(() => {}));
+    start("/queue");
+    expect(await screen.findByText("Loading cases…")).toBeInTheDocument();
+    expect(screen.getByLabelText("Reason")).toBeInTheDocument();
+    expect(screen.queryByText("No cases awaiting a decision")).toBeNull();
+  });
+
+  it("tells nothing waiting from no match, and clears the filters", async () => {
+    const { server } = start("/queue?outlet=Elsewhere&sort=newest");
+    expect(await screen.findByText("No cases match these filters")).toBeInTheDocument();
+    expect(screen.getByLabelText("Outlet")).toHaveValue("Elsewhere");
+    await userEvent.click(screen.getAllByRole("button", { name: /Clear/ })[0]);
+    expect(await screen.findByText("Needs a manager")).toBeInTheDocument();
+    expect(screen.getByLabelText("Sort")).toHaveValue("newest");
+    server.queue = { body: [] };
+    await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(await screen.findByText("No cases awaiting a decision")).toBeInTheDocument();
+  });
+
+  it("does not claim an empty queue while the next filter loads", async () => {
+    const { server } = start("/queue?reason=awaiting_approval");
+    server.queue = { body: [] };
+    expect(await screen.findByText(/No cases match these filters|Needs a manager/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await screen.findByText("No cases match these filters");
+    vi.spyOn(api, "caseQueue").mockReturnValue(new Promise(() => {}));
+    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "" } });
+    expect(await screen.findByText("Loading cases…")).toBeInTheDocument();
+    expect(screen.queryByText("No cases awaiting a decision")).toBeNull();
+  });
+
+  it("recovers from an error with Try again", async () => {
+    const { server } = start("/queue");
+    server.queue = { status: 503 }; // before the first read: /me is answered first
+    expect(await screen.findByText("We couldn't load the cases.")).toBeInTheDocument();
+    server.queue = { body: [item] };
+    await userEvent.click(screen.getByRole("button", { name: /Try again/ }));
+    expect(await screen.findByText("Needs a manager")).toBeInTheDocument();
+  });
+
+  it("keeps the list when a refresh fails or the connection drops", async () => {
+    const { server, fn } = start("/queue");
+    await screen.findByText("Needs a manager");
+    server.queue = { status: 503 };
+    await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(await screen.findByText(/Couldn't update/)).toBeInTheDocument();
+    expect(screen.getByText("Needs a manager")).toBeInTheDocument();
+    fn.mockRejectedValue(new TypeError("offline"));
+    await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(await screen.findByText(/Couldn't update/)).toBeInTheDocument();
+    expect(screen.getByText("Needs a manager")).toBeInTheDocument();
+  });
+
+  it("drops the list when access is lost", async () => {
+    const { server } = start("/queue");
+    await screen.findByText("Needs a manager");
+    server.queue = { status: 403, body: { detail: "forbidden" } };
+    await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(await screen.findByText("We couldn't load the cases.")).toBeInTheDocument();
+    expect(screen.queryByText("Needs a manager")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Try again/ })).toBeNull();
+  });
+
+  it("the case list and the HQ questions fail separately", async () => {
+    const { server } = start("/queue", "hq_owner");
+    server.questions = { status: 503 };
+    await userEvent.click(await screen.findByRole("button", { name: "Refresh questions" }));
+    expect(await screen.findByText("Needs a manager")).toBeInTheDocument();
+    expect(await screen.findByText(/Couldn't update|Couldn’t load review requests/)).toBeInTheDocument();
+  });
+
+  it("says when the server's limit may hide more cases", async () => {
+    const { server } = start("/queue");
+    await screen.findByText("Needs a manager");
+    server.queue = { body: Array.from({ length: 100 }, (_, i) => ({ ...item, case_id: `c-${i}` })) };
+    await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(await screen.findByText(/Showing the 100 cases that have waited longest/)).toBeInTheDocument();
+  });
 });

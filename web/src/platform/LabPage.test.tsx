@@ -90,3 +90,21 @@ describe("scenario lab", () => {
     expect(screen.getByText(/eval-20260101-000000.md/)).toBeInTheDocument();
   }, 10000);
 });
+
+it("says the list is not updated when the re-read after saving fails", async () => {
+  let down = false;
+  mockFetch({
+    "GET /platform/lab/scenarios": () => (down ? { status: 503 } : { body: listing(true) }),
+    "GET /platform/lab/runs/current": { body: idle },
+    "GET /platform/lab/scenarios/alpha/a-1": { body: { yaml: "id: a-1\n" } },
+    "PUT /platform/lab/scenarios/alpha/a-1": () => {
+      down = true;
+      return { body: { ok: true } };
+    },
+  });
+  renderApp("/platform/lab");
+  await userEvent.click(await screen.findByRole("button", { name: "Edit a-1" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Save" }));
+  expect(await screen.findByText("Saved a-1.")).toBeInTheDocument();
+  expect(await screen.findByText(/Couldn't update/)).toBeInTheDocument();
+});

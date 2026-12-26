@@ -322,3 +322,43 @@ it("opens the staff conversation separately and links to the pending decision", 
   expect(screen.getByRole("link", { name: /Return to proposal/ })).toHaveAttribute("href", "/approvals/p-1");
   expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
 });
+
+describe("a failed re-read of the case", () => {
+  function failing(role: Role, kase: Case) {
+    const state = { down: false };
+    seedSession();
+    mockFetch({
+      "GET /me": { body: makeMe(role) },
+      "GET /me/preferences": { body: { language: "en" } },
+      "GET /cases/c-1": () => (state.down ? { status: 503 } : { body: kase }),
+      "GET /cases/c-1/timeline": { body: [] },
+      "GET /orders/t-1": { body: order },
+    });
+    return state;
+  }
+
+  it("keeps the case, says it is not updated, hides the passage, and recovers", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const state = failing("customer", { ...base, stage: "processing", policy_evidence: evidence });
+    renderApp("/cases/c-1");
+    await screen.findByText(/Keep the receipt/);
+    state.down = true;
+    await act(async () => { await vi.advanceTimersByTimeAsync(3100); });
+    expect(await screen.findByText(/Couldn't update/)).toBeInTheDocument();
+    expect(screen.getByText(base.message)).toBeInTheDocument();
+    expect(screen.queryByText(/Keep the receipt/)).not.toBeInTheDocument();
+    state.down = false;
+    await userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText(/Keep the receipt/)).toBeInTheDocument();
+    expect(screen.queryByText(/Couldn't update/)).not.toBeInTheDocument();
+  });
+
+  it("says so in the staff conversation too", async () => {
+    const state = failing("hq_owner", said);
+    renderApp("/cases/c-1?view=conversation");
+    await screen.findByText("One biryani was missing.");
+    state.down = true;
+    await act(async () => { window.dispatchEvent(new Event("focus")); });
+    expect(await screen.findByText(/Couldn't update/)).toBeInTheDocument();
+  });
+});

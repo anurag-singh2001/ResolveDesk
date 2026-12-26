@@ -23,6 +23,7 @@ import { categoryLabel, formatDateTime, humanize, shortId } from "../lib/format"
 import { formatPaise } from "../lib/money";
 import { isStaff } from "../lib/roles";
 import { isActiveStage, stageMeta } from "../lib/stages";
+import { Updating } from "../components/states";
 import { useApi } from "../lib/useApi";
 import { usePolling } from "../lib/usePolling";
 
@@ -230,7 +231,8 @@ function CaseDetail({ caseId }: { caseId: string }) {
 
   // A published passage can be withdrawn even after a case settles. useApi keeps
   // its last response during reload, so hide that passage until a fresh read wins.
-  const [rechecking, setRechecking] = useState(false);
+  const [asked, setRechecking] = useState(false);
+  const rechecking = asked || kase.refreshError != null;
   const reloadCase = kase.reload;
   const reloadTimeline = timeline.reload;
   const [hasAnswer, setHasAnswer] = useState(false);
@@ -256,6 +258,15 @@ function CaseDetail({ caseId }: { caseId: string }) {
   if (kase.loading) return <Loading label="Loading case…" />;
   if (kase.error || !kase.data) return <ErrorState error={kase.error} onRetry={kase.reload} />;
   const c = kase.data;
+  // No "Updating" sign: this page re-reads every few seconds. Only a failure is worth a word.
+  const refreshError = kase.refreshError ?? timeline.refreshError;
+  const freshness = (
+    <div aria-live="polite" className="min-h-6">
+      {refreshError != null && (
+        <Updating active={false} error={refreshError} onRetry={() => Promise.all([kase.reload(), timeline.reload()])} />
+      )}
+    </div>
+  );
 
   if (conversation) {
     return (
@@ -265,6 +276,7 @@ function CaseDetail({ caseId }: { caseId: string }) {
         {c.stage === "awaiting_approval" && c.proposal_id && (
           <Link className="inline-block text-sm font-semibold underline" to={`/approvals/${c.proposal_id}`}>Return to proposal →</Link>
         )}
+        {freshness}
         <CustomerMessages messages={c.customer_messages ?? []} own={false} />
         <StaffReplyPanel kase={c} onChanged={() => { void kase.reload(); void timeline.reload(); }} />
       </div>
@@ -286,6 +298,7 @@ function CaseDetail({ caseId }: { caseId: string }) {
         }
         actions={<StageBadge stage={c.stage} />}
       />
+      {freshness}
 
       <div className="space-y-6">
         <Card className="p-4 sm:p-6">

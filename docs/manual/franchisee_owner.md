@@ -64,7 +64,7 @@ After you decide:
 - a **rejection** shows the customer *Declined*.
 
 If you see **"Needs a senior approver"**, the amount is above the limit your role can approve
-(large refunds need HQ). **"Someone has already decided this proposal"** means another approver
+(large refunds need HQ). **"This proposal has already been decided or replaced"** means another approver
 decided it first. Approvals bind to exactly what you saw and expire after a few hours if unused.
 
 
@@ -76,7 +76,7 @@ If the proposed remedy is not the fair one (say a voucher where a partial refund
 - **A voucher in place of a refund** is capped by that refund. It can be at most the refund being replaced (the refund proposal you switch from, or the refund offered to the customer) plus a small bonus (10% for a cloud kitchen and 15% for a coffee chain by default; your business may set less). The top is rounded down to a whole rupee, but never below the refund itself. For example, the range for a ₹34.50 refund at 10% is ₹10.00 to ₹37.00, and a ₹230.00 refund at 15% allows up to ₹264.00 even if the refund limit for the order is higher. The bonus is given only twice per customer in 90 days. After that the voucher can be worth no more than the refund. A voucher worth more than the refund always waits for a person. The form shows the refund it replaces under the range.
 - **You are the author of the new proposal**, so you cannot approve it yourself, except as a **downgrade**: a smaller amount of the same remedy, or a voucher worth no more in place of a refund. Anything higher waits for a different approver, and above your limit for a senior approver (the case is handed to HQ); you are told so.
 - The customer only ever sees the result of the new proposal, never the one you replaced.
-- "Someone has already decided or switched this proposal" means another approver got there first; reload the queue.
+- "This proposal has already been decided or replaced" means another approver got there first; reload the queue.
 
 ## Asking the customer first
 
@@ -199,3 +199,15 @@ Your HQ owner manages business PDFs. You can read published PDFs within your sco
 - Only small vouchers under your business's limit can be approved automatically.
 - It never promises money before the payment provider confirms it.
 - When it is unsure, it asks the customer or hands the case to a person.
+
+## When the page is not sure
+
+- **"We're checking what happened"**: the server did not answer in time. The page reads the
+  latest status by itself. It offers to send your decision again only if the proposal is still
+  waiting.
+- **"Approved and queued"**: your decision is saved. The refund is not confirmed until the
+  payment provider confirms it, and the case shows when that happens.
+- **The confirm step closed by itself**: the amount, the remedy or a check changed while you were
+  deciding. Read what changed, then decide again.
+- **Approve and Reject are switched off after a failed refresh**: the details may be out of date.
+  Choose **Try again**. Your note is kept.

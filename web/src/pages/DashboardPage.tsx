@@ -3,7 +3,6 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
-  Legend,
   Line,
   LineChart,
   ReferenceLine,
@@ -14,7 +13,7 @@ import {
 } from "recharts";
 import { api } from "../api/endpoints";
 import type { MetricGroup, MetricPoint, MetricsResponse } from "../api/types";
-import { Card, EmptyState, ErrorState, Loading, PageHeader, cx, numClass, tableClass, tableWrapClass, tdClass, thClass } from "../components/ui";
+import { Card, ChartLegend, EmptyState, ErrorState, Loading, PageHeader, cx, numClass, tableClass, tableWrapClass, tdClass, thClass } from "../components/ui";
 import { DEFAULT_MIN_SAMPLE, NO_DATA, NO_ORDERS, bucketLabel, bucketRateText, formatBp, formatBpShort, formatMinutes, hasActivity, plottedRate, timezoneLabel, totalsOf } from "../lib/dashboard";
 import { formatPaise, formatPaiseShort } from "../lib/money";
 import { useApi } from "../lib/useApi";
@@ -154,60 +153,63 @@ function ChartCard({ def, rows, floor }: { def: ChartDef; rows: Row[]; floor: nu
         return [def.format(typeof v === "number" ? v : null), name];
       }}
     />,
-    def.series.length > 1 ? <Legend key="l" /> : null,
   ];
   return (
     <Card className="p-4">
       <h2 className="text-sm font-semibold text-foreground">{def.title}</h2>
       {def.hint && <p className="mt-0.5 text-xs text-muted-foreground">{def.hint}</p>}
-      <div className="mt-3 h-56 w-full" data-testid={`chart-${def.id}`}>
-        <ResponsiveContainer width="100%" height="100%">
-          {def.kind === "line" ? (
-            <LineChart {...common}>
-              {parts}
-              {def.reference && (
-                <ReferenceLine
-                  y={def.reference.y}
-                  stroke="var(--muted-foreground)"
-                  strokeDasharray="4 4"
-                  label={{ value: def.reference.label, fill: "var(--muted-foreground)", fontSize: 11, position: "insideTopRight" }}
-                />
-              )}
-              {def.series.map((s) => (
-                // connectNulls stays false: a null bucket is a gap, not a zero.
-                <Line
-                  key={s.key}
-                  dataKey={s.key}
-                  name={s.label}
-                  stroke={s.color}
-                  strokeWidth={2}
-                  dot={{ r: 4, stroke: "var(--card)", strokeWidth: 2, fill: s.color }}
-                  connectNulls={false}
-                  isAnimationActive={false}
-                />
-              ))}
-            </LineChart>
-          ) : (
-            <BarChart {...common}>
-              {parts}
-              {def.series.map((s) => (
-                <Bar
-                  key={s.key}
-                  dataKey={s.key}
-                  name={s.label}
-                  fill={s.color}
-                  stackId={def.kind === "stack" ? "a" : undefined}
-                  stroke="var(--card)"
-                  strokeWidth={def.kind === "stack" ? 2 : 0}
-                  radius={def.kind === "stack" ? 0 : [4, 4, 0, 0]}
-                  maxBarSize={28}
-                  isAnimationActive={false}
-                />
-              ))}
-            </BarChart>
-          )}
-        </ResponsiveContainer>
+      <div className="relative mt-3 h-56 w-full" data-testid={`chart-${def.id}`}>
+        {/* Out of the page's flow, so the drawn width can never hold the card open when the window shrinks. */}
+        <div className="absolute inset-0">
+          <ResponsiveContainer width="100%" height="100%">
+            {def.kind === "line" ? (
+              <LineChart {...common}>
+                {parts}
+                {def.reference && (
+                  <ReferenceLine
+                    y={def.reference.y}
+                    stroke="var(--muted-foreground)"
+                    strokeDasharray="4 4"
+                    label={{ value: def.reference.label, fill: "var(--muted-foreground)", fontSize: 11, position: "insideTopRight" }}
+                  />
+                )}
+                {def.series.map((s) => (
+                  // connectNulls stays false: a null bucket is a gap, not a zero.
+                  <Line
+                    key={s.key}
+                    dataKey={s.key}
+                    name={s.label}
+                    stroke={s.color}
+                    strokeWidth={2}
+                    dot={{ r: 4, stroke: "var(--card)", strokeWidth: 2, fill: s.color }}
+                    connectNulls={false}
+                    isAnimationActive={false}
+                  />
+                ))}
+              </LineChart>
+            ) : (
+              <BarChart {...common}>
+                {parts}
+                {def.series.map((s) => (
+                  <Bar
+                    key={s.key}
+                    dataKey={s.key}
+                    name={s.label}
+                    fill={s.color}
+                    stackId={def.kind === "stack" ? "a" : undefined}
+                    stroke="var(--card)"
+                    strokeWidth={def.kind === "stack" ? 2 : 0}
+                    radius={def.kind === "stack" ? 0 : [4, 4, 0, 0]}
+                    maxBarSize={28}
+                    isAnimationActive={false}
+                  />
+                ))}
+              </BarChart>
+            )}
+          </ResponsiveContainer>
+        </div>
       </div>
+      {def.series.length > 1 && <ChartLegend items={def.series} />}
       <details className="mt-2 text-xs" data-testid={`table-${def.id}`}>
         <summary className="cursor-pointer text-muted-foreground hover:text-foreground">Table view</summary>
         <div className={cx(tableWrapClass, "mt-2 max-h-64 overflow-y-auto")}>
@@ -422,7 +424,7 @@ export function DashboardPage() {
           {byLocation.data && byLocation.data.groups.length > 0 && (
             <BreakdownTable title="By location" groups={byLocation.data.groups} onPick={(g) => g.id && set({ location: g.id, lname: g.name })} />
           )}
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             {chartsFor(res).map((def) => (
               <ChartCard key={def.id} def={def} rows={rowsOf(series, res.granularity, res.min_sample ?? DEFAULT_MIN_SAMPLE)} floor={res.min_sample ?? DEFAULT_MIN_SAMPLE} />
             ))}

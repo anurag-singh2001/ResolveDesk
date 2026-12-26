@@ -69,7 +69,7 @@ describe("ask the customer (staff)", () => {
     await user.type(refund, "80");
     await user.click(screen.getByRole("button", { name: "Review question" }));
     expect(screen.getByText("The most you can offer as refund is ₹74.50.")).toBeInTheDocument();
-    expect(screen.queryByRole("group", { name: "Confirm question" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(calls.some((c) => c.method === "POST")).toBe(false);
   });
 
@@ -81,7 +81,7 @@ describe("ask the customer (staff)", () => {
     await user.click(await screen.findByRole("button", { name: "Ask the customer" }));
     await screen.findByLabelText("Refund (₹)");
     await user.click(screen.getByRole("button", { name: "Review question" }));
-    const group = screen.getByRole("group", { name: "Confirm question" });
+    const group = screen.getByRole("alertdialog");
     expect(group).toHaveTextContent("free item voucher of ₹149.00 and refund of ₹74.50");
     expect(group.querySelector("button")).toHaveFocus();
     expect(group.querySelector("button")).toHaveTextContent("Cancel");

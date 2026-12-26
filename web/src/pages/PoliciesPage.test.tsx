@@ -452,6 +452,63 @@ describe("policies page", () => {
     expect(rule).toHaveValue("");
   });
 
+  it.each([
+    ["saved", { detail: "bad gateway" }, true, /but "Late policy" is in the list below. Don't upload it again/],
+    ["not in the list", {}, false, /The document is not in the list so far/],
+    ["unreadable", {}, null, /we couldn't load the list to check. It may have been saved/],
+    ["definitely refused", { detail: "PDF indexing failed. No draft was saved. Ask an operator to check the local model." }, false, /^PDF indexing is unavailable/],
+  ] as const)("after an upload with no clear answer, reads the list first: %s", async (_, body, saved, words) => {
+    let sent = false;
+    const draft = { ...pdf, doc_key: "late_1", title: "Late policy", version: 1, source_type: "pdf", status: "draft", reviewable: true, page_count: 2, chunk_count: 4 };
+    seedSession();
+    const { calls } = mockFetch({
+      "GET /me": { body: makeMe("hq_owner") },
+      "GET /policies": { body: docs },
+      "GET /policies/rules-summary": { body: rules },
+      "GET /policies/manage": () => (sent && saved === null ? { status: 503 } : { body: sent && saved ? [draft] : [] }),
+      "GET /policies/scopes": { body: { brands: [], locations: [] } },
+      "POST /policies/uploads": () => {
+        sent = true;
+        return { status: 503, body };
+      },
+    });
+    renderApp("/policies");
+    await screen.findByText("No business PDFs uploaded yet");
+    await userEvent.setup().upload(screen.getByLabelText(/^PDF file/), new File(["text"], "p.pdf", { type: "application/pdf" }));
+    fireEvent.change(screen.getByLabelText("Document title"), { target: { value: "Late policy" } });
+    fireEvent.change(screen.getByLabelText("Topic key"), { target: { value: "late" } });
+    fireEvent.submit(screen.getByRole("button", { name: "Upload PDF for review" }).closest("form") as HTMLFormElement);
+    expect(await screen.findByText(words)).toBeInTheDocument();
+    expect(screen.queryByText(/bad gateway|No draft was saved/)).toBeNull();
+    expect(calls.filter((c) => c.method === "POST")).toHaveLength(1);
+  });
+
+  it("does not claim an older PDF is this upload when the list was not current before", async () => {
+    let sent = false;
+    const older = { ...pdf, doc_key: "late_old", title: "Late policy", version: 1, source_type: "pdf", status: "draft", reviewable: true, page_count: 2, chunk_count: 4 };
+    seedSession();
+    mockFetch({
+      "GET /me": { body: makeMe("hq_owner") },
+      "GET /policies": { body: docs },
+      "GET /policies/rules-summary": { body: rules },
+      "GET /policies/manage": () => (sent ? { body: [older] } : { status: 503 }),
+      "GET /policies/scopes": { body: { brands: [], locations: [] } },
+      "POST /policies/uploads": () => {
+        sent = true;
+        return { status: 503, body: {} };
+      },
+    });
+    renderApp("/policies");
+    await screen.findByRole("heading", { name: "Business PDF policies" });
+    await userEvent.setup().upload(screen.getByLabelText(/^PDF file/), new File(["text"], "p.pdf", { type: "application/pdf" }));
+    fireEvent.change(screen.getByLabelText("Document title"), { target: { value: "Late policy" } });
+    fireEvent.change(screen.getByLabelText("Topic key"), { target: { value: "late" } });
+    fireEvent.submit(screen.getByRole("button", { name: "Upload PDF for review" }).closest("form") as HTMLFormElement);
+    expect(await screen.findByText(/it may be an older upload/)).toBeInTheDocument();
+    expect(screen.queryByText(/Don't upload it again/)).toBeNull();
+    expect(screen.getByLabelText("Document title")).toHaveValue("Late policy");
+  });
+
   it("shows documents and sections with an anchor per section, without the version, to a customer", async () => {
     setup("customer");
     renderApp("/policies");
@@ -536,5 +593,46 @@ describe("policies page", () => {
     expect(screen.getByTestId("rules-in-force")).toHaveTextContent("version 1");
     expect(within(screen.getByTestId("setting-voucher_max_paise")).getByText("Pack default")).toBeInTheDocument();
     expect(within(screen.getByTestId("setting-late_delivery_tiers")).getByText("Tenant override")).toBeInTheDocument();
+  });
+});
+
+describe("a failed re-read after a revoke", () => {
+  function revoke(failing: string[]) {
+    let revoked = false;
+    const doc = { ...pdf, doc_key: pdf.id, source_type: "pdf", status: "published", page_count: 2, chunk_count: 2, reviewable: true, category: "sop", reviewed_at: null, has_public_passage: false };
+    const read = (path: string, body: unknown) => () => (revoked && failing.includes(path) ? { status: 503 } : { body });
+    seedSession();
+    mockFetch({
+      "GET /me": { body: makeMe("hq_owner") },
+      "GET /policies": read("/policies", [...docs, pdf]),
+      "GET /policies/rules-summary": { body: rules },
+      "GET /policies/manage": read("/policies/manage", [doc]),
+      "GET /policies/retention": read("/policies/retention", { ...preview, held: 1, documents: [{ ...deadline, hold: "legal" }] }),
+      "POST /policies/pdf_demo/revoke": () => {
+        revoked = true;
+        return { body: doc };
+      },
+    });
+    renderApp("/policies");
+  }
+
+  it("hides holds and deadlines that may be out of date", async () => {
+    revoke(["/policies/retention"]);
+    expect(await screen.findByText("Legal hold")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Revoke" }));
+    expect(await screen.findByText(/PDF deadlines are unavailable/)).toBeInTheDocument();
+    expect(screen.queryByText("Legal hold")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Cleanup due/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Retention days")).not.toBeInTheDocument();
+  });
+
+  it("hides the old document status and the withdrawn policy itself", async () => {
+    revoke(["/policies", "/policies/manage"]);
+    expect(await screen.findByRole("link", { name: pdf.title })).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: "Revoke" }));
+    expect(await screen.findByText(/Could not load uploaded documents/)).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: pdf.title })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Revoke" })).not.toBeInTheDocument();
   });
 });

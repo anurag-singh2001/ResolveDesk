@@ -155,3 +155,41 @@ describe("privacy requests queue", () => {
     expect(JSON.stringify([queue, dry])).not.toContain("—");
   });
 });
+
+describe("a failed re-read", () => {
+  function failing(path: string, approve: { status?: number; body?: unknown }) {
+    const state = { down: false };
+    const body = path.endsWith("queue") ? queue : dry;
+    seedSession();
+    mockFetch({
+      "GET /me": { body: makeMe("hq_owner") },
+      "GET /data-requests/queue": { body: queue },
+      "GET /data-requests/r-1/dry-run": { body: dry },
+      "POST /data-requests/r-1/approve": () => {
+        state.down = true;
+        return approve;
+      },
+      [`GET ${path}`]: () => (state.down ? { status: 503 } : { body }),
+    });
+    renderApp("/privacy-requests");
+  }
+  async function approve() {
+    await userEvent.click((await screen.findAllByRole("button", { name: "Review" }))[0]);
+    await userEvent.click(await screen.findByRole("button", { name: "Approve erasure" }));
+    await userEvent.click(within(await screen.findByTestId("pq-confirm")).getByRole("button", { name: /Erase now/ }));
+  }
+
+  it("marks the queue as not updated after an approval", async () => {
+    failing("/data-requests/queue", { body: {} });
+    await approve();
+    expect(await screen.findByText(/Couldn't update/)).toBeInTheDocument();
+  });
+
+  it("marks the review's counts as not updated, and keeps approval blocked", async () => {
+    failing("/data-requests/r-1/dry-run", { status: 409, body: { detail: "changed" } });
+    await approve();
+    await userEvent.click(await screen.findByRole("button", { name: "Review again" }));
+    expect(await screen.findByText(/Couldn't update/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Approve erasure" })).toBeDisabled();
+  });
+});

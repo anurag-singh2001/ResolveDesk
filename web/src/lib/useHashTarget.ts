@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { useLocation } from "react-router-dom";
+import { focusQuietly } from "./headerClearance";
 
 /** Deep links from the HQ home (S23): `/growth#signal-<id>` or `/privacy-requests#request-<id>`
  * open the list with that record scrolled into view, focused and marked. The list loads after
@@ -13,7 +14,7 @@ export function useHashTarget(ready: boolean): string {
     const el = document.getElementById(target);
     if (!el) return;
     el.scrollIntoView?.({ block: "center" });
-    el.focus?.({ preventScroll: true });
+    focusQuietly(el);
   }, [ready, target]);
   return target;
 }

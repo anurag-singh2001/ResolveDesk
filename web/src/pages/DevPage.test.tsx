@@ -125,3 +125,18 @@ describe("demo controls", () => {
     expect(screen.getByRole("link", { name: "Open the platform portal" })).toHaveAttribute("href", "/platform");
   });
 });
+
+it("says the settings are not updated when the re-read after a preset fails", async () => {
+  let down = false;
+  setup("hq_owner", {
+    "GET /admin/chaos": () => (down ? { status: 503 } : { body: chaos }),
+    "POST /admin/chaos": () => {
+      down = true;
+      return { body: chaos };
+    },
+  });
+  renderApp("/demo");
+  await userEvent.click(await screen.findByRole("button", { name: "Payment times out after accepting" }));
+  expect(await screen.findByText(/Couldn't update/)).toBeInTheDocument();
+  expect(screen.getByRole("form", { name: "Chaos settings for payment" })).toBeInTheDocument();
+});

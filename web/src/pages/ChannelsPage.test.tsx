@@ -158,3 +158,21 @@ describe("channels page", () => {
     expect(document.body.innerHTML).not.toMatch(/\bw-\[\d{3,}px\]|min-w-\[\d{3,}px\]/);
   });
 });
+
+it("says the cards are not updated when the re-read after a request fails", async () => {
+  let down = false;
+  open("hq_owner", res([chat]), {
+    "GET /channels": () => (down ? { status: 503 } : { body: res([chat]) }),
+    "POST /channels/chat_x/requests": () => {
+      down = true;
+      return { status: 201, body: { channel_key: "chat_x", requested_at: "2026-12-25T09:00:00Z" } };
+    },
+  });
+  await userEvent.click(await screen.findByRole("button", { name: "We use this" }));
+  const form = screen.getByRole("form", { name: "We use Chat X" });
+  await userEvent.type(within(form).getByLabelText("Contact name"), "Made-up Person");
+  await userEvent.type(within(form).getByLabelText("Email"), "person@example.test");
+  await userEvent.click(within(form).getByRole("button", { name: /Send request/ }));
+  expect(await screen.findByText(/Couldn't update/)).toBeInTheDocument();
+  expect(screen.getByText("Request saved.")).toBeInTheDocument();
+});

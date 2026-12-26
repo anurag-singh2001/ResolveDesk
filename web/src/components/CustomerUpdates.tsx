@@ -28,7 +28,9 @@ export function useCustomerUpdates() {
 // AppShell mounts a fresh provider for each customer and tenant. The orders pages and
 // bell share one response so that they agree about approval versus provider confirmation.
 export function CustomerUpdatesProvider({ scope, children }: { scope: string; children: ReactNode }) {
-  const { data, loading, error, reload } = useApi(() => api.customerUpdates(), []);
+  const { data, loading, error: failed, refreshError, reload } = useApi(() => api.customerUpdates(), []);
+  // Old updates may already be untrue ("processing"), so a failed refresh says so, like a first load.
+  const error = failed ?? refreshError;
   const { pathname } = useLocation();
   const previous = useRef(pathname);
   useEffect(() => {
@@ -134,15 +136,15 @@ export function NotificationBell() {
         )}
       </button>
       {open && (
-        <section id="case-notifications" aria-label="Notifications" className="absolute inset-x-2 top-14 z-40 max-h-[calc(100dvh-5rem)] overflow-y-auto rounded-xl border border-border bg-background shadow-lg sm:inset-x-auto sm:-right-32 sm:top-11 sm:w-96">
+        <section id="case-notifications" aria-label="Notifications" className="absolute inset-x-2 top-14 z-popover max-h-[calc(100dvh-5rem)] overflow-y-auto rounded-xl border border-border bg-background sm:inset-x-auto sm:-right-32 sm:top-11 sm:w-96">
           <div className="flex items-center justify-between gap-2 border-b border-border p-4">
             <h2 className="font-montserrat text-sm font-semibold">Notifications</h2>
             {unread > 0 && (
-              <button type="button" className="text-xs font-medium underline underline-offset-2" onClick={() => markRead()}>Mark all as read</button>
+              <button type="button" className="inline-flex min-h-6 shrink-0 items-center text-xs font-medium underline underline-offset-2" onClick={() => markRead()}>Mark all as read</button>
             )}
           </div>
           {loading ? <p role="status" className="p-4 text-sm">Loading updates…</p> : error ? (
-            <p role="alert" className="p-4 text-sm">Couldn’t load updates. <button type="button" className="underline" onClick={() => void reload()}>Retry</button></p>
+            <p role="alert" className="p-4 text-sm">Couldn’t load updates. <button type="button" className="inline-flex min-h-6 items-center underline" onClick={() => void reload()}>Retry</button></p>
           ) : updates.length === 0 ? (
             <p className="p-4 text-sm text-muted-foreground">No case updates yet.</p>
           ) : (
