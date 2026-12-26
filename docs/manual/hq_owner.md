@@ -167,6 +167,7 @@ and what you would provide. Every card has one status:
 | Demo data | Sample orders or messages only. No real connection. |
 | Needs approval | The app's owner must also agree before live orders can be read. |
 | Available on request | Not set up. Ask for it with **We use this**. |
+| Simulated | A test endpoint sent made-up events in the last 24 hours (demo setups only). The card says "Receiving simulated events from a test endpoint. Not a live connection." No real app is involved. |
 | Connected | Real data is arriving, with the time of the last update. Never shown on demo data. |
 
 Delivery-app cards say that refunds and complaints for those orders stay in the partner app.
@@ -239,6 +240,22 @@ purpose, to see how the system recovers. It only affects your own business.
    until the provider confirms.
 4. Back on Demo controls, click **Run sweeper**. It finishes or re-checks anything left
    unfinished and shows how many items it handled.
+
+The **Partner webhooks (simulated)** card shows how a delivery app would send orders to
+ResolveDesk. It is simulated, not a live connection: no real app is called. Pick a **Source** (a
+test endpoint for one delivery app at one of your locations) and click a scenario: **New order**,
+**Late delivery**, **On-time delivery**, **Cancel order**, **Complaint**, **Send the last event
+again** or **Bad signature**. Each send gets one line in plain words:
+
+- **Signature verified. Event applied.** The event was signed correctly and saved. A new order
+  now exists in ResolveDesk; open it with **View order** in the log.
+- **Duplicate event.** The same event arrived twice (partners retry). Nothing changed.
+- **Event ignored**, with a reason, for example an order the system has never seen.
+- **Rejected.** The signature check failed, so nothing was saved.
+
+**Last 20 events** lists what the test endpoint received, newest first; **Refresh** reloads it.
+Complaints from a partner are recorded only: refunds for delivery-app orders stay in the partner
+app. After an applied event the matching card on **Channels** shows **Simulated** for 24 hours.
 
 The page also has a **Simulated clock** card. **Reset demo** is shown but switched off ("not available yet"): wiping demo data would also erase payment records and could hide a real state. Ask whoever runs the demo to use
 `make seed` (reload data) and `make sweep` (same as Run sweeper, for every business). A **Platform portal** line is a placeholder until Sprint 9.
