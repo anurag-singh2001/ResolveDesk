@@ -10,7 +10,7 @@ the README "Setup" section.
 make db-check            # Neon reachable; app role cannot bypass RLS
 make migrate             # runs Alembic, then refreshes tenant packs (APP_ENV=dev)
 make api                 # terminal 1: http://localhost:8000 (Swagger at /docs)
-make web                 # terminal 2: http://localhost:5173
+make web                 # terminal 2: http://localhost:5173 (development; `make web-demo` for demos)
 ```
 
 Recommended `.env` for a demo: `APP_ENV=dev`, `DEMO_AUTH=true` (login page lists demo accounts),

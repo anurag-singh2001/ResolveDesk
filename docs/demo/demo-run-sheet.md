@@ -8,7 +8,7 @@ Do steps 1 to 4 on demo morning, in this order.
 
 1. `.env`: `APP_ENV=dev`, `DEMO_AUTH=true`, `ENGINE_MODE=agents`, working model keys, `MOCK_STATE_FILE=var/mock_state.json`. Never show this file.
 2. `make migrate`, then `make demo-refresh`. Run it once, on the day. Never `make seed` on the shared demo database. Note the "signal fires / does NOT fire" lines it prints.
-3. Start `make api`. For the web app, `make web`, or for fewer developer links `make web-build` then `npm --prefix web run preview` (port 5173; try this in rehearsal first). Open `http://localhost:5173`, not `127.0.0.1`.
+3. Start `make api`. For the web app use `make web-demo` (production build, port 5173). It loads the HQ home in about 2.7 s from sign-in against about 5 s in development mode (`make web`), which sends every page request twice. Open `http://localhost:5173`, not `127.0.0.1`.
 4. `make demo-check ARGS=--probe`. Fix every FAIL.
 5. Sign in as each HQ owner, open **Demo controls**, press **Reset** on each service and **Reset clock**.
 6. Open two windows: one normal (customer), one private (staff). Sign in by clicking the account on the login page.

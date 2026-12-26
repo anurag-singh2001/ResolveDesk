@@ -13,7 +13,7 @@ showing it to anyone.
 
 1. `.env` has `APP_ENV=dev`, `DEMO_AUTH=true`, `ENGINE_MODE=agents` and working LLM keys.
    `MOCK_STATE_FILE=var/mock_state.json` keeps mock refunds across an API restart.
-2. `make migrate`, `make seed TENANT=all`, `make api` (terminal 1), `make web` (terminal 2).
+2. `make migrate`, `make seed TENANT=all`, `make api` (terminal 1), `make web-demo` (terminal 2: production build on port 5173; `make web` is development mode and sends every page request twice, so pages load about twice as slowly).
    On the shared demo database never reseed: run `make demo-refresh` before a demo instead. It
    adds recent orders up to today (so Insights and the 30-day Dashboard have data) and six
    Swiggy/Zomato orders (`AGG-001`..`AGG-006`) for the demo customers. Their order cards show the

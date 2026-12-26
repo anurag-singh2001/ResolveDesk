@@ -8,7 +8,8 @@ Developers record decisions, verification and follow-up here. Expand recent Git 
 - **Change** — `app/api/routes_home.py`: the seven count and sum queries behind "Yesterday" and "Money lost" now run as one `UNION ALL` statement (`_figures`). The SQL of each part, its scope and its time window are unchanged. One refunds part serves both sections, and each section keeps only its own days. `app/engine/privacy_queue.queue()` accepts the settings the home page already loaded, so they are not loaded a second time.
 - **Result** — 21 → 13 statements for HQ, 17 → 11 for a franchisee; server time about 1.7 s → 1.1 s on the demo DB.
 - **Verification** — the existing home, home-scope, home-rules and privacy-queue tests pass on the test DB (123 passed, 1 skipped). New: `test_home_stays_within_its_query_budget` (at most 13 statements, exactly one `UNION ALL`) `test_a_refund_two_weeks_old_stays_out_of_the_money_windows` (from the safety review) and `test_queue_with_preloaded_settings_matches_its_own_lookup`. Safety review: no blocker; the medium finding (no test of the money window edge) is fixed by that test.
-- **Next** — browser timing of the whole page; the case queue (9 statements) and `/me` (5) are the next round-trip candidates.
+- **Browser timing** (HQ, demo DB, from pressing Sign in to the home page fully drawn) — development mode (`make web`) 5.0 s: React StrictMode sends every page request twice, so eight heavy requests compete. Production build 2.7 s: login 1.0 s, `/me` 0.5 s, then home 1.1 s alongside the case queue 0.9 s. New `make web-demo` (build + preview on 5173); DEMO-SCRIPT, the run sheet and RUNBOOK now use it for demos.
+- **Next** — the login (1.0 s) and the case queue (9 statements) and `/me` (5) are the next round-trip candidates.
 
 ## 2026-12-26 · S22.3 core-v1 free-tier retry
 

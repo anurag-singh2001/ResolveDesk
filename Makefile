@@ -3,7 +3,7 @@ TENANT ?= all
 SEED ?= 42
 T ?=
 
-.PHONY: up down db-check migrate refresh seed sweep retention api flight test test-tenant test-isolation test-chaos eval lint ui llm-smoke demo-check web web-install web-build web-test
+.PHONY: up down db-check migrate refresh seed sweep retention api flight test test-tenant test-isolation test-chaos eval lint ui llm-smoke demo-check web web-demo web-install web-build web-test
 
 db-check:
 	uv run python -m scripts.db_check
@@ -97,6 +97,11 @@ web:
 
 web-build:
 	npm --prefix web run build
+
+# Production build on port 5173, for client demos. Development mode (`make web`) runs every
+# page request twice (React StrictMode), which roughly doubles the home page load time.
+web-demo: web-build
+	npm --prefix web run preview
 
 web-test:
 	npm --prefix web test
