@@ -1,6 +1,6 @@
 # Sprint 24 · Simulated delivery-partner webhooks
 
-**Owner ask, 26 December 2026 · two lanes: A (backend) and B (web panel and terminal script)**
+**Status: done, released to main (0ab4af0) on 26 December 2026 · 9 of 9 SP verified · owner ask of 26 December · two lanes: A (backend) and B (web panel and terminal script)**
 
 Owner: "we can't have proper integration right now... simulate it, make some webhooks, experiment and show the client we are capable of doing it."
 
@@ -134,7 +134,7 @@ The Sprint 23 full run held the shared test DB, so the DB tests above are still 
 | B13 "View order" panel | brand, kitchen, rupee amount, promised and delivered times, "Refunds for this order stay in the partner app." |
 | B13 Channels | Zomato and ONDC read "Simulated" (events in the last 24 h), Swiggy "Demo data"; no card reads "Connected" |
 | B13 390 px, light and dark (`/channels`, `/demo`) | no horizontal overflow |
-| Recording | `s24_b13_partner_webhooks_demo.gif` (browser downloads) |
+| Recording | `s24_b13_partner_webhooks_demo.gif`: the browser tool exported it, but the file never reached this computer (checked 26 Dec), so there is no saved recording; the step-by-step results above are the evidence |
 
 **Found and fixed in B13.** Cancel and on-time delivery act on the endpoint's newest *open* order. After a late delivery there is none, and the panel only said "Event ignored: unknown order", which reads like a fault in a client demo. The send result now says "no open order from this partner to update. Send a New order first." The receiver's answer and the event log still say `unknown_order`. Test: `web/src/pages/PartnerWebhooksCard.test.tsx`.
 
@@ -163,10 +163,68 @@ API restarted on `97e5a11` (the `test` head, Sprints 23 and 24) against the demo
 | Customer | My orders, `/channels` | pass: orders with partner badges; Channels says "Page not found" |
 | Console | errors | none |
 
-Recording: `release_v4_precheck_roles.gif` (browser downloads). The home page took about 5 s to load on the demo DB.
+Recording: `release_v4_precheck_roles.gif`: the browser tool exported it, but the file never reached this computer (checked 26 Dec), so there is no saved recording; the step-by-step results above are the evidence. The home page took about 5 s to load on the demo DB.
 
 ## Demo run-sheet step (backend)
 
 1. Apply migration 0042 to the demo database, then run `make partner-endpoints`.
 2. Sign in as the HQ owner. Under Demo controls, open "Partner webhooks (simulated)" and send new order, then late delivery, complaint, replay and bad signature. The results should read applied, applied, applied, duplicate and rejected (401).
 3. Open the order from the log, then open Channels. The delivery-app card reads "Simulated", never "Connected".
+
+## Sprint review · 26 December 2026
+
+No estimate was written before the build. The 9 SP total was given at review and split over the Done-when list.
+
+| Story | SP | Result | Evidence |
+|---|---|---|---|
+| S24.1 Receiver and signing | 2 | Done | 3304f3a, 177420e, 97e5a11 |
+| S24.2 Admin and simulator API | 1 | Done | 3304f3a |
+| S24.3 Migration 0042 and seed | 1 | Done | 3304f3a; applied to the test and demo databases |
+| S24.4 "Simulated" channel status | 1 | Done | 3304f3a, c2431cd |
+| S24.5 Demo panel | 2 | Done | c2431cd, 756585c, b6a2d2a; B13 |
+| S24.6 Terminal script | 1 | Done | e4bc15b; run for both businesses |
+| S24.7 Docs, B13, safety review | 1 | Done | 684ab22, 9cbce37, 756585c, 177420e; run-sheet step in `docs/demo/demo-run-sheet.md` |
+
+Checks: integration 27 passed, 1 skipped; isolation 432 passed, 3 skipped (both recorded above); unit suite re-run at review on 0ab4af0, 2,884 passed, 5 skipped, 10 expected failures; web 443 tests at the safety fix. CI green on main 0ab4af0 as reported by the coordinator (not re-checked here).
+
+## Stand-up at sprint close · 26 December 2026
+
+| Participant | Done (evidence) | Next | Blocked |
+|---|---|---|---|
+| Coordinator | Merges 5e117e8, release 0ab4af0; pre-merge role check 498c7d6 | Commit this close-out, tag v4 | none |
+| Lane A builder (S24.1-S24.4) | 3304f3a, eca39ad, 9cbce37 | no activity | none |
+| Lane B builder (S24.5, S24.6) | c2431cd, e4bc15b, 684ab22 | no activity | none |
+| safety-reviewer | Reviews of S23 and S24, no blocker (177420e, 97e5a11 fixes) | no activity | none |
+| test-runner / eval-runner / business-analyst | no data / no data / no activity | no activity | none |
+| Scrum master | This review, retro, v4 release notes | Next planning when the owner picks a goal | none |
+| Human owner | Approved the S23 and S24 ticks and the v4 tag | S23.H5 GIF call, E0.3 password rotation, `label_stage`, `.env` case in a clean clone, demo rehearsal | Human-only items |
+
+## Retro
+
+**Went well**
+- Two lanes built to a written contract in one day and merged cleanly.
+- The database tests found a real race: copies of one event arriving together raised an error instead of answering `duplicate` (97e5a11).
+- The browser walkthrough caught a confusing "unknown order" message before a client saw it (756585c).
+
+**To improve**
+- Database tests were written but could not run until the shared test database was free.
+- A test list was not updated with a new migration (platform views, found in the Sprint 23 full run).
+- One unit test failed once in a full unit run and could not be reproduced (reported by the coordinator; test name not recorded). The full unit run at review passed.
+- The home page takes about 5 s to load on the demo database.
+
+**Action** — Record the name and output of any flaky test when it first fails. (Owner: coordinator.)
+
+**Previous retro actions** — Sprint 23 closes the same day; its action starts with the next sprint.
+
+## Agent and model scorecard (Sprints 23 and 24 together)
+
+Commit trailers from 8d649b0 (25 December) to the release: 34 non-merge commits by Claude Opus 5.5, 1 by Claude Sonnet 5.6. The trailers do not separate the main session from builders.
+
+| Agent | Tasks done | First-try test pass | Rework commits | Safety findings | Eval delta | Notes |
+|---|---|---|---|---|---|---|
+| Main session and builders | S23.H1-H4, C1-C3, S24.1-S24.7 | S23 full run 5,051 of 5,052; S24 integration 25 passed, 2 failed, 1 skipped | 3e45d5f, 80e4b94, ff8a364, 115d986, 177420e, 756585c, 97e5a11, a691c76 | S23 medium and low; S24 findings 1-11; all fixed; none known missed | no data | H5 GIFs missing |
+| safety-reviewer (sonnet) | S23 and S24 reviews | n/a | n/a | raised as above; no blocker | n/a | |
+| test-runner (haiku) | no data | no data | no data | n/a | no data | |
+| eval-runner (haiku) | no data | no data | no data | n/a | no data | |
+| business-analyst (sonnet) | no data | n/a | n/a | n/a | n/a | |
+

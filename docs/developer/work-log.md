@@ -2,6 +2,12 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-26 · Sprint 23 and 24 review, v4 release notes
+
+- **Change** — Docs only. Ticked S23.H1–H4, C1–C3 and S24.1–S24.7. S23.H5 stays in progress: no B11 or B12 recording exists, and today's GIF exports never reached disk. Also ticked S20.1a–d and S21.1a–d, which were verified at their reviews but never marked. Added the Sprint 24 section to EPICS, the ROADMAP rows, both sprint reviews and retros, and `docs/sprints/release-v4-notes.md`.
+- **Verification** — On 0ab4af0 without a database: unit 2,884 passed, 5 skipped, 10 xfailed; ruff clean; Home, Channels and partner card web tests 36 passed; docs check passed. CI green on main (0ab4af0). Database and browser results are cited from sprint-23.md and sprint-24.md.
+- **Next** — Tag v4. Owner: decide S23.H5 (re-record or accept the written records), choose the next sprint (none planned), and the open human items (E0.3, `label_stage`, `.env` case in a clean clone, demo rehearsal).
+
 ## 2026-12-26 · S24 DB tests and the duplicate race fix (branch feature/S24-integ)
 
 - **Change** — `app/engine/partner_inbox.py`: concurrent copies of one new-order event now answer `duplicate` instead of raising, and the duplicate log cap uses a transaction advisory lock.

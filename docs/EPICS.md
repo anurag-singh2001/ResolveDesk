@@ -57,6 +57,8 @@ Definition of Done (all must hold before `[x]`):
 | 20 | 2026-12-25 · 33 SP | Closed 25 Dec: 33/33 SP verified. Final DB checks green (integration 219, isolation 385, chaos 4). Released with Sprint 21. |
 | 21 | 2026-12-25 (built early; planned 29-30) · 26 SP | Closed 25 Dec: 26/26 SP verified. Decision: no default model change (partial free-tier runs refused). Released with Sprint 20. |
 | 22 | 2026-12-26 → 2026-12-31 · 38 SP | Carryovers and v3 release: clean-clone check, regression, benchmark follow-ups, uplift pack reload, cleanup, S12/S13 close-out; release merge to main on 31 Dec; see docs/sprints/sprint-22.md |
+| 23 | Closed 2026-12-26 · 28 SP | HQ home and Channels: 27 SP verified, S23.H5 (1 SP, GIFs) open. Released to main (0ab4af0); see docs/sprints/sprint-23.md |
+| 24 | Closed 2026-12-26 · 9 SP | Simulated delivery-partner webhooks: 9 SP verified. Released to main (0ab4af0); see docs/sprints/sprint-24.md |
 
 ---
 
@@ -241,7 +243,7 @@ Verified 13 of 28 SP on 9 December 2026. The [Sprint 13 acceptance review](sprin
 - [x] S13.4 Demo reseed, Spice Route ROI and staff mobile walkthrough (5 SP). Staff mobile walkthrough recorded. CLOSED 25 Dec (S22.7) with DROPPED criteria: demo reseed, Spice Route displayed ROI measurement and offer expiry (no run record or commit; demo-state specific).
 - [x] S13.5 Queue controls, order-card language and demo sweep (5 SP). Code in 3f9245b, 53 web tests across 6 suites. CLOSED 25 Dec (S22.7): the demo sweep criterion is DROPPED (no run record).
 
-## E20 · Customer trust, business-context documents, and AI reliability — Sprint 18 closed, Sprint 19 in progress, Sprints 20-21 proposed
+## E20 · Customer trust, business-context documents, and AI reliability — Sprints 18-21 closed; S19.1d and S19.1e still open
 
 The owner confirmed PDF scope and own-case customer access on 2026-12-13. The initial upload and retrieval implementation shipped in `5d48e3b` before [Sprint 15](sprints/sprint-15.md) closed. On 2026-12-18 the three reviewers and owner accepted the revised design, including demo retention and recovery. [Sprint 16](sprints/sprint-16.md) ran from 2026-12-19 to 2026-12-20. Its first two stories passed [verification on test](sprints/sprint-16.md#verification-on-19-december-2026) at `162afa5`. Live or database-backed model evaluation still requires a separate isolated target and budget.
 
@@ -281,18 +283,18 @@ The owner confirmed PDF scope and own-case customer access on 2026-12-13. The in
 
 - [x] S20.0a Each role lands on its own home after sign-in (2 SP, web builder) — Verified: 8 web tests exist in SignInLanding.test.tsx and roles.test.ts; commit 8fa19eb.
 - [x] S20.0b Voucher sizing limits (5 SP, builder) — Built and merged (066741d, a41366d, c524c22, d123ded; merge 25391dd); three safety rounds fixed lock order, self-approved uplift and the refund base; unit suite and browser bound (₹230 refund allows up to ₹230.00 switch) pass. Remaining: voucher integration tests were skipped without a database; pending final DB run before tick. Final DB checks on 0178716 (25 Dec): integration 219 passed, isolation 385 passed, chaos 4 passed.
-- [ ] S20.1a Evaluation history API (5 SP, API builder) — Paginated, tenant-safe run list with explicit empty and Unknown states.
-- [ ] S20.1b Document and retrieval quality view (5 SP, API + web builder) — Per-business quality with sample size and Low sample labels.
-- [ ] S20.1c Relationship outcomes and human ratings (3 SP, web builder + business-analyst) — Advisory, synthetic labelling; business-analyst input pending.
-- [ ] S20.1d Cost and latency provenance (5 SP, API + web builder) — Estimated versus measured labels, integer money, n/a states.
+- [x] S20.1a Evaluation history API (5 SP, API builder) — Paginated, tenant-safe run list with explicit empty and Unknown states. [verified in the [Sprint 20 review](sprints/sprint-20.md): 3d7850a, a4cf1af, 1288cb7; browser; final DB checks on 0178716, 25 Dec. Box ticked 26 Dec, it had been missed at sprint close]
+- [x] S20.1b Document and retrieval quality view (5 SP, API + web builder) — Per-business quality with sample size and Low sample labels. [verified in the [Sprint 20 review](sprints/sprint-20.md): ee17a87, c9b882e; browser; final DB checks on 0178716, 25 Dec. Box ticked 26 Dec, it had been missed at sprint close]
+- [x] S20.1c Relationship outcomes and human ratings (3 SP, web builder + business-analyst) — Advisory, synthetic labelling; business-analyst input pending. [verified in the [Sprint 20 review](sprints/sprint-20.md): ee17a87; browser, AiPage tests; final DB checks on 0178716, 25 Dec. Box ticked 26 Dec, it had been missed at sprint close]
+- [x] S20.1d Cost and latency provenance (5 SP, API + web builder) — Estimated versus measured labels, integer money, n/a states. [verified in the [Sprint 20 review](sprints/sprint-20.md): 9002d75, e566227; browser; final DB checks on 0178716, 25 Dec. Box ticked 26 Dec, it had been missed at sprint close]
 - [x] S20.1e Access, role tests and browser walkthrough (8 SP, test-runner + coordinator) — Both business shapes, pagination edges, visible browser evidence. Final DB checks on 0178716 (25 Dec): integration 219 passed, isolation 385 passed, chaos 4 passed.
 
 [Sprint 21](sprints/sprint-21.md) (built 25 December, 26 SP) runs controlled benchmarks. Paid runs need an owner budget decision.
 
-- [ ] S21.1a Comparable benchmark configuration (5 SP, evaluation builder) — Pinned dataset and settings; refuse mismatched comparisons.
-- [ ] S21.1b Run candidates through the provider factory (5 SP, evaluation builder) — Gemini Flash, Groq, Ollama on synthetic scenarios, free tiers only.
-- [ ] S21.1c Safety gate and comparison report (5 SP, safety builder + safety-reviewer) — Zero safety regression, sample size, measured versus estimated cost.
-- [ ] S21.1d Optimize only where measurements justify (3 SP, coordinator + business-analyst) — Decision record or "no change".
+- [x] S21.1a Comparable benchmark configuration (5 SP, evaluation builder) — Pinned dataset and settings; refuse mismatched comparisons. [verified in the [Sprint 21 review](sprints/sprint-21.md): 678811c, 02b020b. Box ticked 26 Dec, it had been missed at sprint close]
+- [x] S21.1b Run candidates through the provider factory (5 SP, evaluation builder) — Gemini Flash, Groq, Ollama on synthetic scenarios, free tiers only. [verified in the [Sprint 21 review](sprints/sprint-21.md): 02b020b, 748c6a8. Box ticked 26 Dec, it had been missed at sprint close]
+- [x] S21.1c Safety gate and comparison report (5 SP, safety builder + safety-reviewer) — Zero safety regression, sample size, measured versus estimated cost. [verified in the [Sprint 21 review](sprints/sprint-21.md): 0ec8721, f890ad4, b59440d. Box ticked 26 Dec, it had been missed at sprint close]
+- [x] S21.1d Optimize only where measurements justify (3 SP, coordinator + business-analyst) — Decision record or "no change". [verified in the [Sprint 21 review](sprints/sprint-21.md): ce2a820, 360040a: decision no change. Box ticked 26 Dec, it had been missed at sprint close]
 - [x] S21.1e Staff view, isolation and walkthrough (8 SP, web builder + test-runner) — Benchmark results in AI page with role and browser checks. Final DB checks on 0178716 (25 Dec): integration 219 passed, isolation 385 passed, chaos 4 passed.
 
 - [x] S19.1a Define safe trace fields (5 SP, backend builder) — Allow only bounded metadata and opaque links. Verified 24 Dec at bca3037 (contract 02a1ea8, de4b3cd).
@@ -327,11 +329,20 @@ The owner confirmed PDF scope and own-case customer access on 2026-12-13. The in
 - [~] S22.D8 Growth signal in demo-check and more free benchmark models (2 SP, builder + coordinator) — Done-when: growth row per enabled business, only listed free ids run, DB checks pass, run on the demo database. Merged (2ce06e3). 25 Dec review: no demo-database run recorded. Full batch run on 4ee5542 in progress.
 
 ## Sprint 23 · HQ home and Channels (HQ modules step 1) -- approved 25 Dec 2026, starts after v3 (full text in docs/sprints/sprint-23.md)
-- [ ] S23.H1 HQ home "Needs you now" API (5 SP) — Done-when: ranked approvals, unpicked signals and near-target privacy requests in scope; switched-off module hidden; both tenants, isolation
-- [ ] S23.H2 HQ home "Yesterday" (5 SP) — Done-when: actual counts always shown; weekday-median comparison and percentages say "too few to judge" below 30; per brand or outlet from settings; channel filter; both tenants
-- [ ] S23.H3 HQ home "Money lost" and "Fix this week" (3 SP) — Done-when: paise totals equal DB sums; deductions "No payout data yet", never ₹0; quiet week says so; both tenants
-- [ ] S23.H4 HQ home web page (5 SP) — Done-when: landing for HQ and franchisee owners (managers keep the queue); every item opens its record; quiet-day text; demo label; 390 px; browser check
-- [ ] S23.C1 Channel catalogue and honest status (3 SP) — Done-when: catalogue in vertical packs; Demo data / Needs approval / Available on request / Connected (real connector only); no "Connected" or "Ready to set up" on a mock; both tenants
-- [ ] S23.C2 "We use this" channel request (3 SP, migration, safety review) — Done-when: HQ-only create, platform-owner-only read, extra and password fields rejected, nothing sent, isolation tests
-- [ ] S23.C3 Channels web page (3 SP) — Done-when: cards, partner-app text on delivery-app cards, HQ request form, no password input, 390 px, browser check
-- [ ] S23.H5 Docs, browser walkthrough B11/B12, safety review (1 SP) — Done-when: handbook updated, docs-check, GIFs recorded
+- [x] S23.H1 HQ home "Needs you now" API (5 SP) — Done-when: ranked approvals, unpicked signals and near-target privacy requests in scope; switched-off module hidden; both tenants, isolation [verified 26 Dec, 9b610c9, da0b00d, 3e45d5f: ranking unit tests, home integration and isolation tests in the full batch run (5,051 passed)]
+- [x] S23.H2 HQ home "Yesterday" (5 SP) — Done-when: actual counts always shown; weekday-median comparison and percentages say "too few to judge" below 30; per brand or outlet from settings; channel filter; both tenants [verified 26 Dec, 9b610c9, 80e4b94: unit, integration (grouping, channel filter, totals equal DB) and B11/B12 browser]
+- [x] S23.H3 HQ home "Money lost" and "Fix this week" (3 SP) — Done-when: paise totals equal DB sums; deductions "No payout data yet", never ₹0; quiet week says so; both tenants [verified 26 Dec, 9b610c9, 80e4b94, 115d986: exact paise integration test, "No payout data yet" and "Nothing to fix this week" covered]
+- [x] S23.H4 HQ home web page (5 SP) — Done-when: landing for HQ and franchisee owners (managers keep the queue); every item opens its record; quiet-day text; demo label; 390 px; browser check [verified 26 Dec, 9148db2, B11 browser at 390 px light and dark (14effec), role check in sprint-24.md]
+- [x] S23.C1 Channel catalogue and honest status (3 SP) — Done-when: catalogue in vertical packs; Demo data / Needs approval / Available on request / Connected (real connector only); no "Connected" or "Ready to set up" on a mock; both tenants [verified 26 Dec, 0fe9aa9, ff8a364: tests/unit/test_channels.py, channels integration tests, B12]
+- [x] S23.C2 "We use this" channel request (3 SP, migration, safety review) — Done-when: HQ-only create, platform-owner-only read, extra and password fields rejected, nothing sent, isolation tests [verified 26 Dec, 0fe9aa9, ff8a364, a691c76: migration 0041, channels integration and isolation tests, safety review no blocker]
+- [x] S23.C3 Channels web page (3 SP) — Done-when: cards, partner-app text on delivery-app cards, HQ request form, no password input, 390 px, browser check [verified 26 Dec, 63ce342, B12 browser at 390 px light and dark (1a385a0)]
+- [~] S23.H5 Docs, browser walkthrough B11/B12, safety review (1 SP) — Done-when: handbook updated, docs-check, GIFs recorded [26 Dec: handbook, role guides, work log, docs check, B11, B12 and safety review done. Missing: no GIF recorded for B11 or B12. The later recordings (release_v4_precheck_roles.gif, s24_b13_partner_webhooks_demo.gif) were exported by the browser tool but never reached disk; owner to accept the written browser records or ask for a re-record]
+
+## Sprint 24 · Simulated delivery-partner webhooks -- owner ask 26 Dec 2026 (full text in docs/sprints/sprint-24.md)
+- [x] S24.1 Signed partner webhook receiver (2 SP) — Done-when: HMAC signature, 300 s skew, uniform 401, strict schema, duplicate makes no change, one short transaction, tests for both tenants, safety review [verified 26 Dec, 3304f3a, 177420e, 97e5a11: unit, integration 27 passed 1 skipped, isolation 432 passed 3 skipped]
+- [x] S24.2 Admin and simulator API, dev/test only (1 SP) — Done-when: HQ-only endpoints, events and send through the same receiver; 404 outside dev/test [verified 26 Dec, 3304f3a: unit and integration tests]
+- [x] S24.3 Data and seed, migration 0042 (1 SP, safety review) — Done-when: forced RLS, narrow lookup function, idempotent seed, another tenant's endpoint cannot touch this tenant's data [verified 26 Dec, 3304f3a: migration unit test, isolation 432 passed, applied to test and demo DBs]
+- [x] S24.4 Channels "Simulated" status (1 SP) — Done-when: shown only with an enabled endpoint and an applied event in 24 h; "Connected" still impossible without a real connector [verified 26 Dec, 3304f3a, c2431cd: unit and web tests, B13]
+- [x] S24.5 Demo panel "Partner webhooks (simulated)" (2 SP) — Done-when: source picker, scenarios, results, last 20 events, order link, 390 px light and dark, browser check [verified 26 Dec, c2431cd, 756585c, b6a2d2a: web 443 tests, B13 browser record in sprint-24.md (its GIF export never reached disk)]
+- [x] S24.6 Terminal script `scripts/simulate_partner.py` (1 SP) — Done-when: signs and posts over HTTP, `--scenario all` story [verified 26 Dec, e4bc15b: unit tests and a run for both tenants on the demo DB]
+- [x] S24.7 Docs, B13 walkthrough, safety review (1 SP) — Done-when: handbook, owner guide, DECISIONS, work log, run-sheet step, safety review clean [verified 26 Dec, 684ab22, 9cbce37, 756585c, 177420e: docs/demo/demo-run-sheet.md step present, docs check passes]

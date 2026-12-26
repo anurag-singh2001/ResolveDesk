@@ -1,6 +1,6 @@
 # Sprint 23 · HQ home and Channels (HQ modules, step 1)
 
-**Starts after v3 is released on 31 December 2026 · 28 SP · approved by the owner on 25 December 2026**
+**Status: done, released to main (0ab4af0) on 26 December 2026 · 27 of 28 SP verified (S23.H5 open) · approved by the owner on 25 December 2026**
 
 **Goal** — Give the HQ and franchisee owners one page that answers "what needs me today?", and a Channels page that says honestly which systems ResolveDesk can work with. Demo data only; no real integration.
 
@@ -37,7 +37,7 @@ Source: [HQ module specs](../research/resolvedesk-hq-module-specs.md) (written w
 
 ## Status
 
-Step 1 home build started early on branch `feature/S23-home` (owner instruction, 25 December 2026); not merged into `test` or `main` until v3 is released.
+Done. v3 was released first, then Sprint 23 reached `test` and, with Sprint 24, `main` (0ab4af0) on 26 December 2026. The lane notes below are the history as written at the time.
 
 ### Evidence: S23.H1–H4 (branch `feature/S23-home`)
 
@@ -58,8 +58,7 @@ Step 1 home build started early on branch `feature/S23-home` (owner instruction,
 | ID | Result | Evidence |
 |---|---|---|
 | B11 HQ home (preview on 25 Dec, S23 code on a side port against the demo data, read only) | Passed | Spice Route HQ and BrewCo HQ land on Home; franchisee A sees only Baner and Viman Nagar, including the total; BrewCo HQ sees the overdue DMISS-003 refund with a link to that approval ("Past decision target"); the location manager lands on the queue; a quiet business says "Nothing needs you right now"; actual counts shown with "Too few to judge" only on comparisons; deductions say "No payout data yet"; "Demo data" label shown; 390 px with no sideways scroll in light and dark. Rows are per outlet for the kitchen because the stored packs are not reloaded yet (expected until after v3). |
-
-Not started. Waits for the v3 release.
+| B12 Channels (26 Dec, Sprint 23 integration code on the demo database after migration 0041 and a pack reload) | Passed | Spice Route HQ: Swiggy, Zomato, own app, payments and WhatsApp say "Demo data"; ONDC, POS and riders say "Available on request"; "Connected" appears nowhere. BrewCo HQ: POS says "Demo data" (its mock POS), Google reviews "Available on request". "We use this" on ONDC saved with "Request saved."; a same-day repeat returned 200 with the first request's time and stored nothing; a NUL in the name and an extra password field were refused (422); an unknown card is 404; a location manager gets "Page not found". Channels and Home fit 390 px in light and dark. After the reload Spice Route's home rows are per brand. One synthetic request (contact "B12 Test Contact", example.test address) is now in the demo database. |
 
 ### Channels lane (S23.C1–C3), branch `feature/S23-channels`, 25 December 2026
 
@@ -71,4 +70,34 @@ Built early on its own branch per the owner's instruction; not merged into `test
 - **Verified** — unit and web tests only (see the work log). Written, not run: `tests/integration/test_channels_api.py`, `tests/isolation/test_channels_scope.py`, and the new `ChannelRequest` row in the isolation seed (`tests/isolation/conftest.py`, which feeds the generic `test_rls.py` matrix).
 - **Before ticking** — after v3: apply 0041 on the test DB, reload the packs, run the two DB files and the RLS matrix, safety review (migration and roles), browser check B12 at 390 px light and dark.
 - **Review fixes (same day)** — Safety review found no blocker. Fixed: ONDC added to the aggregator sources default (refund rule matches the card); integration test reads the audit payload inside the session; one request per channel per local day (`request_day` plus a unique key in 0041; a repeat returns 200 and stores nothing); platform list capped at 100 per tenant; platform view without the note; "Request saved." copy; malformed `channels_hidden` ignored with a warning; control characters refused; operations note on removing a user who sent a request; hidden-card 404 unit test.
-| B12 Channels (26 Dec, Sprint 23 integration code on the demo database after migration 0041 and a pack reload) | Passed | Spice Route HQ: Swiggy, Zomato, own app, payments and WhatsApp say "Demo data"; ONDC, POS and riders say "Available on request"; "Connected" appears nowhere. BrewCo HQ: POS says "Demo data" (its mock POS), Google reviews "Available on request". "We use this" on ONDC saved with "Request saved."; a same-day repeat returned 200 with the first request's time and stored nothing; a NUL in the name and an extra password field were refused (422); an unknown card is 404; a location manager gets "Page not found". Channels and Home fit 390 px in light and dark. After the reload Spice Route's home rows are per brand. One synthetic request (contact "B12 Test Contact", example.test address) is now in the demo database. |
+
+## Sprint review · 26 December 2026
+
+Evidence: full batch run on `08d5610` (5,051 passed, 1 test-list failure, rechecked with 71 passed), browser checks B11 and B12, safety reviews with no blocker, pre-merge role check ([sprint-24.md](sprint-24.md)). Re-run at review on 0ab4af0, without a database: unit suite 2,884 passed, 5 skipped, 10 expected failures; ruff clean; Home, Channels and partner card web tests 36 passed.
+
+| Story | SP | Result | Evidence |
+|---|---|---|---|
+| S23.H1 | 5 | Done | 9b610c9, da0b00d, 3e45d5f; `test_home_rules.py`, `test_home_api.py`, `test_home_scope.py` |
+| S23.H2 | 5 | Done | 9b610c9, 80e4b94; counts and comparisons, grouping, channel filter, totals |
+| S23.H3 | 3 | Done | 9b610c9, 80e4b94, 115d986; exact paise against seeded rows |
+| S23.H4 | 5 | Done | 9148db2, 14effec (B11, 390 px light and dark), `HomePage.test.tsx` |
+| S23.C1 | 3 | Done | 0fe9aa9, ff8a364; `test_channels.py`, B12 |
+| S23.C2 | 3 | Done | 0fe9aa9, ff8a364, a691c76; migration 0041, integration and isolation tests |
+| S23.C3 | 3 | Done | 63ce342, 1a385a0 (B12), `ChannelsPage.test.tsx` |
+| S23.H5 | 1 | Open `[~]` | Docs, B11, B12 and safety review done. The done-when also asks for GIFs: none is recorded for B11 or B12. The later role-check recording `release_v4_precheck_roles.gif` never reached disk either, so no recording exists; a re-record with a working download is needed, or the owner accepts the written browser records. |
+
+## Retro
+
+**Went well**
+- The home and Channels lanes were built in parallel and merged without rework of each other.
+- The first database runs found two real bugs: approvals shown as overdue when the dev clock moved, and the "Fix this week" window following the dev clock (3e45d5f, 115d986).
+
+**To improve**
+- A test list (the views the platform role may read) was not updated with migration 0041, so the full run had one failure.
+- The home page takes about 5 s to load on the demo database.
+- The B11 and B12 walkthroughs did not record the GIFs the story asked for.
+
+**Action** — A migration story updates the role and view lists in the isolation tests in the same commit, and names the GIF file in its browser record. (Owner: builder, checked by coordinator.)
+
+**Previous retro actions** — Sprint 22 actions: no data recorded at this close.
+
