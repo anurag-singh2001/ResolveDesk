@@ -386,3 +386,10 @@ Developers record decisions, verification and follow-up here. Expand recent Git 
 - Changed: `app/api/routes_home.py` judges an approval's decision deadline in real time, like the queue. The first DB run of the home tests showed a fresh approval as overdue when the dev clock was moved to the next morning.
 - Verification: migration 0041 applied to the test database by the test setup; Sprint 23 DB tests 68 passed, 1 skipped (a tenant without a franchisee owner) before the fix, with the 2 deadline failures; after the fix `tests/integration/test_home_api.py` 23 passed.
 - Next: browser check B12 (Channels) on the demo database after `make migrate` and a pack reload, the full batch run on the Sprint 23 head, then merge to `test`.
+
+## 2026-12-26 · Sprint 23 safety review of the fix commits
+
+- Result: nothing blocks merging to `test`; no critical, high or medium finding.
+- Changed: "Fix this week" judges its window in real time (low finding 2), with a unit test.
+- Open for the owner: ONDC is refused for refunds only through the pack default `aggregator_order_sources`; the code floor still names only Swiggy and Zomato, so a tenant override that leaves out ONDC would make ONDC orders refundable. Either add ONDC to the floor (one more channel name in code, like the existing two) or keep it pack-only.
+- Left as is: the request day and the home week follow the dev clock only in dev/test; the home DB test helper can leave rows behind if a seed step fails part-way.

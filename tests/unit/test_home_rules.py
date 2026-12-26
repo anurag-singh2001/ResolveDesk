@@ -196,6 +196,17 @@ def test_fix_this_week_takes_only_signals_opened_in_the_last_seven_days():
     assert _opened_within_week(S(-1), NOW)  # stored in real time, dev clock behind it
 
 
+def test_fix_this_week_window_uses_real_time_by_default():
+    """The route passes no clock: a signal opened just now stays recent even when the dev
+    clock has been moved weeks ahead."""
+    from types import SimpleNamespace  # noqa: PLC0415
+
+    assert _opened_within_week(SimpleNamespace(created_at=datetime.now(UTC)))
+    assert not _opened_within_week(
+        SimpleNamespace(created_at=datetime.now(UTC) - timedelta(days=rules.FIX_WINDOW_DAYS + 1))
+    )
+
+
 # --- late rule -----------------------------------------------------------------------------
 
 

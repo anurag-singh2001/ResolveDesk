@@ -937,3 +937,4 @@ The owner approved every recommendation in docs/research/owner-decisions-money-p
 - Decision: "Needs you now" judges an approval's decision deadline (proposal time + the 4-hour target) against real time, as "Cases to handle" does, not against the dev clock. Found by the first DB run of the home tests, where moving the clock to the next morning made a fresh approval read "Past decision target".
 - Why: proposal times are real database times, so mixing them with a moved dev clock marks every approval overdue in a demo or test that moves time.
 - Alternative rejected: storing proposal times on the dev clock (it would change the engine and the audit trail for a display rule).
+- Same day, safety review follow-up: "Fix this week" judges its 7-day window in real time for the same reason.

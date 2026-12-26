@@ -295,9 +295,11 @@ def _privacy_items(db: Session, now: datetime, within_days: int) -> list[NeedsIt
     return out
 
 
-def _opened_within_week(signal: Signal, now: datetime) -> bool:
-    """A signal opened in the last FIX_WINDOW_DAYS. created_at is stored in real time; one
-    "from the future" under a dev clock behind real time still counts as recent."""
+def _opened_within_week(signal: Signal, now: datetime | None = None) -> bool:
+    """A signal opened in the last FIX_WINDOW_DAYS. created_at is stored in real time, so the
+    window is judged in real time too (as approval deadlines are): moving the dev clock must not
+    hide a signal opened today. `now` is for tests only."""
+    now = now or datetime.now(UTC)
     return signal.created_at >= now - timedelta(days=rules.FIX_WINDOW_DAYS)
 
 
@@ -583,7 +585,7 @@ def home(
 
     if not growth:
         fix = FixThisWeek(state="module_off")
-    elif not (recent := [s for s in signals if _opened_within_week(s, now)]):
+    elif not (recent := [s for s in signals if _opened_within_week(s)]):
         fix = FixThisWeek(state="none")
     else:
         top = recent[0]
