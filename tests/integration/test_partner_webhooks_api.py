@@ -3,8 +3,10 @@
 tenant folder and never names one: the source comes from the tenant's own channel catalogue.
 """
 
+import threading
 import time
 import uuid
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import delete, func, select
@@ -25,10 +27,13 @@ from app.core.models import (
     LocationBrand,
     PartnerEndpoint,
     PartnerEvent,
+    Ticket,
     Transaction,
+    User,
 )
 from app.core.settings_resolver import effective_settings, tenant_pack
 from app.core.tenancy import tenant_id_for
+from app.engine import partner_inbox
 from app.engine.eligibility import order_facts
 from app.engine.partner_inbox import SIM_MARKER, partner_card
 from tests.helpers import login
@@ -57,12 +62,22 @@ def endpoint(maint_engine, seeded_history, tenant):
         s.add(ep)
         out = {"id": ep.id, "tid": tid, "source": source, "location_id": location.id, "cfg": cfg}
     yield out
+    _cleanup(maint_engine, tid)
+
+
+def _cleanup(maint_engine, tid) -> None:
+    sim = select(Transaction.id).where(
+        Transaction.tenant_id == tid, Transaction.attributes["synthetic"].astext == SIM_MARKER
+    )
     with tenant_session(tid, maint_engine) as s:
         s.execute(delete(PartnerEvent))
         s.execute(delete(PartnerEndpoint))
-        s.execute(
-            delete(Transaction).where(Transaction.attributes["synthetic"].astext == SIM_MARKER)
-        )
+        cases = select(Case.id).where(Case.transaction_id.in_(sim))
+        s.execute(delete(Ticket).where(Ticket.case_id.in_(cases)))
+        s.execute(delete(Ticket).where(Ticket.transaction_id.in_(sim)))
+        s.execute(delete(Case).where(Case.transaction_id.in_(sim)))
+        s.execute(delete(Transaction).where(Transaction.id.in_(sim)))
+        s.execute(delete(Transaction).where(Transaction.external_ref.like("SEEDED-SIM-%")))
 
 
 def _order_event(app_engine, ep, ref: str, event_id: str) -> dict:
@@ -256,3 +271,199 @@ def test_other_roles_cannot_use_the_simulator(api, endpoint):
         assert api.get("/admin/partner-endpoints", headers=h).status_code == 403
         body = {"source_key": endpoint["source"], "scenario": "new_order"}
         assert api.post("/admin/partner-sim/send", json=body, headers=h).status_code == 403
+
+
+# --- safety-review follow-ups (written, not run) -----------------------------------------------
+
+
+def _signed(ep, event: dict) -> tuple[bytes, dict]:
+    raw = pw.encode(event)
+    secret = pw.derive_secret(get_settings().jwt_secret, ep["id"])
+    return raw, pw.signed_headers(ep["id"], secret, int(time.time()), raw)
+
+
+def _concurrently(app_engine, ep, bodies: list[dict]) -> list[dict]:
+    """Send each event at once from its own thread through the real receiver."""
+    out: list = [None] * len(bodies)
+    start = threading.Barrier(len(bodies))
+
+    def run(i: int) -> None:
+        raw, headers = _signed(ep, bodies[i])
+        start.wait()
+        out[i] = partner_inbox.receive(app_engine, ep["source"], raw, headers).body
+
+    threads = [threading.Thread(target=run, args=(i,)) for i in range(len(bodies))]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=60)
+    return out
+
+
+def test_concurrent_copies_of_one_event_apply_once(app_engine, endpoint):
+    ref = f"SIM-T-{uuid.uuid4().hex[:8]}"
+    event = _order_event(app_engine, endpoint, ref, "evt_race")
+    results = _concurrently(app_engine, endpoint, [event] * 5)
+    assert sorted(r["status"] for r in results) == ["applied"] + ["duplicate"] * 4
+    with tenant_session(endpoint["tid"], app_engine) as s:
+        assert s.scalar(
+            select(func.count()).select_from(Transaction).where(Transaction.external_ref == ref)
+        ) == 1  # fmt: skip
+        logged = s.scalar(
+            select(func.count()).select_from(PartnerEvent)
+            .where(PartnerEvent.event_id == "evt_race", PartnerEvent.status == "duplicate")
+        )  # fmt: skip
+    assert logged <= partner_inbox.DUPLICATE_LOG_MAX
+
+
+def test_concurrent_delivered_and_cancelled_apply_only_one(api, app_engine, endpoint):
+    ref = f"SIM-T-{uuid.uuid4().hex[:8]}"
+    assert _post(api, endpoint, _order_event(app_engine, endpoint, ref, "evt_r0")).json() == {
+        "status": "applied"
+    }
+    at = "2026-12-26T10:40:00+00:00"
+    delivered = {
+        "event_id": "evt_r1", "type": "order.delivered", "occurred_at": at,
+        "order": {"ref": ref, "delivered_at": at},
+    }  # fmt: skip
+    cancelled = {
+        "event_id": "evt_r2", "type": "order.cancelled", "occurred_at": at,
+        "order": {"ref": ref, "reason": "customer cancelled"},
+    }  # fmt: skip
+    results = _concurrently(app_engine, endpoint, [delivered, cancelled])
+    assert sorted(r["status"] for r in results) == ["applied", "ignored"]
+    with tenant_session(endpoint["tid"], app_engine) as s:
+        order = s.scalar(select(Transaction).where(Transaction.external_ref == ref))
+        f = s.scalar(select(Fulfilment).where(Fulfilment.transaction_id == order.id))
+        assert (order.status, f.status) in {("completed", "completed"), ("cancelled", "cancelled")}
+
+
+def test_follow_ups_never_touch_orders_the_endpoint_did_not_create(api, app_engine, endpoint):
+    """A seeded-looking order with the same source and ref, at the same location, is not this
+    endpoint's: a follow-up naming it is ignored and the order is unchanged."""
+    ref = f"SEEDED-SIM-{uuid.uuid4().hex[:6]}"
+    with tenant_session(endpoint["tid"], app_engine) as s:
+        model = s.scalar(
+            select(Transaction).where(Transaction.location_id == endpoint["location_id"]).limit(1)
+        )
+        seeded_id = uuid.uuid4()
+        s.add(
+            Transaction(
+                id=seeded_id, tenant_id=endpoint["tid"], customer_id=model.customer_id,
+                brand_id=model.brand_id, location_id=endpoint["location_id"],
+                source=endpoint["source"], external_ref=ref,
+                placed_at=datetime.now(UTC) - timedelta(hours=1), total_paise=100,
+                status="placed", attributes={},
+            )
+        )  # fmt: skip
+    for event in (
+        {"type": "order.delivered", "order": {"ref": ref, "delivered_at": "2026-12-26T11:00:00Z"}},
+        {"type": "order.cancelled", "order": {"ref": ref, "reason": "x"}},
+    ):
+        body = {"event_id": f"evt_{uuid.uuid4().hex[:8]}", "occurred_at": "2026-12-26T11:00:00Z"}
+        resp = _post(api, endpoint, body | event)
+        assert resp.json() == {"status": "ignored", "reason": "unknown_order"}
+    with tenant_session(endpoint["tid"], app_engine) as s:
+        assert s.get(Transaction, seeded_id).status == "placed"
+
+
+def test_another_location_endpoint_cannot_touch_this_endpoints_orders(
+    api, app_engine, maint_engine, endpoint
+):
+    with tenant_session(endpoint["tid"], maint_engine) as s:
+        other_loc = s.scalar(
+            select(Location.id).where(Location.id != endpoint["location_id"]).limit(1)
+        )
+        if other_loc is None:
+            pytest.skip("the tenant has one location")
+        other = PartnerEndpoint(
+            id=uuid.uuid4(), tenant_id=endpoint["tid"], source_key=endpoint["source"],
+            location_id=other_loc, label="Second test endpoint (simulated)",
+        )  # fmt: skip
+        s.add(other)
+        other_ep = {**endpoint, "id": other.id, "location_id": other_loc}
+    ref = f"SIM-T-{uuid.uuid4().hex[:8]}"
+    _post(api, endpoint, _order_event(app_engine, endpoint, ref, "evt_l1"))
+    cancel = {
+        "event_id": "evt_l2", "type": "order.cancelled",
+        "occurred_at": "2026-12-26T11:00:00+00:00", "order": {"ref": ref, "reason": "x"},
+    }  # fmt: skip
+    assert _post(api, other_ep, cancel).json() == {"status": "ignored", "reason": "unknown_order"}
+    with tenant_session(endpoint["tid"], app_engine) as s:
+        assert s.scalar(select(Transaction).where(Transaction.external_ref == ref)).status == (
+            "placed"
+        )
+
+
+def test_every_webhook_source_in_the_catalogue_takes_orders(
+    api, app_engine, maint_engine, endpoint
+):
+    """Every delivery-app card that is also an aggregator source (ondc included where the
+    pack lists it) gets an endpoint and applies an order with its own source."""
+    tid = endpoint["tid"]
+    with tenant_session(tid, maint_engine) as s:
+        pack = tenant_pack(s)
+        settings = effective_settings(s, location_id=endpoint["location_id"], pack=pack)
+        sources = [c.key for c in pack.channels if partner_card(pack.channels, settings, c.key)]
+        eps = {endpoint["source"]: endpoint}
+        for src in sources:
+            if src in eps:
+                continue
+            row = PartnerEndpoint(
+                id=uuid.uuid4(), tenant_id=tid, source_key=src,
+                location_id=endpoint["location_id"], label=f"{src} test endpoint (simulated)",
+            )  # fmt: skip
+            s.add(row)
+            eps[src] = {**endpoint, "id": row.id, "source": src}
+    assert len(sources) >= 3  # every pack lists three delivery apps
+    for src, ep in eps.items():
+        ref = f"SIM-T-{uuid.uuid4().hex[:8]}"
+        resp = _post(api, ep, _order_event(app_engine, ep, ref, f"evt_{src}"))
+        assert resp.json() == {"status": "applied"}, src
+        with tenant_session(tid, app_engine) as s:
+            assert (
+                s.scalar(select(Transaction.source).where(Transaction.external_ref == ref)) == src
+            )
+
+
+def test_a_customer_case_on_a_webhook_order_is_refused_a_refund(api, app_engine, endpoint):
+    """Through the real case path: the customer reports a problem on the webhook order; no
+    refund is offered or proposed, because the partner app collected the money."""
+    ref = f"SIM-T-{uuid.uuid4().hex[:8]}"
+    event = _order_event(app_engine, endpoint, ref, "evt_case")
+    assert _post(api, endpoint, event).json() == {"status": "applied"}
+    cfg = endpoint["cfg"]
+    with tenant_session(endpoint["tid"], app_engine) as s:
+        order_id = s.scalar(select(Transaction.id).where(Transaction.external_ref == ref))
+        email = s.scalar(
+            select(User.email)
+            .join(Customer, Customer.user_id == User.id)
+            .where(Customer.external_ref == event["order"]["customer_ref"])
+        )
+        pack = tenant_pack(s)
+    customer = login(api, cfg.slug, email)
+    refundable = [cat for cat, rule in pack.remedies.items() if "refund" in str(rule)]
+    assert refundable, "the pack offers a refund for some category on own orders"
+    for category in refundable:
+        options = api.get(
+            f"/orders/{order_id}/remedy-options", params={"category": category}, headers=customer
+        )
+        if options.status_code == 200:
+            assert "refund" not in [o["kind"] for o in options.json()["options"]], category
+    resp = api.post(
+        "/cases",
+        headers=customer,
+        json={"transaction_id": str(order_id), "category": refundable[0], "message": "Not right."},
+    )
+    assert resp.status_code == 201, resp.text
+    with tenant_session(endpoint["tid"], app_engine) as s:
+        actions = set(
+            s.scalars(
+                select(ActionProposal.action)
+                .join(Case, Case.id == ActionProposal.case_id)
+                .where(Case.transaction_id == order_id)
+            )
+        )
+        _, facts = order_facts(s, order_id)
+    assert "refund" not in actions
+    assert facts.settings["refund_channel"] == "aggregator_only"

@@ -2,6 +2,36 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-26 · S24 safety review fixes (branch feature/S24-integ)
+
+- **Change** — `app/engine/partner_inbox.py`:
+  - Follow-ups use `order_query`: this endpoint's own webhook orders at its location, `FOR UPDATE`.
+  - Rejection rows are capped at 20 a minute per endpoint, duplicate rows at 3 per event id.
+  - A failed rejection or invalid log write keeps the 401 or 422.
+  - Only `uq_transactions_source_ref` is a `conflict`, and `uq_partner_events_event` a `duplicate`. Other integrity errors are raised.
+
+  `app/engine/eligibility.py`: `aggregator_only` treats a `partner` payment as partner-refunded whatever the settings, and `order_facts` uses it. `app/core/partner_webhooks.py`: control characters are refused (complaint text keeps line breaks), and the phone pattern covers dots. The receiver reads the body as a stream and stops past 32 KB. Web: `PartnerEvent.type` and `event_id` are nullable, and rejected and invalid rows hide the empty event part.
+- **Why** — Safety review of the merged Sprint 24 branch (no blocker); see DECISIONS 2026-12-26.
+- **Verification** — `tests/unit/test_partner_webhooks_hardening.py` (new) covers:
+  - query scope and lock;
+  - both caps;
+  - log failures still answering 401;
+  - the integrity-error mapping;
+  - the partner-collected rule for both tenants, with old outcomes unchanged;
+  - control characters and phone redaction;
+  - a chunked body over 32 KB never reaching the receiver.
+
+  The full unit suite, ruff, format and the docs check ran (counts in `docs/sprints/sprint-24.md`). Web: tsc, plus a vitest test that rejected rows hide the empty event part.
+
+  Written, not run (shared test DB busy):
+  - concurrent duplicate;
+  - concurrent delivered vs cancelled;
+  - seeded and other-location orders untouched;
+  - every webhook source, ondc included;
+  - a customer case on a webhook order refused a refund through `POST /cases`;
+  - the isolation test asserting `ignored`/`unknown_customer` with a customer that exists only in this tenant and an item valid in the other.
+- **Next** — Run the DB files and the RLS matrix once 0042 is applied to the test DB.
+
 ## 2026-12-26 · S24 lane A: simulated partner webhook receiver and simulator API
 
 - **Change** — New receiver `POST /webhooks/partners/{source_key}` (`app/api/routes_partner_webhooks.py`, logic in `app/engine/partner_inbox.py`, pure parts in `app/core/partner_webhooks.py`). It checks the HMAC signature with a derived per-endpoint secret, rejects timestamps more than 300 s off, and returns the uniform 401 `{"status":"rejected"}`. It accepts a strict paise schema, makes events idempotent through the event key, and writes canonical orders for `order.placed`, `order.delivered` and `order.cancelled`. `complaint.raised` is recorded only. Dev/test-only admin API for the HQ owner: `GET /admin/partner-endpoints` (with secrets), `GET /admin/partner-events` (newest first, optional `order_id`) and `POST /admin/partner-sim/send`, which builds, signs and passes the event in-process to the same `receive` function. Migration 0042 adds `partner_endpoints`, `partner_events` and the SECURITY DEFINER `partner_endpoint_lookup`. Channels gains the `simulated` status (`channels.simulated_sources`). `scripts/seed_partner_endpoints.py` (`make partner-endpoints`) seeds the endpoints. `eligibility.aggregator_sources` is factored out of `is_aggregator_order`.

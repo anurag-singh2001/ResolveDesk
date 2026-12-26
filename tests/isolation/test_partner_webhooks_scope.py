@@ -23,6 +23,7 @@ from app.core.models import (
     CatalogueItem,
     Customer,
     Location,
+    LocationBrand,
     PartnerEndpoint,
     PartnerEvent,
     Transaction,
@@ -66,7 +67,10 @@ def _endpoints(maint_engine, seeded) -> dict:
                 label="Isolation endpoint (simulated)",
             )  # fmt: skip
             s.add(ep)
-            out[name] = {"id": ep.id, "tid": tid, "source": source, "cfg": cfg}
+            out[name] = {
+                "id": ep.id, "tid": tid, "source": source, "cfg": cfg,
+                "location_id": location.id,
+            }  # fmt: skip
     return out
 
 
@@ -108,11 +112,30 @@ def test_lookup_returns_only_four_columns_without_a_tenant(app_engine, endpoints
 def test_other_tenants_endpoint_cannot_touch_this_tenants_data(api, app_engine, endpoints, tenant):
     mine = endpoints[tenant.name]
     other = next(ep for name, ep in endpoints.items() if name != tenant.name)
-    with tenant_session(mine["tid"], app_engine) as s:
-        my_customer = s.scalar(select(Customer.external_ref).order_by(Customer.external_ref))
-        item = s.scalar(select(CatalogueItem).order_by(CatalogueItem.sku))
+    # The customer exists only in this tenant; the item is valid at the other endpoint's
+    # location. So the only reason to refuse is that the other endpoint's tenant (from its own
+    # row) has no such customer: proof the tenant never comes from the body.
+    with tenant_session(other["tid"], app_engine) as s:
+        other_refs = set(s.scalars(select(Customer.external_ref)))
+        brand = s.scalar(
+            select(LocationBrand.brand_id)
+            .where(LocationBrand.location_id == other["location_id"])
+            .order_by(LocationBrand.brand_id)
+        )
+        item = s.scalar(
+            select(CatalogueItem).where(CatalogueItem.brand_id == brand).order_by(CatalogueItem.sku)
+        )
         sku, name, price = item.sku, item.name, item.price_paise
+        other_before = s.scalar(select(func.count()).select_from(Transaction))
+    with tenant_session(mine["tid"], app_engine) as s:
+        only_mine = [
+            r for r in s.scalars(select(Customer.external_ref).order_by(Customer.external_ref))
+            if r not in other_refs
+        ]  # fmt: skip
         before = s.scalar(select(func.count()).select_from(Transaction))
+    if not only_mine:
+        pytest.skip("no customer reference exists in this tenant alone")
+    my_customer = only_mine[0]
     ref = f"SIM-X-{uuid.uuid4().hex[:8]}"
     event = {
         "event_id": f"evt_{uuid.uuid4().hex[:12]}",
@@ -129,6 +152,9 @@ def test_other_tenants_endpoint_cannot_touch_this_tenants_data(api, app_engine, 
     headers = pw.signed_headers(other["id"], secret, int(time.time()), raw)
     resp = api.post(f"/webhooks/partners/{other['source']}", content=raw, headers=headers)
     assert resp.status_code == 200
+    assert resp.json() == {"status": "ignored", "reason": "unknown_customer"}
+    with tenant_session(other["tid"], app_engine) as s:
+        assert s.scalar(select(func.count()).select_from(Transaction)) == other_before
     with tenant_session(mine["tid"], app_engine) as s:
         assert s.scalar(select(func.count()).select_from(Transaction)) == before
         assert s.scalar(select(func.count()).select_from(PartnerEvent)) == 0

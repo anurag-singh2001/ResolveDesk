@@ -951,3 +951,19 @@ The owner approved every recommendation in docs/research/owner-decisions-money-p
 - Why: different answers would tell a prober which endpoint ids exist and which check failed. Not logging unknown endpoints stops anyone from filling a tenant's log. Keeping `event_id` out of rejected rows means a forged copy cannot block the real event.
 - Alternative rejected: a 403 or 404 per failure (leaks state); a unique key over every status (a rejected or duplicate copy would collide with the real event).
 - Decision (same day, coordinator): `POST /admin/partner-sim/send` always answers 200, with the receiver's status in `http_status`, so a simulated 401 never signs the web user out. Each `GET /admin/partner-events` row adds an optional `order_id`, read under the caller's RLS, for the order link. A partner order may mix brands that its kitchen serves: the transaction takes the first item's brand, and every brand must be served at the endpoint's location.
+
+## 2026-12-26 · S24 safety review: follow-up scope, log caps, partner-collected refunds, timing
+
+- Decision: follow-up events match only an order this endpoint's webhook created, at its location (`attributes.partner_endpoint` = endpoint id), and lock it `FOR UPDATE`.
+- Why: otherwise an endpoint could complete or cancel a seeded order, or another location's order, that has the same source and ref. The lock serialises a concurrent delivered and cancelled.
+- Alternative rejected: matching on source and ref alone (too broad); an advisory lock per ref (the row lock is enough).
+- Decision: rejected rows are logged at most 20 a minute per endpoint, and duplicate rows at most 3 per event id. Past the cap the answer is unchanged and only the row is skipped. A failed log write never turns a 401 into a 500.
+- Why: unauthenticated requests and replays must not grow `partner_events` without bound.
+- Alternative rejected: a rate limiter in front of the route (more moving parts for a simulation).
+- Decision: an order with a payment collected by a partner (`method = "partner"`) is aggregator-only in `order_facts`, independent of `aggregator_order_sources`. The rule is generic and names no channel.
+- Why: the refund refusal must not depend on a setting that a tenant or location can change.
+- Decision: we accept that an unknown endpoint id (no row lookup beyond the function) answers measurably faster than a known id with a bad signature (an HMAC and a log write).
+- Why: endpoint ids are random UUIDv4 and are never shown outside the HQ owner's dev-only admin list, so they cannot be enumerated by timing. The body and status are identical. Padding the time would add complexity for no practical gain in a dev-only simulation.
+- Alternative rejected: a constant-time dummy HMAC and sleep for unknown ids.
+- Decision: control characters are refused in every string field of an event (422 `invalid`). Complaint text may keep line breaks. The redaction pattern also covers dots in phone numbers. Names written inside free text are not removed, and the docs say so.
+- Decision: only the order-ref unique constraint is treated as a conflict. The event-key constraint is a duplicate, and any other integrity error is raised. The receiver reads the body as a stream and stops past 32 KB.

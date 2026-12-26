@@ -26,6 +26,7 @@ from datetime import datetime, timedelta
 from typing import Annotated, Literal
 
 from pydantic import (
+    AfterValidator,
     AwareDatetime,
     BaseModel,
     ConfigDict,
@@ -136,6 +137,25 @@ _REF = r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$"
 _EVENT_ID = r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$"
 _SLUG = r"^[a-z][a-z0-9_]{0,39}$"
 Paise = Annotated[StrictInt, Field(ge=0, le=10**9)]
+# Control characters (C0, DEL, C1). Only complaint text may keep line breaks (\n, \r).
+_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+_CONTROL_EXCEPT_BREAKS = re.compile(r"[\x00-\x09\x0b\x0c\x0e-\x1f\x7f-\x9f]")
+
+
+def _no_control(v: str) -> str:
+    if _CONTROL.search(v):
+        raise ValueError("must not contain control characters")
+    return v
+
+
+def _no_control_but_breaks(v: str) -> str:
+    if _CONTROL_EXCEPT_BREAKS.search(v):
+        raise ValueError("must not contain control characters")
+    return v
+
+
+Line = Annotated[str, AfterValidator(_no_control)]
+MultiLine = Annotated[str, AfterValidator(_no_control_but_breaks)]
 
 
 class _Strict(BaseModel):
@@ -143,15 +163,15 @@ class _Strict(BaseModel):
 
 
 class Item(_Strict):
-    sku: str = Field(min_length=1, max_length=64)
-    name: str = Field(min_length=1, max_length=200)
+    sku: Line = Field(min_length=1, max_length=64)
+    name: Line = Field(min_length=1, max_length=200)
     qty: Annotated[StrictInt, Field(ge=1, le=50)]
     unit_paise: Paise
 
 
 class PlacedOrder(_Strict):
     ref: str = Field(pattern=_REF)
-    customer_ref: str = Field(min_length=1, max_length=64)
+    customer_ref: Line = Field(min_length=1, max_length=64)
     items: list[Item] = Field(min_length=1, max_length=30)
     total_paise: Paise
     promised_at: AwareDatetime
@@ -170,13 +190,13 @@ class DeliveredOrder(_Strict):
 
 class CancelledOrder(_Strict):
     ref: str = Field(pattern=_REF)
-    reason: str = Field(min_length=1, max_length=200)
+    reason: Line = Field(min_length=1, max_length=200)
 
 
 class ComplaintOrder(_Strict):
     ref: str = Field(pattern=_REF)
     category: str = Field(pattern=_SLUG)
-    text: str = Field(min_length=1, max_length=500)
+    text: MultiLine = Field(min_length=1, max_length=500)
 
 
 class _Event(_Strict):
@@ -232,7 +252,9 @@ def parse_event(raw: bytes) -> OrderPlaced | OrderDelivered | OrderCancelled | C
 # --- redaction ---------------------------------------------------------------------------------
 
 _EMAIL = re.compile(r"[^\s@]+@[^\s@]+")
-_DIGITS = re.compile(r"\+?\d[\d\s()-]{5,}\d")
+# Phone-like digit runs, with spaces, dots, dashes or brackets between digits. Names inside
+# free text are NOT removed: the summary keeps only short, truncated text.
+_DIGITS = re.compile(r"\+?\d[\d\s().-]{5,}\d")
 
 
 def redact_text(text: str, limit: int = SUMMARY_TEXT_CHARS) -> str:

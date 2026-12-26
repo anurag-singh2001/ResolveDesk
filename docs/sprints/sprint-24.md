@@ -109,7 +109,17 @@ Rules:
 | Integration `tests/integration/test_partner_webhooks_api.py` | written, **not run** (shared test DB busy; 0042 not applied) |
 | Isolation `tests/isolation/test_partner_webhooks_scope.py` and partner rows in the isolation seed | written, **not run** |
 | Migration 0042 applied | **no**, on no database |
-| Safety review | pending |
+| Safety review (merged branch) | no blocker; findings 1 to 11 fixed on `feature/S24-integ` (see below) |
+
+## Evidence · safety review fixes (branch feature/S24-integ, 26 December 2026)
+
+| Check | Result |
+| --- | --- |
+| `tests/unit/test_partner_webhooks_hardening.py` (follow-up scope and lock, rejection and duplicate caps, log failure still 401, integrity-error mapping, partner-collected refund rule for both tenants, control characters, phone redaction, chunked body over 32 KB) | 33 passed in 0.53s |
+| Full unit suite | 2880 passed, 5 skipped, 10 xfailed |
+| ruff check and format, `make docs`, docs check | clean |
+| Web: `tsc --noEmit`, vitest (rejected and invalid rows hide the empty event part) | clean; 49 files, 443 tests passed |
+| DB tests: concurrent duplicate, concurrent delivered vs cancelled, seeded and other-location orders untouched, every webhook source (ondc included), case on a webhook order refused a refund through `POST /cases`, isolation `unknown_customer` with a this-tenant-only customer and an item valid in the other tenant | written, **not run** |
 
 ## Demo run-sheet step (backend)
 

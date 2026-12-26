@@ -51,6 +51,19 @@ def _dev_only() -> None:
         raise not_found()
 
 
+async def read_capped(request: Request, limit: int) -> bytes | None:
+    """The body, read chunk by chunk; None as soon as it passes `limit` bytes, so a large or
+    chunked body (no Content-Length) is never read in full before the check."""
+    chunks: list[bytes] = []
+    size = 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > limit:
+            return None
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
 @router.post("/{source_key}", dependencies=[Depends(_dev_only)])
 async def receive_partner_event(
     source_key: str, request: Request, engine: Engine = Depends(get_db_engine)
@@ -59,7 +72,9 @@ async def receive_partner_event(
     declared = request.headers.get("content-length", "")
     if declared.isdigit() and int(declared) > pw.MAX_BODY_BYTES:
         return JSONResponse({"status": "rejected"}, status.HTTP_413_CONTENT_TOO_LARGE)
-    raw = await request.body()
+    raw = await read_capped(request, pw.MAX_BODY_BYTES)
+    if raw is None:
+        return JSONResponse({"status": "rejected"}, status.HTTP_413_CONTENT_TOO_LARGE)
     outcome = await run_in_threadpool(
         partner_inbox.receive, engine, source_key, raw, dict(request.headers)
     )

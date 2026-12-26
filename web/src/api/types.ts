@@ -32,8 +32,8 @@ export type PartnerEventStatus = "applied" | "duplicate" | "ignored" | "rejected
 export interface PartnerEvent {
   received_at: string;
   source_key: string;
-  type: string;
-  event_id: string;
+  type: string | null; // null on rejected and invalid rows: their body is not trusted
+  event_id: string | null;
   order_ref: string | null;
   status: PartnerEventStatus;
   reason: string | null;

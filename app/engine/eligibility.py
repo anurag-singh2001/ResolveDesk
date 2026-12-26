@@ -5,6 +5,7 @@ succeeded, unknown, pending_reconciliation): an in-flight refund must block a se
 """
 
 import uuid
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -114,6 +115,17 @@ def is_aggregator_order(order: Transaction, settings: dict) -> bool:
     return str(order.source or "").strip().lower() in aggregator_sources(settings)
 
 
+# Payment method of an order whose money a partner app collected (S24 partner webhooks). Such an
+# order is refunded by the partner whatever the source settings say.
+PARTNER_COLLECTED_METHOD = "partner"
+
+
+def aggregator_only(order: Transaction, settings: dict, payment_methods: Iterable[str]) -> bool:
+    """Refunds for this order go through the partner, never us: its source is an aggregator
+    source, or any of its payments was collected by a partner app (independent of settings)."""
+    return is_aggregator_order(order, settings) or PARTNER_COLLECTED_METHOD in set(payment_methods)
+
+
 def aggregator_sources(settings: dict) -> frozenset[str]:
     """The code floor plus the setting `aggregator_order_sources`, lower-cased."""
     configured = settings.get("aggregator_order_sources") or []
@@ -155,7 +167,8 @@ def order_facts(
     if order is None:
         raise LookupError("order not found")
     settings = effective_settings(session, brand_id=order.brand_id, location_id=order.location_id)
-    if is_aggregator_order(order, settings):
+    methods = session.scalars(select(Payment.method).where(Payment.transaction_id == order.id))
+    if aggregator_only(order, settings, methods):
         # The delivery app took the payment and refunds it (both tenants' policies). Every
         # refund check and option reads this one setting, so none of them can offer a refund.
         settings = {**settings, "refund_channel": "aggregator_only"}

@@ -135,6 +135,27 @@ describe("partner webhooks (simulated) card", () => {
     expect(calls.some((x) => x.path === "/orders")).toBe(false);
   });
 
+  it("shows rejected and invalid rows without an empty event part", async () => {
+    setup({
+      "GET /admin/partner-events": {
+        body: [
+          ev({ type: null, event_id: null, order_ref: null, status: "rejected", reason: "bad_signature" }),
+          ev({ type: null, event_id: null, order_ref: null, status: "invalid", reason: "schema", received_at: "2026-12-26T09:59:00Z" }),
+        ],
+      },
+    });
+    const c = await card();
+    const log = await within(c).findByRole("list", { name: "Partner event log" });
+    await within(log).findByText(/the signature did not match/);
+    const rows = within(log).getAllByRole("listitem");
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      expect(row.textContent).not.toMatch(/event\s*(·|$)/);
+      expect(row.textContent).not.toContain("null");
+      expect(row.textContent).not.toMatch(/·\s*event\b/);
+    }
+  });
+
   it("hides itself when the server has no simulator (404)", async () => {
     setup({ "GET /admin/partner-endpoints": { status: 404, body: { detail: "not found" } } });
     expect(await screen.findByRole("heading", { name: "Simulated clock" })).toBeInTheDocument();

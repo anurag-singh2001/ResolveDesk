@@ -22,7 +22,7 @@ import logging
 import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import Engine, func, select, text
 from sqlalchemy.exc import IntegrityError
@@ -45,13 +45,13 @@ from app.core.models import (
 )
 from app.core.settings_resolver import effective_settings, tenant_pack
 from app.core.verticals import ChannelCard, VerticalPack
-from app.engine.eligibility import aggregator_sources
+from app.engine.eligibility import PARTNER_COLLECTED_METHOD, aggregator_sources
 
 log = logging.getLogger(__name__)
 
 REJECTED = {"status": "rejected"}
 DEFAULT_FULFILMENT_KIND = "delivery"
-PARTNER_PAYMENT_METHOD = "partner"  # collected by the partner app, never by ResolveDesk
+PARTNER_PAYMENT_METHOD = PARTNER_COLLECTED_METHOD  # collected by the partner app, never by us
 SIM_MARKER = "partner_sim"
 
 
@@ -135,9 +135,62 @@ def _log(
     return row
 
 
+# Log caps: unauthenticated requests and repeated copies must not grow the log without bound.
+REJECT_LOG_PER_MINUTE = 20  # rejected rows per endpoint per minute; past it, 401 without a row
+DUPLICATE_LOG_MAX = 3  # duplicate rows per (endpoint, event_id); later copies are not logged
+# Unique constraints an event's transaction can hit when a concurrent request wins the race.
+EVENT_KEY_CONSTRAINT = "uq_partner_events_event"
+ORDER_REF_CONSTRAINT = "uq_transactions_source_ref"
+
+
+def _recent_rejections(s: Session, ep: Endpoint) -> int:
+    return int(
+        s.scalar(
+            select(func.count())
+            .select_from(PartnerEvent)
+            .where(
+                PartnerEvent.endpoint_id == ep.id,
+                PartnerEvent.status == "rejected",
+                PartnerEvent.received_at >= func.now() - timedelta(minutes=1),
+            )
+        )
+    )
+
+
+def _duplicates_logged(s: Session, ep: Endpoint, event_id: str) -> int:
+    return int(
+        s.scalar(
+            select(func.count())
+            .select_from(PartnerEvent)
+            .where(
+                PartnerEvent.endpoint_id == ep.id,
+                PartnerEvent.event_id == event_id,
+                PartnerEvent.status == "duplicate",
+            )
+        )
+    )
+
+
 def _log_rejection(engine: Engine, ep: Endpoint, reason: str) -> None:
-    with tenant_session(ep.tenant_id, engine) as s:
-        _log(s, ep, "rejected", reason=reason)
+    """Log a rejection for a known endpoint, at most REJECT_LOG_PER_MINUTE a minute. Never
+    raises: the caller answers the same 401 whether or not the row was written."""
+    try:
+        with tenant_session(ep.tenant_id, engine) as s:
+            if _recent_rejections(s, ep) < REJECT_LOG_PER_MINUTE:
+                _log(s, ep, "rejected", reason=reason)
+    except Exception as exc:  # a log failure must never turn a 401 into a 500
+        log.warning("partner rejection not logged: %s", type(exc).__name__)
+
+
+def _log_duplicate(s: Session, ep: Endpoint, event, summary: dict) -> None:
+    if _duplicates_logged(s, ep, event.event_id) < DUPLICATE_LOG_MAX:
+        _log(s, ep, "duplicate", event=event, summary=summary)
+
+
+def _constraint(exc: IntegrityError) -> str | None:
+    """The violated constraint's name (psycopg diagnostics), or None."""
+    diag = getattr(getattr(exc, "orig", None), "diag", None)
+    return getattr(diag, "constraint_name", None)
 
 
 def _known_event(s: Session, ep: Endpoint, event_id: str) -> bool:
@@ -155,12 +208,36 @@ def _known_event(s: Session, ep: Endpoint, event_id: str) -> bool:
     )
 
 
-def _order(s: Session, ep: Endpoint, ref: str) -> Transaction | None:
-    return s.scalar(
-        select(Transaction).where(
-            Transaction.source == ep.source_key, Transaction.external_ref == ref
+def _ref_taken(s: Session, ep: Endpoint, ref: str) -> bool:
+    """Any order of the tenant already has this source and ref (the unique key)."""
+    return (
+        s.scalar(
+            select(func.count())
+            .select_from(Transaction)
+            .where(Transaction.source == ep.source_key, Transaction.external_ref == ref)
         )
+        > 0
     )
+
+
+def order_query(ep: Endpoint, ref: str):
+    """The order a follow-up event may touch: created by THIS endpoint's webhook, at its
+    location, locked FOR UPDATE so concurrent follow-ups (delivered vs cancelled) serialise.
+    Seeded orders and other locations' orders are never matched."""
+    return (
+        select(Transaction)
+        .where(
+            Transaction.source == ep.source_key,
+            Transaction.external_ref == ref,
+            Transaction.location_id == ep.location_id,
+            Transaction.attributes["partner_endpoint"].astext == str(ep.id),
+        )
+        .with_for_update()
+    )
+
+
+def _order(s: Session, ep: Endpoint, ref: str) -> Transaction | None:
+    return s.scalar(order_query(ep, ref))
 
 
 def _fulfilment(s: Session, order: Transaction) -> Fulfilment | None:
@@ -172,7 +249,7 @@ def _fulfilment(s: Session, order: Transaction) -> Fulfilment | None:
 
 def _apply_placed(s: Session, ep: Endpoint, pack: VerticalPack, event) -> tuple[str, str | None]:
     o = event.order
-    if _order(s, ep, o.ref) is not None:
+    if _ref_taken(s, ep, o.ref):
         return "ignored", "order_exists"
     customer = s.scalar(select(Customer).where(Customer.external_ref == o.customer_ref))
     if customer is None:
@@ -305,7 +382,7 @@ def _record(engine: Engine, ep: Endpoint, pack: VerticalPack, event) -> Outcome:
     summary = pw.event_summary(event)
     with tenant_session(ep.tenant_id, engine) as s:
         if _known_event(s, ep, event.event_id):
-            _log(s, ep, "duplicate", event=event, summary=summary)
+            _log_duplicate(s, ep, event, summary)
             return Outcome(200, {"status": "duplicate"})
         try:
             with s.begin_nested():
@@ -314,12 +391,16 @@ def _record(engine: Engine, ep: Endpoint, pack: VerticalPack, event) -> Outcome:
                 if status == "applied":
                     _audit(s, ep, row, event)
                     s.flush()
-        except IntegrityError:
-            # A concurrent copy won the event key (or the order ref): nothing of ours was kept.
-            if _known_event(s, ep, event.event_id):
-                _log(s, ep, "duplicate", event=event, summary=summary)
+        except IntegrityError as exc:
+            # A concurrent request won the event key or the order ref; nothing of ours was kept.
+            # Any other integrity error is a bug and is raised.
+            name = _constraint(exc)
+            if name == EVENT_KEY_CONSTRAINT and _known_event(s, ep, event.event_id):
+                _log_duplicate(s, ep, event, summary)
                 return Outcome(200, {"status": "duplicate"})
-            status, reason = "ignored", "conflict"  # e.g. two events raced for one order ref
+            if name != ORDER_REF_CONSTRAINT:
+                raise
+            status, reason = "ignored", "conflict"  # two events raced for one order ref
             _log(s, ep, status, reason=reason, event=event, summary=summary)
     body = {"status": status}
     if reason:
@@ -370,7 +451,10 @@ def receive(
     try:
         event = pw.parse_event(raw)
     except pw.InvalidEvent:
-        with tenant_session(ep.tenant_id, engine) as s:
-            _log(s, ep, "invalid", reason="schema")
+        try:
+            with tenant_session(ep.tenant_id, engine) as s:
+                _log(s, ep, "invalid", reason="schema")
+        except Exception as exc:  # the caller still gets the 422
+            log.warning("partner invalid event not logged: %s", type(exc).__name__)
         return Outcome(422, {"status": "invalid", "reason": "schema"})
     return _record(engine, ep, pack, event)

@@ -115,11 +115,16 @@ function EventRow({ e, label }: { e: PartnerEvent; label: string }) {
     <li className="min-w-0 py-2.5">
       <div className="flex flex-wrap items-center gap-2">
         <Badge tone={STATUS_TONE[e.status]}>{STATUS_TEXT[e.status]}</Badge>
-        <span className="text-sm text-foreground">{TYPE_TEXT[e.type] ?? e.type}</span>
+        {e.type && <span className="text-sm text-foreground">{TYPE_TEXT[e.type] ?? e.type}</span>}
         <span className="text-xs text-muted-foreground">{label}</span>
       </div>
       <p className="mt-1 break-all text-xs text-muted-foreground">
-        <time dateTime={e.received_at}>{formatDateTime(e.received_at)}</time> · event <span className="font-mono">{e.event_id}</span>
+        <time dateTime={e.received_at}>{formatDateTime(e.received_at)}</time>
+        {e.event_id && (
+          <>
+            {" "}· event <span className="font-mono">{e.event_id}</span>
+          </>
+        )}
         {e.order_ref && (
           <>
             {" "}· order <span className="font-mono">{e.order_ref}</span>
@@ -268,8 +273,8 @@ export function PartnerWebhooksCard() {
             <p className="mt-2 text-sm text-muted-foreground">No events yet. Send one above.</p>
           ) : (
             <ul className="mt-1 divide-y divide-border" aria-label="Partner event log">
-              {(events.data ?? []).map((e) => (
-                <EventRow key={`${e.received_at}-${e.event_id}-${e.status}`} e={e} label={labelFor(e.source_key)} />
+              {(events.data ?? []).map((e, i) => (
+                <EventRow key={`${e.received_at}-${e.event_id ?? "none"}-${e.status}-${i}`} e={e} label={labelFor(e.source_key)} />
               ))}
             </ul>
           )}
