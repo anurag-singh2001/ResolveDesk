@@ -515,6 +515,8 @@ def test_downgrade_then_upgrade_restores_exactly_the_same_rights(app_engine):
         "platform_llm_usage_v",
         "platform_job_runs_v",
         "platform_scheduler_runs_v",
+        # S23.C2: "we use this" requests, read by the platform owner through this view only.
+        "platform_channel_requests_v",
     ]
     cfg = Config("alembic.ini")
     cfg.attributes["url"] = get_settings().test_migration_database_url

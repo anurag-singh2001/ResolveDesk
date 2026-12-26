@@ -431,6 +431,12 @@ Developers record decisions, verification and follow-up here. Expand recent Git 
 - **Evidence** — See `docs/DECISIONS.md` and `docs/sprints/sprint-15-retention.md` for review and recovery assumptions.
 - **Remaining** — Approval covered design. Cleanup automation and an isolated recovery rehearsal remain open under S16.3 and S16.4.
 
+## 2026-12-26 · Sprint 23 full batch run and the platform view list
+
+- **Change** — `tests/isolation/test_platform_admin.py`: the downgrade and upgrade rights check now lists `platform_channel_requests_v` (S23.C2) among the views the platform role may read.
+- **Verification** — full batch run on `08d5610`: 5,051 passed and 1 failed (this check), first try. After the change, `test_home_api.py` and `test_platform_admin.py` gave 71 passed.
+- **Next** — merge `feature/S23-integ` into `test` and check CI.
+
 ## 2026-12-26 · Sprint 23 first DB run and the approval deadline fix
 
 - Changed: `app/api/routes_home.py` judges an approval's decision deadline in real time, like the queue. The first DB run of the home tests showed a fresh approval as overdue when the dev clock was moved to the next morning.
