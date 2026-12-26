@@ -12,15 +12,18 @@ from app.api import (
     routes_brand_signals,
     routes_case_questions,
     routes_cases,
+    routes_channels,
     routes_data_rights,
     routes_growth,
     routes_growth_calendar,
     routes_growth_roi,
+    routes_home,
     routes_insights,
     routes_locations,
     routes_meta,
     routes_offers,
     routes_orders,
+    routes_partner_webhooks,
     routes_platform,
     routes_platform_quality,
     routes_policies,
@@ -101,15 +104,20 @@ def create_app() -> FastAPI:
     app.include_router(routes_offers.router)
     app.include_router(routes_growth.router)
     app.include_router(routes_brand_signals.router)
+    app.include_router(routes_channels.router)
     app.include_router(routes_growth_calendar.router)
     app.include_router(routes_growth_roi.router)
     app.include_router(routes_insights.router)
+    app.include_router(routes_home.router)
     app.include_router(routes_segments.router)
     app.include_router(routes_data_rights.router)
     app.include_router(routes_platform.router)  # 404 unless the platform admin is configured
     app.include_router(routes_platform_quality.router)  # same gate (S20)
     if get_settings().app_env in routes_admin.DEV_ENVS:  # allow-list
         app.include_router(routes_admin.router)
+        # S24 simulated partner webhooks: the signing secret exists only in dev/test.
+        app.include_router(routes_partner_webhooks.router)
+        app.include_router(routes_partner_webhooks.admin_router)
         if get_settings().mock_state_file:  # mock providers only exist in dev/test
             enable_persistence(get_settings().mock_state_file)
     return app

@@ -16,6 +16,46 @@ export interface ChaosSettings {
 
 export type ChaosState = Record<string, ChaosSettings>;
 
+// Simulated delivery-partner webhooks (S24, dev/test only; 404 elsewhere). HQ owner.
+// GET /admin/partner-endpoints. The page never shows the secret; only the terminal script uses it.
+export interface PartnerEndpoint {
+  endpoint_id: string;
+  source_key: string;
+  label: string;
+  location_name: string;
+  secret?: string | null;
+}
+
+export type PartnerEventStatus = "applied" | "duplicate" | "ignored" | "rejected" | "invalid";
+
+// GET /admin/partner-events?limit=20, newest first.
+export interface PartnerEvent {
+  received_at: string;
+  source_key: string;
+  type: string | null; // null on rejected and invalid rows: their body is not trusted
+  event_id: string | null;
+  order_ref: string | null;
+  status: PartnerEventStatus;
+  reason: string | null;
+  order_id?: string | null; // the order in ResolveDesk, when one exists for this ref
+}
+
+export type PartnerScenario =
+  | "new_order"
+  | "late_delivery"
+  | "on_time_delivery"
+  | "cancel"
+  | "complaint"
+  | "replay_last"
+  | "bad_signature";
+
+// POST /admin/partner-sim/send. `sent` is a short summary of the event the server built.
+export interface PartnerSendResult {
+  sent: { event_id?: string; type?: string; order_ref?: string | null; [k: string]: unknown };
+  result: { status: PartnerEventStatus; reason?: string | null };
+  http_status: number;
+}
+
 export interface SweepReport {
   executed: string[];
   reconciled: string[];
@@ -943,6 +983,38 @@ export interface BrandSignal {
   diagnosis: { findings?: string[]; hypotheses?: string[] } | null;
 }
 
+// GET /channels (S23.C1). Status is computed on the server; "connected" never appears in demo.
+// "simulated" (S24): an enabled test endpoint took an event in the last 24 h. Never a live connection.
+export type ChannelStatus = "connected" | "demo_data" | "needs_approval" | "ready_to_set_up" | "available_on_request" | "simulated";
+
+export interface Channel {
+  key: string;
+  name: string;
+  kind: string;
+  status: ChannelStatus;
+  reads: string[];
+  can_do: string[];
+  cannot_do: string[];
+  business_provides: string[];
+  platform_approval: boolean;
+  partner_app_note: string | null;
+  last_received_at: string | null;
+  requested_at: string | null;
+}
+
+export interface ChannelsResponse {
+  demo: boolean;
+  channels: Channel[];
+}
+
+// POST /channels/{key}/requests (S23.C2). HQ only; no other field is accepted.
+export interface ChannelRequestBody {
+  contact_name: string;
+  contact_email?: string;
+  contact_phone?: string;
+  note?: string;
+}
+
 export interface BrandSignalsResponse {
   as_of: string;
   recent_start: string;
@@ -1015,4 +1087,103 @@ export interface ChannelMix {
   whatsapp: { campaigns: number; budget_cap_paise: number; treatment_sends: number; succeeded_sends: number; note: string };
   manual_spend: ManualSpend[];
   manual_spend_note: string;
+}
+
+/** GET /home (S23): the HQ home for hq_owner and franchisee_owner. Every figure is computed on
+ * the server in the caller's scope; the page only lays it out. */
+export type NeedsKind = "approval" | "campaign_approval" | "signal" | "privacy_request";
+
+export interface NeedsItem {
+  kind: NeedsKind;
+  /** The record the link opens: proposal, campaign, signal or data request. */
+  id: string;
+  case_id?: string | null;
+  signal_id?: string | null;
+  location_name?: string | null;
+  since: string;
+  due_at?: string | null;
+  overdue: boolean;
+  action?: string | null;
+  amount_paise?: number | null;
+  order_ref?: string | null;
+  budget_paise?: number | null;
+  metric?: string | null;
+  drop_bp?: number | null;
+  days_left?: number | null;
+  customer_ref?: string | null;
+}
+
+export interface HomeComparison {
+  state: "measured" | "low_sample";
+  usual_tenths: number | null;
+  change_percent_tenths: number | null;
+  direction: "up" | "down" | "same" | null;
+  label: string;
+}
+
+export interface HomeDayCount {
+  actual: number;
+  usual: HomeComparison;
+}
+
+export interface HomeYesterdayGroup {
+  id: string | null;
+  name: string;
+  orders: HomeDayCount;
+  late: HomeDayCount;
+  complaints: HomeDayCount;
+  refunds: HomeDayCount;
+  late_share: SampleMetric;
+  baseline_orders: number;
+}
+
+export interface HomeYesterday {
+  date: string;
+  timezone: string;
+  group_by: "brand" | "location";
+  channel: string | null;
+  channels: string[];
+  baseline_days: string[];
+  late_after_minutes: number;
+  min_sample: number;
+  groups: HomeYesterdayGroup[];
+  total: HomeYesterdayGroup;
+}
+
+export interface HomeMoneyWindow {
+  start: string;
+  end: string;
+  refunds_count: number;
+  refunds_paise: number;
+  vouchers_count: number;
+  vouchers_paise: number;
+  total_paise: number;
+  /** Delivery-app deductions: no payout data yet, so always unknown (never ₹0). */
+  deductions: { state: "unknown"; paise: null; label: string };
+}
+
+export interface HomeFixSignal {
+  id: string;
+  location_id: string;
+  location_name: string | null;
+  metric: string;
+  baseline_bp: number;
+  recent_bp: number;
+  baseline_n: number;
+  recent_n: number;
+  drop_bp: number;
+  findings: string[];
+  hypotheses: string[];
+  diagnosis_source: string;
+  recent_end: string;
+}
+
+export interface HomeResponse {
+  as_of: string;
+  demo_data: boolean;
+  growth_enabled: boolean;
+  needs_you: { items: NeedsItem[]; total: number; truncated: boolean };
+  yesterday: HomeYesterday;
+  money_lost: { channel: string | null; yesterday: HomeMoneyWindow; last_7_days: HomeMoneyWindow };
+  fix_this_week: { state: "signal" | "none" | "module_off"; signal: HomeFixSignal | null };
 }

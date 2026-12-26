@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canOpen } from "./roles";
+import { canOpen, homePath, navFor } from "./roles";
 
 describe("canOpen: where a person may land after signing in", () => {
   it("keeps customers on their own pages and away from staff pages", () => {
@@ -26,6 +26,10 @@ describe("canOpen: where a person may land after signing in", () => {
     expect(canOpen("/privacy-requests", "franchisee_owner")).toBe(false);
     expect(canOpen("/insights", "franchisee_owner")).toBe(true);
     expect(canOpen("/insights", "location_manager")).toBe(false);
+    expect(canOpen("/channels", "hq_owner")).toBe(true);
+    expect(canOpen("/channels", "franchisee_owner")).toBe(true);
+    expect(canOpen("/channels", "location_manager")).toBe(false);
+    expect(canOpen("/channels", "customer")).toBe(false);
     expect(canOpen("/growth", "hq_owner", false)).toBe(false);
     expect(canOpen("/growth", "hq_owner", true)).toBe(true);
     expect(canOpen("/growth/brands", "franchisee_owner", true)).toBe(false);
@@ -41,5 +45,23 @@ describe("canOpen: where a person may land after signing in", () => {
   it("ignores query strings and trailing slashes", () => {
     expect(canOpen("/queue?reason=awaiting_approval", "location_manager")).toBe(true);
     expect(canOpen("/orders/", "customer")).toBe(true);
+  });
+});
+
+describe("HQ home (S23): landing page for HQ and franchisee owners only", () => {
+  it("lands owners on the home page and everyone else where they were", () => {
+    expect(homePath("hq_owner")).toBe("/home");
+    expect(homePath("franchisee_owner")).toBe("/home");
+    expect(homePath("location_manager")).toBe("/queue");
+    expect(homePath("customer")).toBe("/orders");
+  });
+
+  it("lets only owners open it, and lists it first in their nav", () => {
+    expect(canOpen("/home", "hq_owner")).toBe(true);
+    expect(canOpen("/home", "franchisee_owner")).toBe(true);
+    expect(canOpen("/home", "location_manager")).toBe(false);
+    expect(canOpen("/home", "customer")).toBe(false);
+    expect(navFor("hq_owner")[0]).toMatchObject({ to: "/home", label: "Home" });
+    expect(navFor("location_manager").some((i) => i.to === "/home")).toBe(false);
   });
 });

@@ -2,6 +2,96 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-26 · S24 DB tests and the duplicate race fix (branch feature/S24-integ)
+
+- **Change** — `app/engine/partner_inbox.py`: concurrent copies of one new-order event now answer `duplicate` instead of raising, and the duplicate log cap uses a transaction advisory lock.
+- **Verification** — the first DB run found 2 failures (both tenants, the concurrent-copies test). After the fix: integration 27 passed, 1 skipped; concurrency tests repeated, all passed; isolation 432 passed, 3 skipped; partner unit files 70 passed. Safety review: no blocker, findings fixed.
+- **Next** — merge to `test` and check CI. `main` only with the owner's go.
+
+## 2026-12-26 · S24 demo DB setup and browser walkthrough B13 (branch feature/S24-integ)
+
+- **Change** — `web/src/pages/PartnerWebhooksCard.tsx`: an `ignored` / `unknown_order` send result now tells the presenter to send a New order first. Follow-ups act only on the endpoint's newest open order. The receiver and the event log are unchanged.
+- **Verification** — migration 0042 and the partner endpoint seed applied to the demo DB only (3 endpoints per tenant). `simulate_partner --scenario all` passed for both tenants. B13 in the browser passed: scenarios, View order, Channels "Simulated", 390 px light and dark. Card vitest 11 passed; `tsc` clean.
+- **Next** — run the S24 integration and isolation DB tests once the Sprint 23 full run frees the test DB, then merge to `test` after Sprint 23.
+
+## 2026-12-26 · S24 safety review fixes (branch feature/S24-integ)
+
+- **Change** — `app/engine/partner_inbox.py`:
+  - Follow-ups use `order_query`: this endpoint's own webhook orders at its location, `FOR UPDATE`.
+  - Rejection rows are capped at 20 a minute per endpoint, duplicate rows at 3 per event id.
+  - A failed rejection or invalid log write keeps the 401 or 422.
+  - Only `uq_transactions_source_ref` is a `conflict`, and `uq_partner_events_event` a `duplicate`. Other integrity errors are raised.
+
+  `app/engine/eligibility.py`: `aggregator_only` treats a `partner` payment as partner-refunded whatever the settings, and `order_facts` uses it. `app/core/partner_webhooks.py`: control characters are refused (complaint text keeps line breaks), and the phone pattern covers dots. The receiver reads the body as a stream and stops past 32 KB. Web: `PartnerEvent.type` and `event_id` are nullable, and rejected and invalid rows hide the empty event part.
+- **Why** — Safety review of the merged Sprint 24 branch (no blocker); see DECISIONS 2026-12-26.
+- **Verification** — `tests/unit/test_partner_webhooks_hardening.py` (new) covers:
+  - query scope and lock;
+  - both caps;
+  - log failures still answering 401;
+  - the integrity-error mapping;
+  - the partner-collected rule for both tenants, with old outcomes unchanged;
+  - control characters and phone redaction;
+  - a chunked body over 32 KB never reaching the receiver.
+
+  The full unit suite, ruff, format and the docs check ran (counts in `docs/sprints/sprint-24.md`). Web: tsc, plus a vitest test that rejected rows hide the empty event part.
+
+  Written, not run (shared test DB busy):
+  - concurrent duplicate;
+  - concurrent delivered vs cancelled;
+  - seeded and other-location orders untouched;
+  - every webhook source, ondc included;
+  - a customer case on a webhook order refused a refund through `POST /cases`;
+  - the isolation test asserting `ignored`/`unknown_customer` with a customer that exists only in this tenant and an item valid in the other.
+- **Next** — Run the DB files and the RLS matrix once 0042 is applied to the test DB.
+
+## 2026-12-26 · S24 lane A: simulated partner webhook receiver and simulator API
+
+- **Change** — New receiver `POST /webhooks/partners/{source_key}` (`app/api/routes_partner_webhooks.py`, logic in `app/engine/partner_inbox.py`, pure parts in `app/core/partner_webhooks.py`). It checks the HMAC signature with a derived per-endpoint secret, rejects timestamps more than 300 s off, and returns the uniform 401 `{"status":"rejected"}`. It accepts a strict paise schema, makes events idempotent through the event key, and writes canonical orders for `order.placed`, `order.delivered` and `order.cancelled`. `complaint.raised` is recorded only. Dev/test-only admin API for the HQ owner: `GET /admin/partner-endpoints` (with secrets), `GET /admin/partner-events` (newest first, optional `order_id`) and `POST /admin/partner-sim/send`, which builds, signs and passes the event in-process to the same `receive` function. Migration 0042 adds `partner_endpoints`, `partner_events` and the SECURITY DEFINER `partner_endpoint_lookup`. Channels gains the `simulated` status (`channels.simulated_sources`). `scripts/seed_partner_endpoints.py` (`make partner-endpoints`) seeds the endpoints. `eligibility.aggregator_sources` is factored out of `is_aggregator_order`.
+- **Why** — Owner ask: show a client that ResolveDesk can take live delivery-partner events safely before any real integration exists. Everything is labelled simulated; see DECISIONS 2026-12-26 for derived secrets, the lookup function and the uniform 401.
+- **Verification** — `tests/unit/test_partner_webhooks.py` (33) covers signing, the skew window, headers, schema refusals, redaction, scenario builders and the source check for both tenants. It also covers the seed plan, the simulated status rule, every 401 path with an identical body, 404 outside dev/test, 413, 422, and the simulator going through the same receiver (replay sends the same body, bad signature gives `http_status` 401 inside a 200). `tests/unit/test_migration_partner_webhooks.py` (6) checks the offline SQL for 0042. The full unit suite: 2831 passed, 5 skipped, 10 xfailed. Ruff check and format are clean, `make docs` and `make docs-check` ran. Written but not run, because the shared test DB is busy and 0042 is not applied: `tests/integration/test_partner_webhooks_api.py` and `tests/isolation/test_partner_webhooks_scope.py`, plus partner rows in the isolation seed for the `test_rls.py` matrix. Alembic was not run against any database.
+- **Next** — When the coordinator frees the test DB: apply 0042, run the two DB files and the RLS matrix, then the safety review. Then run `make partner-endpoints` on the demo database and do the browser check of lane B's panel.
+
+## 2026-12-26 · S24 lane B · Simulated partner webhooks: demo card, Simulated status, terminal script
+
+- **Change** — Demo controls (dev only, HQ owner) gain a **Partner webhooks (simulated)** card (`web/src/pages/PartnerWebhooksCard.tsx`): a source picker from `GET /admin/partner-endpoints`, seven scenario buttons posting `POST /admin/partner-sim/send`, a plain-words line per send (verified / duplicate / ignored / rejected), and the last 20 events from `GET /admin/partner-events?limit=20` with **View order** where the order exists (the event's `order_id` when sent, else a ref lookup in `GET /orders`). The card hides itself on a 404 and never renders the secret. Channels names the new `simulated` status ("Simulated", warning tone) with the contract text. `scripts/simulate_partner.py` plays the partner from a terminal: demo HQ login, endpoint and secret, stdlib HMAC signing, POST to `/webhooks/partners/{source}`; `--scenario all` runs new order, late delivery, complaint, replay, bad signature.
+- **Why** — The owner asked for a client demo of partner integration without a real partner (Sprint 24 contract). Everything is labelled simulated, and "Connected" stays impossible without a server-sent connected status outside demo.
+- **Verification** — Web: `npx tsc --noEmit` clean; `npx vitest run` 49 files, 441 tests passed before the order-id follow-up; card, Channels and Demo controls files 31 passed after it. Script: `APP_ENV=test uv run pytest tests/unit/test_simulate_partner.py` 16 passed (signing vector, payload shapes, story against an in-memory receiver, every tenant folder's catalogue); `uv run ruff check .` and `ruff format --check` clean. Not done: a run against lane A's live receiver and the browser check at 390 px in light and dark (needs lane A merged and a dev API).
+- **Next** — After lane A merges: run `scripts/simulate_partner.py --scenario all` against a dev API, the browser walkthrough of the card and the Channels badge at 390 px in light and dark, then the safety review.
+
+## 2026-12-25 · S23.H1–H4 HQ home: safety review fixes
+
+- **Change** — Comparisons now say "too few to judge" when any baseline week is before the group's or channel's first order (`history_complete` in `app/core/home.py`, first-day query in `routes_home.py`), so missing weeks never count as zero. "Complaints" excludes `status_question` cases. "Fix this week" takes only signals created in the last 7 days. `useHashTarget` ignores a malformed hash instead of throwing. The DB tests now seed real rows (`tests/integration/home_seed.py`: an order with a location-unique source, a pending refund proposal, an executed refund and voucher, a status-question case, a privacy request inside the window) and assert exact before/after deltas, the approval item by id, franchisee exclusion of a foreign outlet in every section and channel list, HQ seeing both, and the other tenant never appearing.
+- **Why** — Safety review of `feature/S23-home`: the scope and money checks compared zeros, and empty early weeks could halve the usual level (rule 7). The owner's answers to the open questions are recorded in DECISIONS.
+- **Verification** — Unit suite including new tests (two weeks of history, history completeness, status questions per pack, the 7-day window); web suite with a malformed-hash test; tsc; ruff; `make docs-check`. DB tests collected (29 across both tenants) but not run: the shared test DB is reserved for v3.
+- **Next** — Run `tests/integration/test_home_api.py` and `tests/isolation/test_home_scope.py` after v3; they fail loudly if leftover pending work would push a seeded item off the 20-item list.
+
+## 2026-12-25 · S23.H1–H4 HQ home (branch feature/S23-home)
+
+- **Change** — New `GET /home` for `hq_owner` and `franchisee_owner` (403 for other roles, like `/insights`) with four sections: "Needs you now" (proposals awaiting a decision, campaigns the caller may approve, open signals with no campaign, and for HQ privacy requests within `privacy_due_soon_days` of the target), ranked by each item's deadline in `app/core/home.py`; "Yesterday" per brand or outlet from `home_group_by`, each count beside the median of the same weekday over four weeks, with an order-source filter; "Money lost" (confirmed refunds and vouchers in paise, deductions always "No payout data yet"); "Fix this week" (top open signal with its diagnosis). Growth items drop out when the flag is off. Web `/home` is the owners' landing page and first nav item; growth and privacy lists scroll to and mark the record a home link opened. Location managers still land on the queue.
+- **Why** — S23 step 1: one page that answers "what needs me today?". Ranking, the baseline and the late rule are recorded in DECISIONS (25 December).
+- **Verification** — Unit suite 2630 passed, 5 skipped, 10 xfailed, including 26 new in `tests/unit/test_home_rules.py` (ranking, weekday median, counts with "too few to judge", late rule against the resolver for each tenant, settings, deductions unknown). Web: 45 files, 416 tests passed, `tsc --noEmit` clean; ruff clean; `make docs-check`. Not run: `tests/integration/test_home_api.py` and `tests/isolation/test_home_scope.py` (shared test DB reserved for the v3 release); no browser walkthrough yet.
+- **Next** — After v3: run the DB tests, reseed packs so `home_group_by` and `privacy_due_soon_days` load (until then the code falls back to per-outlet rows and 7 days), the B11 browser walkthrough at 390 px in light and dark, and the safety review (H5).
+
+## 2026-12-25 · S23.C2 Channels safety review fixes
+
+- **Change** — `ondc` added to the `aggregator_order_sources` default and to `fulfilment_kinds` in both packs, so the refund rule matches the ONDC card (the code floor is unchanged). `POST /channels/{key}/requests` keeps one request per channel per local day: migration 0041 adds `request_day` and a unique key, and a repeat (or a concurrent duplicate, caught in a savepoint) returns the saved request with 200 and stores nothing. `GET /platform/channel-requests` shows at most 100 per tenant (`row_number()` per tenant) and the view no longer returns the note. Control characters are refused in every request field (line breaks and tabs stay allowed in the note). A malformed `channels_hidden` is ignored with a warning (`hidden_keys`). Web copy is now "Request saved."; the platform page drops the note column. The integration test reads the audit payload inside its session.
+- **Why** — Safety review of `feature/S23-channels` (no blocker): a card must not promise what the refund rule does not enforce, and one tenant must not flood or crowd out the platform list. Owner answers: drop the note from the platform view; keep "Available on request" and "Demo data" over "Needs approval".
+- **Verification** — Unit suite 2705 passed, 5 skipped, 10 xfailed (new: delivery-app sources covered by the aggregator setting, bad `channels_hidden` types, control characters, hidden and unknown card 404, first request stored with the local date, same-day repeat and concurrent repeat return 200 with nothing added, per-tenant cap and no note in the platform SQL, `request_day` and the unique key in the offline migration SQL). Web 46 files, 411 tests passed; `tsc` clean; ruff clean. New DB tests written, not run: same-day repeat in `test_channels_api.py`, per-tenant cap in `test_channels_scope.py`. Migration still not applied.
+- **Next** — As before: after v3, apply 0041, reload the packs, run the DB files and the RLS matrix, browser check B12. `make demo-refresh` will now also plant ONDC orders, which turns that card to "Demo data".
+
+## 2026-12-25 · S23.C1–C3 Channels page and "we use this" requests
+
+- **Change** — Channel catalogue in both vertical packs (`channels:`; nine cards: three delivery apps, own app, POS, payments, riders, WhatsApp, Google reviews) with the `channels_hidden` setting to hide cards. `app/core/channels.py` computes one status per card from evidence; `Connector.real` (False on every mock) gates "Connected", which also needs a selected connector, a last-received time and a production deployment without demo sign-in. `GET /channels` (`app/api/routes_channels.py`) for HQ and franchisee owners; `POST /channels/{key}/requests` for HQ only, saved to the new `channel_requests` table (migration 0041) and audited with the contact redacted. `GET /platform/channel-requests` reads the new `platform_channel_requests_v` view. Web: `ChannelsPage` at `/channels` in the side nav for HQ and franchisee owners, and a **Channel requests** page in the platform portal.
+- **Why** — Sprint 23 step 1: the owner asks "will this work with the systems I already have?". Names stay in the packs (hard rule 2), and no status claims more than the evidence shows (owner decision: never "Ready to set up" or "Connected" on a mock). See DECISIONS 2026-12-25.
+- **Verification** — Unit: `tests/unit/test_channels.py` (catalogue per tenant, status rules, Connected impossible for a mock and outside live, honesty guard, hidden cards, request schema with extra and password fields rejected, audit redaction, role gates), `tests/unit/test_platform_channel_requests.py` (platform list, audit entry, role guard), `tests/unit/test_migration_channel_requests.py` (0041 rendered as offline SQL: forced RLS, standard policy, app role append-only, platform view only). Unit suite 2659 passed, 5 skipped, 10 xfailed. Ruff clean. Web: `ChannelsPage.test.tsx` (10) and `ChannelRequestsPage.test.tsx` (2), nav and route tests updated; Full web suite 46 files, 411 tests passed; `tsc --noEmit` clean. Written, not run (shared DB reserved for v3): `tests/integration/test_channels_api.py`, `tests/isolation/test_channels_scope.py`, and the `ChannelRequest` row added to the isolation seed for the `test_rls.py` matrix. Migration 0041 was not applied anywhere. No browser check yet.
+- **Next** — After v3: apply 0041 on the test DB, reload the vertical packs (the catalogue lives in the stored pack definition), run the two DB files and the RLS matrix, run the safety review, then browser check B12 at 390 px in light and dark. Not merged into `test` or `main` until v3 is released.
+
+## 2026-12-25 · S23 planned: HQ home and Channels
+
+- Compared the owner's HQ module spec with the code (read only) and moved it to `docs/research/resolvedesk-hq-module-specs.md`. Wrote `docs/sprints/sprint-23.md`, EPICS S23 stories and a DECISIONS entry with the owner's answers and changes.
+- Verification: `make docs-check`. No code changed.
+- Next: start S23 only after the v3 release on 31 December.
+
 ## 2026-12-25 · S22 B5 Case questions understand everyday own-case wording
 
 - **Change** — `app/engine/case_answers.py`: after the exact phrase lookup, `classify()` denies any question matching the new `_RETARGET` pattern (digit, `#`, other/another/someone/different/staff/internal/outlet/brand/customer/tenant, doosra/kisi aur, दूसर/किसी and similar). It then full-matches a small `_PATTERNS` set in English, Hindi and Hinglish: status ("what is the status of my order", "where is my order", "has my refund been paid", "mera order kahan hai", "मेरा ऑर्डर कहाँ है"), deadline ("when will I get my money back", "kab tak refund aayega", "मेरे पैसे कब मिलेंगे") and policy ("why was my refund only half", "mera refund sirf aadha kyun mila", "मेरा रिफंड आधा क्यों मिला"). `asks_about_refund` now uses the classified intent plus a refund or money word. Intent answers, the route and the web copy are unchanged. Customer guide and workflows page updated.
@@ -346,3 +436,22 @@ Developers record decisions, verification and follow-up here. Expand recent Git 
 - **Decision** — The owner accepted the reviewed PDF design and demo retention settings. Withdrawal should stop use immediately. The proposed cleanup interval is seven days, adjustable by HQ from one to thirty days. Drafts retire after thirty days.
 - **Evidence** — See `docs/DECISIONS.md` and `docs/sprints/sprint-15-retention.md` for review and recovery assumptions.
 - **Remaining** — Approval covered design. Cleanup automation and an isolated recovery rehearsal remain open under S16.3 and S16.4.
+
+## 2026-12-26 · Sprint 23 full batch run and the platform view list
+
+- **Change** — `tests/isolation/test_platform_admin.py`: the downgrade and upgrade rights check now lists `platform_channel_requests_v` (S23.C2) among the views the platform role may read.
+- **Verification** — full batch run on `08d5610`: 5,051 passed and 1 failed (this check), first try. After the change, `test_home_api.py` and `test_platform_admin.py` gave 71 passed.
+- **Next** — merge `feature/S23-integ` into `test` and check CI.
+
+## 2026-12-26 · Sprint 23 first DB run and the approval deadline fix
+
+- Changed: `app/api/routes_home.py` judges an approval's decision deadline in real time, like the queue. The first DB run of the home tests showed a fresh approval as overdue when the dev clock was moved to the next morning.
+- Verification: migration 0041 applied to the test database by the test setup; Sprint 23 DB tests 68 passed, 1 skipped (a tenant without a franchisee owner) before the fix, with the 2 deadline failures; after the fix `tests/integration/test_home_api.py` 23 passed.
+- Next: browser check B12 (Channels) on the demo database after `make migrate` and a pack reload, the full batch run on the Sprint 23 head, then merge to `test`.
+
+## 2026-12-26 · Sprint 23 safety review of the fix commits
+
+- Result: nothing blocks merging to `test`; no critical, high or medium finding.
+- Changed: "Fix this week" judges its window in real time (low finding 2), with a unit test.
+- Open for the owner: ONDC is refused for refunds only through the pack default `aggregator_order_sources`; the code floor still names only Swiggy and Zomato, so a tenant override that leaves out ONDC would make ONDC orders refundable. Either add ONDC to the floor (one more channel name in code, like the existing two) or keep it pack-only.
+- Left as is: the request day and the home week follow the dev clock only in dev/test; the home DB test helper can leave rows behind if a seed step fails part-way.

@@ -18,11 +18,17 @@ export function isStaff(role: string | undefined): boolean {
 export interface NavItem {
   to: string;
   label: string;
-  icon: "orders" | "cases" | "approvals" | "help" | "dev" | "insights" | "dashboard" | "growth" | "privacy" | "policies";
+  icon: "home" | "orders" | "cases" | "approvals" | "help" | "dev" | "insights" | "dashboard" | "growth" | "privacy" | "policies" | "channels";
 }
 
 /** Which screens a role sees. The API still enforces access on every call. */
 export function canSeeInsights(role: string | undefined): boolean {
+  return role === "hq_owner" || role === "franchisee_owner";
+}
+
+/** The HQ home (S23): the landing page for HQ and franchisee owners. Location managers keep
+ * the queue as theirs (owner decision, 25 December 2026). */
+export function canSeeHome(role: string | undefined): boolean {
   return role === "hq_owner" || role === "franchisee_owner";
 }
 
@@ -43,6 +49,7 @@ export function navFor(role: string, growthEnabled = false): NavItem[] {
   }
   if (isStaff(role)) {
     return [
+      ...(canSeeHome(role) ? [{ to: "/home", label: "Home", icon: "home" as const }] : []),
       { to: "/queue", label: "Cases to handle", icon: "cases" },
       { to: "/cases", label: "Cases", icon: "cases" },
       { to: "/dashboard", label: "Dashboard", icon: "dashboard" },
@@ -51,6 +58,7 @@ export function navFor(role: string, growthEnabled = false): NavItem[] {
       ...(canSeeGrowth(role, growthEnabled) ? [{ to: "/growth", label: "Growth", icon: "growth" as const }] : []),
       ...(role === "hq_owner" && growthEnabled ? [{ to: "/growth/brands", label: "Brand signals", icon: "growth" as const }] : []),
       ...(canSeeGrowth(role, growthEnabled) ? [{ to: "/growth/calendar", label: "Campaign calendar", icon: "growth" as const }] : []),
+      ...(canSeeInsights(role) ? [{ to: "/channels", label: "Channels", icon: "channels" as const }] : []),
       ...(role === "hq_owner" ? [{ to: "/privacy-requests", label: "Privacy requests", icon: "privacy" as const }] : []),
       { to: "/policies", label: "Policies", icon: "policies" },
       { to: "/help", label: "Help", icon: "help" },
@@ -60,7 +68,9 @@ export function navFor(role: string, growthEnabled = false): NavItem[] {
 }
 
 export function homePath(role: string): string {
-  return role === "customer" ? "/orders" : isStaff(role) ? "/queue" : "/help";
+  if (role === "customer") return "/orders";
+  if (canSeeHome(role)) return "/home";
+  return isStaff(role) ? "/queue" : "/help";
 }
 
 /** Whether a role may open a tenant-app path, mirroring the route table in App.tsx. Used to
@@ -77,7 +87,8 @@ export function canOpen(path: string, role: string, growthEnabled = false): bool
   if (under("/privacy-requests") || under("/demo") || under("/dev")) return role === "hq_owner";
   if (under("/growth/brands")) return role === "hq_owner" && canSeeGrowth(role, growthEnabled);
   if (under("/growth")) return canSeeGrowth(role, growthEnabled);
-  if (under("/insights")) return canSeeInsights(role);
+  if (under("/insights") || under("/channels")) return canSeeInsights(role);
+  if (p === "/home") return canSeeHome(role);
   if (under("/queue") || under("/approvals") || under("/dashboard") || under("/segments")) return staff;
   if (under("/cases") || under("/policies") || under("/help")) return customer || staff;
   return false;

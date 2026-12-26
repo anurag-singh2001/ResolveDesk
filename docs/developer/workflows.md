@@ -97,6 +97,40 @@ Customer `/privacy` and `/privacy/export` use identity-bound `/me/*` endpoints. 
 
 The growth feature flag gates `/growth`. Nightly analysis stores signals. Campaign execution in `app/modules/growth/executor.py` requires an intact audience and two approvals for the payload. Check marketing consent and exclude holdouts from sends. `verdict.py` compares repeat orders across assigned groups, including failed sends. Small samples or weak evidence yield `inconclusive`.
 
+## HQ home read model
+
+`GET /home` (`app/api/routes_home.py`) reads, never writes. "Needs you now" gathers undecided proposals on cases awaiting approval (minus those still waiting for the customer, as in `/cases/queue`), pending campaigns the caller may approve (in scope, unexpired, not proposed or already decided by them), open signals with no campaign and, for HQ only, privacy requests from `privacy_queue.queue` within `privacy_due_soon_days` of the target or past it. `rank_needs` in `app/core/home.py` sorts by the item's own deadline (privacy target, campaign expiry, proposal created + `DECISION_SLA_MINUTES`), then undated signals by drop size. With the growth flag off, campaign and signal items and "Fix this week" are left out.
+
+"Yesterday" counts orders, late orders, cases and confirmed refunds per local day in `business_timezone`, grouped by `home_group_by`. The usual level is the median of the same weekday over four weeks; `compare` hides it and any percentage when those days had fewer than `MIN_SAMPLE` orders, or when any baseline day is before the group's (and channel's) first order (`history_complete`): a week with no data is unknown, never a zero day. Complaints leave out `NOT_COMPLAINTS` (`status_question`). "Fix this week" takes only signals created in the last `FIX_WINDOW_DAYS` (7). An order is late at the lowest non-apology late tier in force that day (`late_threshold_minutes`), excluding `late_delivery_excluded_causes`. "Money lost" reuses the insights attribution (refunds and vouchers by `updated_at`); deductions are always `unknown`.
+
+## Simulated partner webhooks
+
+Sprint 24 shows how ResolveDesk would take live order events from a delivery partner, without connecting to a real one. Every part is labelled **simulated**. No real partner calls these endpoints, and the Channels page never says "Connected".
+
+`POST /webhooks/partners/{source_key}` (`app/api/routes_partner_webhooks.py`) needs no login. `receive` in `app/engine/partner_inbox.py` authenticates each request by its signature and runs these checks in order:
+
+1. Outside dev and test the route returns 404. The signing secret exists only in those environments.
+2. A body over 32 KB returns 413. A `source_key` that is not a slug returns 404.
+3. The checks below all return the same 401 body, `{"status":"rejected"}`. Missing or malformed `X-RD-Endpoint`, `X-RD-Timestamp` or `X-RD-Signature` headers, and an unknown or disabled endpoint, are not logged. An endpoint whose source differs from the path (`source_mismatch`), an HMAC mismatch (`bad_signature`) and a timestamp more than 300 s from now (`stale_timestamp`) are logged for that endpoint.
+4. The source must be a delivery-app card in the tenant's catalogue that also counts as an aggregator source (`partner_card`). Otherwise the route returns 404. This keeps the refund rule in force: a case on one of these orders is refused a refund because "the partner app handles it".
+5. The body must match the strict schema in `app/core/partner_webhooks.py`: extra fields are refused, money is integer paise, the total must add up, and control characters are refused in every string field (complaint text may keep line breaks). A mismatch returns 422 and is logged as `invalid`.
+6. Each event is handled in one short transaction with the tenant taken from the endpoint row. An event key already applied or ignored returns `duplicate`, which changes nothing; only the first `DUPLICATE_LOG_MAX` (3) copies of one event are logged. Follow-up events (`order.delivered`, `order.cancelled`, `complaint.raised`) match only an order this endpoint's webhook created at its location (`order_query`), and lock it `FOR UPDATE`, so a seeded order or another location's order is never touched and a concurrent delivered and cancelled cannot both apply. If a concurrent request wins the order ref, the event is `ignored` with `conflict`. If it wins the event key, the event is `duplicate`. Any other integrity error is raised. Otherwise the event is applied or ignored with a reason (`unknown_customer`, `unknown_item`, `brand_not_at_location`, `order_exists`, `unknown_order`, `order_cancelled`, `already_delivered`, `out_of_order`). An applied event writes an audit row.
+
+The signature is `sha256=` followed by the hex HMAC-SHA256, keyed with the endpoint secret as UTF-8 bytes, over `f"{timestamp}."` plus the raw body bytes. The secret is never stored. It is `HMAC-SHA256(JWT_SECRET, "partner-sim:" + endpoint_id)` as hex.
+
+The receiver must find the endpoint's tenant before any tenant is set, so it calls `partner_endpoint_lookup(uuid)` (migration 0042). This SECURITY DEFINER function returns only the tenant, source, location and disabled flag for one id.
+
+Each event type maps onto the canonical order tables:
+
+- `order.placed` writes the transaction (`source = source_key`, `status = placed`, at the endpoint's location), its line items, a `partner` payment that is captured, and a pending fulfilment. The existing lateness rules apply from there.
+- `order.delivered` completes the order with its delivery time.
+- `order.cancelled` cancels the order and its fulfilment.
+- `complaint.raised` is recorded only. It never opens a case or proposes a refund.
+
+The event log keeps a redacted summary: counts, paise amounts and times, with free text redacted and truncated. Emails and phone-like digit runs (with spaces, dots, dashes or brackets) become `[redacted]`. Names written inside free text are **not** removed; the summary keeps only short, truncated text and no customer reference. Rejections are logged at most `REJECT_LOG_PER_MINUTE` (20) times a minute per endpoint, and a failed log write still returns the same 401. An order whose payment was collected by a partner (`PARTNER_COLLECTED_METHOD`) is refunded by the partner whatever `aggregator_order_sources` says (`eligibility.aggregator_only`).
+
+The demo controls are `GET /admin/partner-endpoints`, `GET /admin/partner-events` and `POST /admin/partner-sim/send`. They are for the HQ owner in dev and test only. The simulator builds a synthetic event from the tenant's demo customers and catalogue, signs it, and passes the raw bytes and headers to the same `receive` function in-process. It always answers 200, with the receiver's status in `http_status`; a 401 there never signs the web user out. `replay_last` re-signs the previous body with a fresh timestamp, as a partner retry would, and returns `duplicate`. The Channels card shows `simulated` when the tenant has an enabled endpoint at a location the caller can see and at least one event applied in the last 24 hours (`channels.simulated_sources`).
+
 ## Scenarios and regression checks
 
 `evals/run.py` compares the agent graph with a single-call baseline using `tenants/<slug>/scenarios/`. `evals/metrics.py` scores classification, outcome, action, amount and injection resistance. Inspect `evals/reports/` even on exit code zero. Scenario errors and ceiling violations fail the run, while low scores alone do not.

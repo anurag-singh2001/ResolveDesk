@@ -325,3 +325,13 @@ The owner confirmed PDF scope and own-case customer access on 2026-12-13. The in
 - [~] S22.D6 Client demo launch kit, docs/demo/ (3 SP, business-analyst + coordinator) — Done-when: run sheet rehearsed once end to end, contact filled, claims match the product. Written (1cc43a9). 25 Dec review: run sheet not rehearsed and leave-behind contact still a placeholder (owner actions).
 - [~] S22.D7 Web client mode and server-sent Insights sample floor (2 SP, builder + coordinator) — Done-when: developer links and accounts hidden with no auth change, tests, DB checks and browser check pass. Merged (ba3f19f). 25 Dec review: no client-mode browser check recorded. Full batch run on 4ee5542 in progress.
 - [~] S22.D8 Growth signal in demo-check and more free benchmark models (2 SP, builder + coordinator) — Done-when: growth row per enabled business, only listed free ids run, DB checks pass, run on the demo database. Merged (2ce06e3). 25 Dec review: no demo-database run recorded. Full batch run on 4ee5542 in progress.
+
+## Sprint 23 · HQ home and Channels (HQ modules step 1) -- approved 25 Dec 2026, starts after v3 (full text in docs/sprints/sprint-23.md)
+- [ ] S23.H1 HQ home "Needs you now" API (5 SP) — Done-when: ranked approvals, unpicked signals and near-target privacy requests in scope; switched-off module hidden; both tenants, isolation
+- [ ] S23.H2 HQ home "Yesterday" (5 SP) — Done-when: actual counts always shown; weekday-median comparison and percentages say "too few to judge" below 30; per brand or outlet from settings; channel filter; both tenants
+- [ ] S23.H3 HQ home "Money lost" and "Fix this week" (3 SP) — Done-when: paise totals equal DB sums; deductions "No payout data yet", never ₹0; quiet week says so; both tenants
+- [ ] S23.H4 HQ home web page (5 SP) — Done-when: landing for HQ and franchisee owners (managers keep the queue); every item opens its record; quiet-day text; demo label; 390 px; browser check
+- [ ] S23.C1 Channel catalogue and honest status (3 SP) — Done-when: catalogue in vertical packs; Demo data / Needs approval / Available on request / Connected (real connector only); no "Connected" or "Ready to set up" on a mock; both tenants
+- [ ] S23.C2 "We use this" channel request (3 SP, migration, safety review) — Done-when: HQ-only create, platform-owner-only read, extra and password fields rejected, nothing sent, isolation tests
+- [ ] S23.C3 Channels web page (3 SP) — Done-when: cards, partner-app text on delivery-app cards, HQ request form, no password input, 390 px, browser check
+- [ ] S23.H5 Docs, browser walkthrough B11/B12, safety review (1 SP) — Done-when: handbook updated, docs-check, GIFs recorded

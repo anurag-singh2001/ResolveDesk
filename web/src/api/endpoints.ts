@@ -5,6 +5,10 @@ import type {
   ChaosSettings,
   ChaosState,
   ClockState,
+  PartnerEndpoint,
+  PartnerEvent,
+  PartnerScenario,
+  PartnerSendResult,
   Business,
   Campaign,
   CalendarResponse,
@@ -16,9 +20,12 @@ import type {
   CaseAnswer,
   GrowthSignal,
   BrandSignalsResponse,
+  ChannelRequestBody,
+  ChannelsResponse,
   LocationRef,
   RerunAiResult,
   OutletInsight,
+  HomeResponse,
   MetricsQuery,
   MetricsResponse,
   SegmentsResponse,
@@ -87,6 +94,11 @@ export const api = {
   advanceClock: (advance_seconds: number) =>
     request<ClockState>("/admin/clock", { method: "POST", body: { advance_seconds } }),
   resetClock: () => request<ClockState>("/admin/clock", { method: "POST", body: { reset: true } }),
+  // Simulated delivery-partner webhooks (S24). Same dev/test-only rule.
+  partnerEndpoints: () => request<PartnerEndpoint[]>("/admin/partner-endpoints"),
+  partnerEvents: (limit = 20) => request<PartnerEvent[]>(`/admin/partner-events?limit=${limit}`),
+  sendPartnerEvent: (source_key: string, scenario: PartnerScenario) =>
+    request<PartnerSendResult>("/admin/partner-sim/send", { method: "POST", body: { source_key, scenario } }),
   businesses: () => request<Business[]>("/auth/businesses", { anonymous: true }),
   demoAccounts: () => request<DemoAccount[]>("/auth/demo-accounts", { anonymous: true }),
   login: (tenant: string, email: string, password: string) =>
@@ -199,6 +211,7 @@ export const api = {
   },
   locations: () => request<LocationRef[]>("/locations"),
   outletInsights: () => request<OutletInsight[]>("/insights/outlets"),
+  home: (channel?: string | null) => request<HomeResponse>(`/home${channel ? `?channel=${enc(channel)}` : ""}`),
   metrics: (q: MetricsQuery) => {
     const p = new URLSearchParams({ granularity: q.granularity, days: String(q.days), group_by: q.group_by });
     if (q.location_id) p.set("location_id", q.location_id);
@@ -210,6 +223,9 @@ export const api = {
   cohorts: (brandId?: string) =>
     request<CohortsResponse>(`/insights/cohorts${brandId ? `?brand_id=${enc(brandId)}` : ""}`),
   brandSignals: () => request<BrandSignalsResponse>("/growth/brand-signals"),
+  channels: () => request<ChannelsResponse>("/channels"),
+  requestChannel: (key: string, body: ChannelRequestBody) =>
+    request<{ channel_key: string; requested_at: string }>(`/channels/${enc(key)}/requests`, { method: "POST", body }),
   growthCalendar: () => request<CalendarResponse>("/growth/calendar"),
   growthSignals: () => request<GrowthSignal[]>("/growth/signals"),
   refreshSignals: () => request<GrowthSignal[]>("/growth/signals/refresh", { method: "POST" }),

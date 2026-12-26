@@ -40,6 +40,11 @@ seed:
 demo-refresh:
 	uv run python -m scripts.seed_recent_activity --seed $(SEED)
 
+# S24: simulated delivery-partner webhook endpoints (dev only, additive, maintenance role).
+.PHONY: partner-endpoints
+partner-endpoints:
+	uv run python -m scripts.seed_partner_endpoints
+
 .PHONY: pdf-retention
 pdf-retention:
 	uv run python -m scripts.pdf_retention

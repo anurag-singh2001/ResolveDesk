@@ -8,13 +8,31 @@ same screens as a location manager.
 
 1. On the **Sign in** page, choose your **Business**, enter your **email** and **password**, and
    click **Sign in**.
-2. You land on **Approvals**.
+2. You land on **Home**.
 
 Five wrong passwords lock the account for a few minutes ("Too many attempts"). "Your session has
 ended" means you need to sign in again. Use **Sign out** (top right) on shared devices.
 
 The top bar shows your business, your name, your role badge (**Franchisee owner**), **Help** and
-**Sign out**. The menu has **Approvals**, **Cases to handle**, **Cases**, **Dashboard**, **Segments**, **Insights**, **Policies** and **Help**; where Growth is switched on for your business it also has **Growth** and **Campaign calendar**.
+**Sign out**. The menu has **Home**, **Approvals**, **Cases to handle**, **Cases**, **Dashboard**, **Segments**, **Insights**, **Policies** and **Help**; where Growth is switched on for your business it also has **Growth** and **Campaign calendar**.
+
+## Home
+
+**Home** is your landing page after sign-in. It shows the same four parts as the HQ owner's home,
+for **your outlets only** (totals included):
+
+1. **Needs you now**: proposals waiting for a decision at your outlets, win-back campaigns you can
+   approve, and signals nobody has picked up, most urgent first. Each line opens the exact record.
+   Privacy requests are handled by HQ, so they are not listed here. A quiet day says **Nothing
+   needs you right now**.
+2. **Yesterday**: orders, late orders, complaints and refunds beside the usual level (the middle
+   value of the same weekday over the previous four weeks). Counts are always shown; under 30
+   orders on those days, or with weeks from before your outlet had orders, the comparison reads
+   **Too few to judge**. Status questions are not counted as complaints.
+3. **Money lost**: confirmed refunds and vouchers for yesterday and the last 7 days; delivery-app
+   deductions read **No payout data yet**.
+4. **Fix this week**: the biggest open signal at your outlets raised in the last 7 days, where
+   Growth is switched on.
 
 ## Approvals
 
@@ -116,6 +134,14 @@ It also has an **Order** card (items ordered vs received, total, times, outlet, 
 refunds confirmed, vouchers issued, median time to decision and repeat-customer rate (**-** means
 no data). If **Growth** is in your menu you can propose a win-back campaign for a flagged outlet
 and approve it, but sending also needs a second, different approver and an HQ owner's approval.
+
+## Channels
+
+**Channels** (menu) shows which systems ResolveDesk could work with: delivery apps, your own
+ordering app, the till, payments, riders, WhatsApp and Google reviews, each with what it would
+read, could do and cannot do. The status is one of **Demo data**, **Needs approval**,
+**Available on request** or **Connected** (never on demo data). Only an HQ owner can send a
+**We use this** request, so the cards have no form for you.
 
 ## Dashboard
 

@@ -1240,6 +1240,100 @@ class ManualSpend(TenantOwned, Base):
     entered_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
 
 
+class ChannelRequest(TenantOwned, Base):
+    """S23.C2: an HQ owner's "we use this" request for a channel in the tenant's catalogue.
+    Append-only for the app role. Only the platform owner reads the list (through the
+    platform_channel_requests_v view); nothing is sent anywhere."""
+
+    __tablename__ = "channel_requests"
+    __table_args__ = (
+        _fk("created_by", "users"),
+        CheckConstraint(
+            "contact_email IS NOT NULL OR contact_phone IS NOT NULL",
+            name="ck_channel_requests_contact",
+        ),
+        CheckConstraint("char_length(note) <= 500", name="ck_channel_requests_note"),
+        # One request per channel per business day (S23.C2 abuse limit).
+        UniqueConstraint("tenant_id", "channel_key", "request_day", name="uq_channel_requests_day"),
+    )
+
+    channel_key: Mapped[str] = mapped_column(String(32), nullable=False)
+    contact_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    contact_email: Mapped[str | None] = mapped_column(String(254), nullable=True)
+    contact_phone: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    note: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    request_day: Mapped[date] = mapped_column(Date, nullable=False)  # tenant's local date
+    created_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+
+
+class PartnerEndpoint(TenantOwned, Base):
+    """S24: a SIMULATED delivery-partner webhook endpoint (migration 0042). The app role may only
+    read it; the dev seed writes it as the maintenance role. The signing secret is never stored:
+    it is derived from the server secret and this id (app/core/partner_webhooks.py). The
+    receiver finds the tenant through partner_endpoint_lookup(), a SECURITY DEFINER function."""
+
+    __tablename__ = "partner_endpoints"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "id", name="uq_partner_endpoints_tenant_id"),
+        UniqueConstraint(
+            "tenant_id", "source_key", "location_id", name="uq_partner_endpoints_source_location"
+        ),
+        _fk("location_id", "locations"),
+    )
+
+    source_key: Mapped[str] = mapped_column(String(32), nullable=False)
+    location_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    label: Mapped[str] = mapped_column(String(80), nullable=False)
+    disabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+PARTNER_EVENT_STATUSES = ("applied", "duplicate", "ignored", "rejected", "invalid")
+
+
+class PartnerEvent(TenantOwned, Base):
+    """S24: every request a known simulated endpoint received, with its outcome. Append-only for
+    the app role. The event key (tenant, endpoint, event_id) is unique for the first outcome
+    (applied or ignored); a later copy is logged as `duplicate`. Rejected and invalid requests
+    keep event_id NULL (their body is not trusted), so they can never block a later valid event.
+    `summary` is redacted: no names or phones, free text truncated."""
+
+    __tablename__ = "partner_events"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "endpoint_id"],
+            ["partner_endpoints.tenant_id", "partner_endpoints.id"],
+        ),
+        CheckConstraint(
+            "status IN ('applied', 'duplicate', 'ignored', 'rejected', 'invalid')",
+            name="ck_partner_events_status",
+        ),
+        CheckConstraint(
+            "(status IN ('applied', 'duplicate', 'ignored')) = (event_id IS NOT NULL)",
+            name="ck_partner_events_event_id",
+        ),
+        Index(
+            "uq_partner_events_event",
+            "tenant_id",
+            "endpoint_id",
+            "event_id",
+            unique=True,
+            postgresql_where=text("status IN ('applied', 'ignored')"),
+        ),
+        Index("ix_partner_events_tenant_received", "tenant_id", "received_at"),
+    )
+
+    endpoint_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    event_id: Mapped[str | None] = mapped_column(String(80))
+    type: Mapped[str | None] = mapped_column(String(32))
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    reason: Mapped[str | None] = mapped_column(String(40))
+    order_ref: Mapped[str | None] = mapped_column(String(64))
+    received_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    summary: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default="{}")
+
+
 # Loaded from tenant folders (the loader syncs these and only these).
 CONFIG_MODELS = [
     Organization,
@@ -1297,9 +1391,15 @@ GROWTH_MODELS = [
     PlaybookEntry,
     ManualSpend,
 ]
+# Requests a tenant sends to the platform owner (S23.C2); reseeding history keeps them.
+REQUEST_MODELS = [ChannelRequest]
+# Simulated partner endpoints and their event log (S24); reseeding history keeps them.
+PARTNER_MODELS = [PartnerEndpoint, PartnerEvent]
 # Parents before children: cleanup code deletes in reverse order.
 TENANT_MODELS = (
     CONFIG_MODELS
+    + REQUEST_MODELS
+    + PARTNER_MODELS
     + AUTH_MODELS
     + POLICY_MODELS
     + COMMERCE_MODELS

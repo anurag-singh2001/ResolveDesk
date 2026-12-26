@@ -4,8 +4,8 @@ name: Coffee chain
 version: 1
 vocabulary: {location: outlet, order: order, customer: guest}
 order_sources: [pos, pickup_app]
-# swiggy/zomato: orders placed through a third-party delivery app (aggregator_order_sources).
-fulfilment_kinds: {pos: counter, pickup_app: pickup, swiggy: delivery, zomato: delivery}
+# swiggy/zomato/ondc: orders placed through a third-party delivery app (aggregator_order_sources).
+fulfilment_kinds: {pos: counter, pickup_app: pickup, swiggy: delivery, zomato: delivery, ondc: delivery}
 issue_categories:
   - status_question
   - wrong_order
@@ -34,6 +34,11 @@ settings:
   support_contact_name: {kind: value, default: ""}
   support_contact_email: {kind: value, default: ""}
   grievance_target_days: {kind: limit, default: 30}
+  # HQ home (S23): "Yesterday" rows per brand or per location, and how many days before
+  # its target date an open privacy request is listed under "Needs you now" (our own
+  # target, never a legal limit). Read at tenant level only.
+  home_group_by: {kind: value, default: location, allowed: [brand, location]}
+  privacy_due_soon_days: {kind: value, default: 7}
   # Dated rules (policy versions, late tiers) use this local calendar, not UTC dates.
   business_timezone: {kind: value, default: "Asia/Kolkata"}
   # DPDP retention (S5.1, provisional): days after a case resolves/closes before its message
@@ -105,7 +110,7 @@ settings:
   campaign_dual_approval_min_paise: {kind: limit, default: 0}
   # Order sources (transactions.source) placed through a third-party delivery app. The app
   # refunds those orders, so the refund option is hidden and a refund proposal is refused.
-  aggregator_order_sources: {kind: value, default: [swiggy, zomato]}
+  aggregator_order_sources: {kind: value, default: [swiggy, zomato, ondc]}
   refund_channel: {kind: value, default: tenant_gateway, allowed: [tenant_gateway, aggregator_only]}
   late_delivery_tiers:
     kind: value
@@ -121,3 +126,84 @@ settings:
   messaging_connector: {kind: value, default: mock_messaging}
   vouchers_connector: {kind: value, default: mock_vouchers}
   orders_connector: {kind: value, default: mock_pos}
+  # Channels page cards (S23.C1) a tenant hides, by key. Unknown keys are ignored.
+  channels_hidden: {kind: value, default: []}
+
+# Channels page catalogue (S23.C1). The status shown on each card is computed in code from
+# evidence (orders from `order_sources`, the tenant's selected `connectors`); nothing here can
+# make a card say "Connected". Delivery-app cards always carry the "stays in the partner app"
+# note from code.
+channels:
+  - key: zomato
+    name: Zomato
+    kind: delivery_app
+    reads: [Orders placed in the Zomato app, Order status and delivery times, Ratings and complaints the app shares with partners]
+    can_do: [Link a customer's complaint to the right order, Count late and wrong orders per outlet]
+    cannot_do: [Refund a Zomato order, Reply inside the Zomato app, Change menus or prices on Zomato]
+    business_provides: [Your Zomato restaurant partner ID, Approval from Zomato for order data access]
+    platform_approval: true
+    order_sources: [zomato]
+  - key: swiggy
+    name: Swiggy
+    kind: delivery_app
+    reads: [Orders placed in the Swiggy app, Order status and delivery times, Ratings and complaints the app shares with partners]
+    can_do: [Link a customer's complaint to the right order, Count late and wrong orders per outlet]
+    cannot_do: [Refund a Swiggy order, Reply inside the Swiggy app, Change menus or prices on Swiggy]
+    business_provides: [Your Swiggy partner ID, Approval from Swiggy for order data access]
+    platform_approval: true
+    order_sources: [swiggy]
+  - key: ondc
+    name: ONDC
+    kind: delivery_app
+    reads: [Orders that reach you through an ONDC buyer app, Order and fulfilment status]
+    can_do: [Link a customer's complaint to the right order]
+    cannot_do: [Refund an order placed through a buyer app, Choose which buyer apps list you]
+    business_provides: [Your seller app or network participant details]
+    order_sources: [ondc]
+  - key: own_app
+    name: Own ordering app
+    kind: own_app
+    reads: [Pickup orders placed in your own app, Order status]
+    can_do: [Resolve complaints end to end, including approved refunds]
+    cannot_do: [Change your app's menu or prices]
+    business_provides: [Order data access from your app or its provider]
+    order_sources: [pickup_app]
+  - key: pos
+    name: POS
+    kind: pos
+    reads: [Counter orders and line items from each outlet's till]
+    can_do: [Check what was ordered at the counter, Count wrong orders per outlet]
+    cannot_do: [Take payments or change prices at the till]
+    business_provides: [The POS provider's name and read access to order data]
+    order_sources: [pos]
+    connectors: [mock_pos]
+  - key: payments
+    name: Payments
+    kind: payments
+    reads: [Payment and refund status for your own orders]
+    can_do: [Send an approved refund with a safe retry key, Check whether a refund went through]
+    cannot_do: [Refund without a person's approval where your rules need one, See card numbers]
+    business_provides: [An API key for your payment gateway account, set up by your developer]
+    connectors: [mock_payment]
+  - key: riders
+    name: Riders
+    kind: riders
+    reads: [Rider pickup and drop times, Delay reasons the rider app records]
+    can_do: [Explain a late delivery with the rider's times]
+    cannot_do: [Assign or contact riders, Change delivery fees]
+    business_provides: [Access to your rider or delivery partner's tracking data]
+  - key: whatsapp
+    name: WhatsApp
+    kind: messaging
+    reads: [Delivery status of messages ResolveDesk sent]
+    can_do: [Send case updates, Send approved campaign messages to customers who agreed]
+    cannot_do: [Message a customer who opted out, Read your personal chats]
+    business_provides: [A WhatsApp Business account and approved message templates]
+    connectors: [mock_messaging]
+  - key: google_reviews
+    name: Google reviews
+    kind: reviews
+    reads: [Public reviews and star ratings for each outlet]
+    can_do: [Show review trends beside complaints]
+    cannot_do: [Reply to or remove reviews, Change your Google listing]
+    business_provides: [Access to your Google Business Profile]

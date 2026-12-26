@@ -7,13 +7,40 @@ proposals. You are the senior approver: proposals above the managers' limit come
 
 1. On the **Sign in** page, choose your **Business**, enter your **email** and **password**, and
    click **Sign in**.
-2. You land on **Approvals**.
+2. You land on **Home**.
 
 Five wrong passwords lock the account for a few minutes ("Too many attempts"). "Your session has
 ended" means sign in again. Use **Sign out** (top right) on shared devices.
 
 The top bar shows the business, your name, your role badge (**HQ owner**), **Help** and **Sign
-out**. The menu has **Approvals**, **Cases to handle**, **Cases**, **Dashboard**, **Segments**, **Insights**, **Privacy requests**, **Policies** and **Help**; where Growth is switched on for your business it also has **Growth**, **Brand signals** and **Campaign calendar**.
+out**. The menu has **Home**, **Approvals**, **Cases to handle**, **Cases**, **Dashboard**, **Segments**, **Insights**, **Privacy requests**, **Policies** and **Help**; where Growth is switched on for your business it also has **Growth**, **Brand signals** and **Campaign calendar**.
+
+## Home
+
+**Home** is your landing page after sign-in. It answers "what needs me today?" in four parts:
+
+1. **Needs you now**: proposals waiting for a decision, win-back campaigns waiting for your
+   approval, signals nobody has picked up yet, and privacy requests within a few days of your own
+   target date (or past it). The most urgent is on top: anything past its target first, then the
+   nearest date. A proposal's target is the decision time the dashboard measures (4 hours). Each
+   line opens the exact proposal, campaign, signal or privacy request. On a quiet day it says
+   **Nothing needs you right now**.
+2. **Yesterday**: orders, late orders, complaints and refunds, one row per brand or per outlet
+   (your business's setting), with a total. Each count sits beside the usual level: the middle
+   value of the same weekday over the previous four weeks. The counts are always shown; the
+   comparison, and the late share, read **Too few to judge** when there were fewer than 30 orders
+   on those days, or when some of those weeks are from before the outlet (or channel) had any
+   orders. **Complaints** leaves out cases that are only status questions. **Late** means late enough to earn a remedy under your late-delivery rules. Use
+   **Channel** to see one order source only.
+3. **Money lost**: confirmed refunds and issued vouchers in rupees, for yesterday and the last 7
+   days. Delivery-app deductions read **No payout data yet**: ResolveDesk has no payout data from
+   the delivery apps, so it never shows ₹0 for them.
+4. **Fix this week**: the biggest open signal raised in the last 7 days, with the evidence
+   behind it and a link to it, or **Nothing to fix this week**. Older open signals stay under
+   **Needs you now** and on **Growth**. This part is hidden where Growth is switched off.
+
+A **Demo data** label shows while the app runs on made-up data. Your dashboard and Insights still
+have the longer views.
 
 ## Approvals
 
@@ -128,6 +155,27 @@ It also has an **Order** card (items ordered vs received, total, times, outlet, 
 opened, refunds confirmed (count and total), vouchers issued (count and total), median time to
 decision, and the repeat-customer rate (with the number of orders it is based on; under 30 orders it reads **Too few cases to judge**). Money is shown in rupees; **-** means no data yet.
 
+## Channels
+
+**Channels** (menu) shows one card for each system a business like yours may already use:
+delivery apps, your own ordering app, the till (POS), payments, riders, WhatsApp and Google
+reviews. Each card says what ResolveDesk would read there, what it could do, what it cannot do
+and what you would provide. Every card has one status:
+
+| Status | Meaning |
+| --- | --- |
+| Demo data | Sample orders or messages only. No real connection. |
+| Needs approval | The app's owner must also agree before live orders can be read. |
+| Available on request | Not set up. Ask for it with **We use this**. |
+| Simulated | A test endpoint sent made-up events in the last 24 hours (demo setups only). The card says "Receiving simulated events from a test endpoint. Not a live connection." No real app is involved. |
+| Connected | Real data is arriving, with the time of the last update. Never shown on demo data. |
+
+Delivery-app cards say that refunds and complaints for those orders stay in the partner app.
+**We use this** opens a short form: a contact name, an email or a phone number, and an optional
+note. It saves the request for the ResolveDesk team; nothing is sent to the app, and the page
+never asks for a password. Afterwards the card shows **Requested on** and the date. Sending
+again on the same day keeps the first request.
+
 ## Growth
 
 Where the business has Growth switched on, a **Growth** menu item appears. It lists outlets whose
@@ -192,6 +240,22 @@ purpose, to see how the system recovers. It only affects your own business.
    until the provider confirms.
 4. Back on Demo controls, click **Run sweeper**. It finishes or re-checks anything left
    unfinished and shows how many items it handled.
+
+The **Partner webhooks (simulated)** card shows how a delivery app would send orders to
+ResolveDesk. It is simulated, not a live connection: no real app is called. Pick a **Source** (a
+test endpoint for one delivery app at one of your locations) and click a scenario: **New order**,
+**Late delivery**, **On-time delivery**, **Cancel order**, **Complaint**, **Send the last event
+again** or **Bad signature**. Each send gets one line in plain words:
+
+- **Signature verified. Event applied.** The event was signed correctly and saved. A new order
+  now exists in ResolveDesk; open it with **View order** in the log.
+- **Duplicate event.** The same event arrived twice (partners retry). Nothing changed.
+- **Event ignored**, with a reason, for example an order the system has never seen.
+- **Rejected.** The signature check failed, so nothing was saved.
+
+**Last 20 events** lists what the test endpoint received, newest first; **Refresh** reloads it.
+Complaints from a partner are recorded only: refunds for delivery-app orders stay in the partner
+app. After an applied event the matching card on **Channels** shows **Simulated** for 24 hours.
 
 The page also has a **Simulated clock** card. **Reset demo** is shown but switched off ("not available yet"): wiping demo data would also erase payment records and could hide a real state. Ask whoever runs the demo to use
 `make seed` (reload data) and `make sweep` (same as Run sweeper, for every business). A **Platform portal** line is a placeholder until Sprint 9.

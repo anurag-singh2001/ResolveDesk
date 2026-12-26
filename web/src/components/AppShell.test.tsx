@@ -31,23 +31,25 @@ describe("role-based navigation", () => {
     expect(await screen.findByRole("heading", { name: "Cases to handle" })).toBeInTheDocument();
   });
 
-  it("franchisee owners also see insights", async () => {
-    expect(await navLabels("franchisee_owner")).toEqual(["Cases to handle", "Cases", "Dashboard", "Segments", "Insights", "Policies", "Help"]);
-    expect(await screen.findByRole("heading", { name: "Cases to handle" })).toBeInTheDocument();
+  it("franchisee owners also see insights and channels, and land on the home page", async () => {
+    expect(await navLabels("franchisee_owner")).toEqual(["Home", "Cases to handle", "Cases", "Dashboard", "Segments", "Insights", "Channels", "Policies", "Help"]);
+    expect(await screen.findByRole("heading", { name: "Home", level: 1 })).toBeInTheDocument();
   });
 
   it("only the HQ owner sees the privacy requests queue", async () => {
     expect(await navLabels("hq_owner")).toEqual([
+      "Home",
       "Cases to handle",
       "Cases",
       "Dashboard",
       "Segments",
       "Insights",
+      "Channels",
       "Privacy requests",
       "Policies",
       "Help",
     ]);
-    expect(await screen.findByRole("heading", { name: "Cases to handle" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Home", level: 1 })).toBeInTheDocument();
   });
 
   it("does not show a staff screen to a customer who types its URL", async () => {

@@ -1,6 +1,6 @@
 # HTTP endpoints
 
-All 112 OpenAPI operations in the test configuration. Availability depends on environment, feature flags and permissions. Admin demo endpoints are development and test only. Platform routes require separate setup. Use the API server's `/docs` for parameters and response models.
+All 120 OpenAPI operations in the test configuration. Availability depends on environment, feature flags and permissions. Admin demo endpoints are development and test only. Platform routes require separate setup. Use the API server's `/docs` for parameters and response models.
 
 ## Service
 
@@ -16,6 +16,9 @@ All 112 OpenAPI operations in the test configuration. Availability depends on en
 | `POST` | `/admin/chaos` | Post Chaos |
 | `GET` | `/admin/clock` | Get Sim Clock |
 | `POST` | `/admin/clock` | Post Sim Clock |
+| `GET` | `/admin/partner-endpoints` | List Partner Endpoints |
+| `GET` | `/admin/partner-events` | List Partner Events |
+| `POST` | `/admin/partner-sim/send` | Simulate Partner Send |
 | `POST` | `/admin/sweep` | Post Sweep |
 
 ## approvals
@@ -67,6 +70,13 @@ All 112 OpenAPI operations in the test configuration. Availability depends on en
 | `GET` | `/customer/updates` | Customer Updates |
 | `GET` | `/orders/{order_id}/remedy-options` | Order Remedy Options |
 
+## channels
+
+| Method | Path | Operation |
+|---|---|---|
+| `GET` | `/channels` | List Channels |
+| `POST` | `/channels/{key}/requests` | Request Channel |
+
 ## growth
 
 | Method | Path | Operation |
@@ -82,6 +92,12 @@ All 112 OpenAPI operations in the test configuration. Availability depends on en
 | `POST` | `/growth/signals/refresh` | Refresh Signals |
 | `POST` | `/growth/signals/{signal_id}/campaign` | Propose Campaign |
 | `POST` | `/growth/spend` | Enter Spend |
+
+## home
+
+| Method | Path | Operation |
+|---|---|---|
+| `GET` | `/home` | Home |
 
 ## insights
 
@@ -122,6 +138,12 @@ All 112 OpenAPI operations in the test configuration. Availability depends on en
 | `GET` | `/orders` | List Orders |
 | `GET` | `/orders/{order_id}` | Get Order |
 
+## partner webhooks (simulated)
+
+| Method | Path | Operation |
+|---|---|---|
+| `POST` | `/webhooks/partners/{source_key}` | Receive Partner Event |
+
 ## platform
 
 | Method | Path | Operation |
@@ -135,6 +157,7 @@ All 112 OpenAPI operations in the test configuration. Availability depends on en
 | `GET` | `/platform/benchmark-comparisons/{comparison_id}` | Benchmark Comparison |
 | `GET` | `/platform/benchmark-runs` | Benchmark Runs |
 | `GET` | `/platform/cases` | Case Counts |
+| `GET` | `/platform/channel-requests` | Channel Requests |
 | `GET` | `/platform/eval-runs` | Eval Runs |
 | `GET` | `/platform/eval-runs/{run_id}/quality` | Eval Run Quality |
 | `GET` | `/platform/jobs` | Job Runs |
