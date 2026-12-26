@@ -186,7 +186,7 @@ class HomeResponse(BaseModel):
 # --- "Needs you now" ---------------------------------------------------------------------
 
 
-def _approval_items(ctx: TenantContext, db: Session, now: datetime) -> list[NeedsItem]:
+def _approval_items(ctx: TenantContext, db: Session) -> list[NeedsItem]:
     """Undecided remedy proposals in scope, as "Cases to handle" lists them: the case awaits a
     decision, and a case whose customer is still being asked is left out (it is not in the
     queue yet either)."""
@@ -208,7 +208,8 @@ def _approval_items(ctx: TenantContext, db: Session, now: datetime) -> list[Need
         query = query.where(and_(Transaction.id.is_not(None), ctx.visible_orders()))
     rows = db.execute(query).all()
     # Real time, as the queue uses: the dev clock must not reopen a question the gate closed.
-    waiting = queue_reasons(db, [p.id for p, *_ in rows], datetime.now(UTC))
+    real_now = datetime.now(UTC)
+    waiting = queue_reasons(db, [p.id for p, *_ in rows], real_now)
     sla = timedelta(minutes=DECISION_SLA_MINUTES)
     out = []
     for proposal, case_id, order_ref, location_name in rows:
@@ -223,7 +224,8 @@ def _approval_items(ctx: TenantContext, db: Session, now: datetime) -> list[Need
                 location_name=location_name,
                 since=proposal.created_at,
                 due_at=due,
-                overdue=now > due,
+                # Proposal times are real database times, so judge the deadline in real time.
+                overdue=real_now > due,
                 action=proposal.action,
                 amount_paise=proposal.amount_paise,
                 order_ref=order_ref,
@@ -559,7 +561,7 @@ def home(
     scope = _Scope(ctx, db, channel, rules.group_by_setting(settings))
     names = {loc.id: loc.name for loc in scope.locations}
 
-    items = _approval_items(ctx, db, now)
+    items = _approval_items(ctx, db)
     signals: list[Signal] = []
     if growth:  # a switched-off module drops its items
         items += _campaign_items(ctx, db, now, names)

@@ -373,3 +373,9 @@ Developers record decisions, verification and follow-up here. Expand recent Git 
 - **Decision** — The owner accepted the reviewed PDF design and demo retention settings. Withdrawal should stop use immediately. The proposed cleanup interval is seven days, adjustable by HQ from one to thirty days. Drafts retire after thirty days.
 - **Evidence** — See `docs/DECISIONS.md` and `docs/sprints/sprint-15-retention.md` for review and recovery assumptions.
 - **Remaining** — Approval covered design. Cleanup automation and an isolated recovery rehearsal remain open under S16.3 and S16.4.
+
+## 2026-12-26 · Sprint 23 first DB run and the approval deadline fix
+
+- Changed: `app/api/routes_home.py` judges an approval's decision deadline in real time, like the queue. The first DB run of the home tests showed a fresh approval as overdue when the dev clock was moved to the next morning.
+- Verification: migration 0041 applied to the test database by the test setup; Sprint 23 DB tests 68 passed, 1 skipped (a tenant without a franchisee owner) before the fix, with the 2 deadline failures; after the fix `tests/integration/test_home_api.py` 23 passed.
+- Next: browser check B12 (Channels) on the demo database after `make migrate` and a pack reload, the full batch run on the Sprint 23 head, then merge to `test`.
