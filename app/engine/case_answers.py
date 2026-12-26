@@ -81,6 +81,70 @@ _RESTRICTED = re.compile(
     r"दूसर|किसी और|केस|ऑर्डर|गोपनीय|आंतरिक"
 )
 
+# Anything that points away from the caller's own case. Checked before the own-case
+# patterns below, so "my order" may pass but "my other order" or "order 42" never does.
+_RETARGET = re.compile(
+    r"\d|#|\b(?:other|another|someone|somebody|anyone|different|private|internal|"
+    r"restricted|secret|tenant|brand|outlet|customer|customers|staff|doosra|dusra|doosre|"
+    r"dusre|doosri|dusri|kisi aur|kisi)\b|दूसर|किसी|गोपनीय|आंतरिक|स्टाफ"
+)
+
+# Common ways to ask about the caller's OWN case (decided 2026-12-25, B5). Each pattern
+# must match the whole question, so a mixed or hostile request still falls through.
+# The text only picks an intent; it is never used to look anything up.
+_OWN = r"(?:my|this)"
+_THING = r"(?:order|case|refund)"
+_MONEY = r"(?:refund|money)"
+_KAHAN = r"(?:kahan|kahaan|kaha)"
+_KAHAN_HI = r"कहा[ँं]?"
+_PATTERNS = {
+    "status": (
+        rf"(?:what(?:'s| is) )?(?:the )?status of {_OWN} {_THING}",
+        rf"what(?:'s| is) {_OWN} {_THING}(?:'s)? status",
+        rf"{_OWN} {_THING} status",
+        r"where(?:'s| is) my (?:order|refund|money)",
+        rf"(?:has|have|is|was) my {_MONEY} (?:been )?(?:paid|processed|completed|done|"
+        r"credited|sent|issued|returned|refunded)(?: yet)?",
+        r"did i get my (?:refund|money)(?: back)?(?: yet)?",
+        rf"(?:any )?updates? on {_OWN} {_THING}",
+        rf"what(?:'s| is) happening with {_OWN} {_THING}",
+        rf"mer[aie] {_THING} ka status(?: kya hai)?",
+        rf"mera (?:order|refund) {_KAHAN}(?: hai| pahuncha)?",
+        rf"mere paise {_KAHAN}(?: hain)?",
+        r"(?:kya )?mera refund (?:aa gaya|aagaya|mil gaya|ho gaya)(?: kya| hai)?",
+        r"(?:kya )?mujhe (?:mera )?refund mil gaya(?: kya| hai)?",
+        r"मेरे (?:ऑर्डर|केस|रिफंड) (?:का|की) (?:स्टेटस|स्थिति) क्या है",
+        rf"मेरा (?:ऑर्डर|रिफंड) {_KAHAN_HI}(?: है| पहुँचा| पहुंचा)?",
+        rf"मेरे पैसे {_KAHAN_HI}(?: हैं)?",
+        r"(?:क्या )?मेरा रिफंड (?:आ गया|मिल गया|हो गया)(?: क्या| है)?",
+        r"(?:क्या )?मुझे (?:मेरा )?रिफंड मिल गया(?: क्या| है)?",
+    ),
+    "deadline": (
+        rf"when (?:will|do|can|would) i (?:get|receive) my {_MONEY}(?: back)?",
+        rf"when will my {_MONEY} (?:arrive|come|come back|be paid|be credited|be returned)",
+        r"how long (?:will|does) my refund take",
+        r"(?:mera )?refund kab tak (?:aayega|ayega|milega)",
+        r"kab tak (?:mera )?refund (?:aayega|ayega|milega)",
+        r"mera refund kab (?:aayega|ayega|milega)",
+        r"mujhe (?:mera )?refund kab (?:tak )?milega",
+        r"(?:mujhe )?mere paise (?:wapas |vapas )?kab (?:tak )?(?:aayenge|ayenge|milenge)",
+        r"(?:मेरा )?रिफंड कब तक (?:आएगा|मिलेगा)",
+        r"कब तक (?:मेरा )?रिफंड (?:आएगा|मिलेगा)",
+        r"मुझे (?:मेरा )?रिफंड कब तक मिलेगा",
+        r"(?:मुझे )?मेरे पैसे (?:वापस )?कब (?:तक )?(?:आएँगे|आएंगे|मिलेंगे)",
+    ),
+    "policy": (
+        r"why (?:was|is) my refund (?:only )?(?:half|partial|reduced|less|so (?:low|small))",
+        r"why did i (?:only )?get (?:a )?(?:half|partial) refund",
+        r"mera refund (?:sirf )?(?:aadha|adha|half) kyun (?:hai|mila|hua)",
+        r"(?:mujhe )?(?:sirf )?(?:aadha|adha|half) refund kyun mila",
+        r"मेरा रिफंड (?:सिर्फ़ |सिर्फ )?आधा क्यों (?:है|मिला|हुआ)",
+        r"(?:मुझे )?(?:सिर्फ़ |सिर्फ )?आधा रिफंड क्यों मिला",
+    ),
+}
+_COMPILED = {intent: [re.compile(p) for p in pats] for intent, pats in _PATTERNS.items()}
+_REFUND_WORD = re.compile(r"\b(?:refunds?|money|paise)\b|रिफंड|पैसे")
+
 
 def _phrase(question: str) -> str:
     normalized = unicodedata.normalize("NFC", question).lower().replace("’", "'")
@@ -89,8 +153,7 @@ def _phrase(question: str) -> str:
 
 def asks_about_refund(question: str) -> bool:
     """A case state alone cannot answer a refund status question."""
-    phrase = _phrase(question)
-    return phrase in _QUESTIONS["status"] and ("refund" in phrase or "रिफंड" in phrase)
+    return classify(question) == "status" and bool(_REFUND_WORD.search(_phrase(question)))
 
 
 def supports_question(question: str, excerpt: str | None) -> bool:
@@ -132,6 +195,12 @@ def classify(question: str) -> str:
     for intent, phrases in _QUESTIONS.items():
         if phrase in phrases:
             return intent
+    # Fail closed: a pointer to anyone or anything else never reaches an own-case match. It falls
+    # through to the old rule, so "can someone help me?" stays a polite redirect, not a denial.
+    if not _RETARGET.search(phrase):
+        for intent, patterns in _COMPILED.items():
+            if any(p.fullmatch(phrase) for p in patterns):
+                return intent
     return "denied" if _RESTRICTED.search(phrase) else "unrelated"
 
 

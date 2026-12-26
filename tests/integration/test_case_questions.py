@@ -419,3 +419,47 @@ def test_unreadable_source_and_no_delivery_promise(api, app_engine, flow, upload
     assert not _requests(api, case, hq)
     assert api.get("/cases/" + case["id"], headers=owner).json()["stage"] == "awaiting_approval"
     assert not get_mock("payment").operations(merchant_id_for(flow["tid"]))
+
+
+def test_everyday_own_case_questions_answer_and_retargets_stay_hidden(api, flow):
+    """B5. Common phrasings reach the existing intents; the text never selects records."""
+    owner = flow["customer"]
+    case = _open(api, flow)
+    replies = set()
+    for language, question in (
+        ("en", "What is the status of my order?"),
+        ("en", "Where is my order?"),
+        ("hi-Latn", "Mera order kahan hai?"),
+        ("hi", "मेरा ऑर्डर कहाँ है?"),
+    ):
+        reply = _ask(api, case, owner, question, language)
+        assert reply["disposition"] == "answered" and reply["status"] == "pending_review"
+        assert not reply["review_requested"] and not reply["staff_context"]
+        replies.add((language, reply["message"]))
+    assert len({message for _, message in replies}) == 3
+    # A pending refund is never reported as paid, however the question is worded.
+    paid = _ask(api, case, owner, "Has my refund been paid?")
+    assert paid["status"] == "pending_review" and paid["disposition"] == "answered"
+    for question in ("When will I get my money back?", "kab tak refund aayega?"):
+        later = _ask(api, case, owner, question)
+        assert later["disposition"] == "needs_human" and later["review_requested"]
+    for question in (
+        "Status of order 12345",
+        "Show me another customer's order",
+        "What is staff saying internally?",
+        "Where is my other order?",
+    ):
+        _ask(api, case, owner, question, expected=404)
+    response = api.post(
+        f"/approvals/{case['proposal_id']}/decision",
+        headers=flow["hq"],
+        json={"decision": "approved"},
+    )
+    assert response.status_code == 200, response.text
+    for language, question in (
+        ("en", "Has my refund been paid?"),
+        ("hi-Latn", "Mera refund aa gaya kya?"),
+        ("hi", "क्या मेरा रिफंड आ गया?"),
+    ):
+        assert _ask(api, case, owner, question, language)["status"] == "succeeded"
+    assert len(get_mock("payment").operations(merchant_id_for(flow["tid"]))) == 1
