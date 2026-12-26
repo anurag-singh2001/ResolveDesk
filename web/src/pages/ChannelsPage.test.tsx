@@ -1,7 +1,7 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import type { Channel, ChannelsResponse, Role } from "../api/types";
+import type { Channel, ChannelStatus, ChannelsResponse, Role } from "../api/types";
 import { makeMe, mockFetch, renderApp, seedSession } from "../test/utils";
 import { statusText } from "./ChannelsPage";
 
@@ -71,6 +71,27 @@ describe("channels page", () => {
     open("hq_owner", res([channel({ status: "connected", last_received_at: "2026-12-24T10:00:00Z" })], false));
     expect(await screen.findByText("Connected")).toBeInTheDocument();
     expect(screen.getByText(/Last update/)).toBeInTheDocument();
+  });
+
+  it("shows a simulated card as Simulated, not a live connection, and never Connected", async () => {
+    for (const demo of [true, false]) {
+      const { view } = open("hq_owner", res([channel({ status: "simulated", last_received_at: "2026-12-26T10:00:00Z" }), own], demo));
+      expect(await screen.findByText("Simulated")).toBeInTheDocument();
+      expect(screen.getByTestId("simulated-note")).toHaveTextContent("Receiving simulated events from a test endpoint. Not a live connection.");
+      expect(screen.queryByText("Connected")).toBeNull();
+      expect(document.body.textContent).not.toMatch(/\bConnected\b/);
+      expect(screen.queryByText(/Last update/)).toBeNull();
+      expect(statusText("simulated", demo)).toBe("Simulated");
+      view.unmount();
+    }
+  });
+
+  it("only a server-sent connected status outside demo can say Connected", () => {
+    const all: ChannelStatus[] = ["demo_data", "needs_approval", "available_on_request", "ready_to_set_up", "simulated", "connected"];
+    for (const s of all) {
+      expect(statusText(s, true)).not.toBe("Connected");
+      if (s !== "connected") expect(statusText(s, false)).not.toBe("Connected");
+    }
   });
 
   it("never shows Ready to set up for the demo catalogue's statuses", async () => {

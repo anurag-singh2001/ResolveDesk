@@ -7,6 +7,7 @@ import { errorMessage } from "../api/client";
 import type { ChaosSettings, ClockState, SweepReport } from "../api/types";
 import { Alert, Button, Card, ErrorState, Field, Loading, PageHeader, inputClass } from "../components/ui";
 import { useApi } from "../lib/useApi";
+import { PartnerWebhooksCard } from "./PartnerWebhooksCard";
 
 const RATE_FIELDS = [
   ["timeout_rate", "Timeout rate", "Provider never answers; nothing happened."],
@@ -256,6 +257,8 @@ export function DevPage() {
           </Card>
 
           <ClockCard />
+
+          <PartnerWebhooksCard />
 
           <Card className="p-4 text-sm text-muted-foreground">
             <h2 className="font-montserrat text-sm font-semibold text-foreground">Reset demo</h2>
