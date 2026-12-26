@@ -1,6 +1,6 @@
 # Data dictionary
 
-All 47 mapped tables from `app/core/models.py`. This describes the ORM. Read the migrations for triggers, views, grants, row policies and tables created outside the ORM. No live records are read.
+All 49 mapped tables from `app/core/models.py`. This describes the ORM. Read the migrations for triggers, views, grants, row policies and tables created outside the ORM. No live records are read.
 
 ## action_proposals
 
@@ -513,6 +513,40 @@ All 47 mapped tables from `app/core/models.py`. This describes the ORM. Read the
 | `created_at` | `TIMESTAMP WITH TIME ZONE` | Yes | — |
 | `updated_at` | `TIMESTAMP WITH TIME ZONE` | Yes | — |
 
+
+## partner_endpoints
+
+| Column | PostgreSQL type | Required | References |
+|---|---|---|---|
+| `source_key` | `VARCHAR(32)` | Yes | — |
+| `location_id` | `UUID` | Yes | `locations.id` |
+| `label` | `VARCHAR(80)` | Yes | — |
+| `disabled_at` | `TIMESTAMP WITH TIME ZONE` | No | — |
+| `id` | `UUID` | Primary key | — |
+| `tenant_id` | `UUID` | Yes | `locations.tenant_id` |
+| `created_at` | `TIMESTAMP WITH TIME ZONE` | Yes | — |
+| `updated_at` | `TIMESTAMP WITH TIME ZONE` | Yes | — |
+
+- `(tenant_id, location_id)` → `locations (tenant_id, id)`
+
+## partner_events
+
+| Column | PostgreSQL type | Required | References |
+|---|---|---|---|
+| `endpoint_id` | `UUID` | Yes | `partner_endpoints.id` |
+| `event_id` | `VARCHAR(80)` | No | — |
+| `type` | `VARCHAR(32)` | No | — |
+| `status` | `VARCHAR(16)` | Yes | — |
+| `reason` | `VARCHAR(40)` | No | — |
+| `order_ref` | `VARCHAR(64)` | No | — |
+| `received_at` | `TIMESTAMP WITH TIME ZONE` | Yes | — |
+| `summary` | `JSONB` | Yes | — |
+| `id` | `UUID` | Primary key | — |
+| `tenant_id` | `UUID` | Yes | `partner_endpoints.tenant_id` |
+| `created_at` | `TIMESTAMP WITH TIME ZONE` | Yes | — |
+| `updated_at` | `TIMESTAMP WITH TIME ZONE` | Yes | — |
+
+- `(tenant_id, endpoint_id)` → `partner_endpoints (tenant_id, id)`
 
 ## payments
 

@@ -37,6 +37,8 @@ The upload path relies on local model files. For a 503 during indexing, check ca
 | `uv run python -m scripts.seed all --no-history` | Skips replacing history but still writes configuration and policy data. |
 | `make demo-refresh` | Before a demo, adds simulated orders from the newest history order up to today (at most 45 days, `RCT` order numbers) and six delivery-app orders (`AGG-`) for the demo customers. Development only, refuses with `CI` set, additive and idempotent: it never updates or deletes a row. Prints the growth repeat-rate reading for each planted location. |
 | `APP_ENV=dev uv run python -m scripts.seed_missing_item_orders` | Adds synthetic `DMISS-` orders with one item short to each tenant, for scenarios that need a refund awaiting a person. Development only and idempotent. Creates no cases or money movement. |
+| `make partner-endpoints` | Adds one simulated partner webhook endpoint per webhook-capable delivery-app source for each tenant, at the tenant's first location (`scripts/seed_partner_endpoints.py`, S24). Development only, refuses with `CI` set, needs `MAINT_DATABASE_URL` because the app role may only read endpoints. Additive and idempotent. Stores no secret. |
+| `uv run python -m scripts.simulate_partner --scenario all` | Terminal demo of the simulated partner webhooks (`scripts/simulate_partner.py`, dev only). It signs in as a demo HQ owner against a local API, reads the endpoints and their dev-only secrets, then signs and posts scenarios to `/webhooks/partners/{source}` over HTTP. `all` runs this story: a new order, a late delivery, a complaint, a replay (duplicate), and a bad signature (rejected). |
 | `make sweep` | Runs pending work against the configured application database. This can change case state. |
 | `make demo-check` | Read-only demo preflight (`scripts/demo_check.py`). Reads each tenant in a `READ ONLY` transaction as the app role, always rolled back, and prints PASS/WARN/FAIL rows with fix hints: freshness, unused late and missing-item orders for the demo customers (delivery-app orders excluded, listed apart), fair-use room, the repeat-rate growth signal for tenants with the `growth` flag on (WARN when no location is flagged, N/A when off), stuck cases and payments, database role, chaos and clock, LLM configuration. Prints counts only and no keys. `ARGS=--probe` calls each LLM provider once with a synthetic prompt. Exit code 1 on any FAIL. |
 
@@ -45,6 +47,10 @@ Vertical-pack settings are read from the `vertical_packs` table, so a new pack s
 ### Channel requests block removing a user
 
 A "we use this" channel request (`channel_requests`, S23.C2) keeps a foreign key to the HQ user who sent it, and the app role cannot delete requests. A user who sent one therefore cannot be removed from the tenant folder (the loader's delete fails on the key) until the maintenance role clears that user's request rows for the tenant. The audit events stay. Clear only rows the platform owner has already handled.
+
+### Simulated partner webhooks
+
+Migration 0042 adds `partner_endpoints`, `partner_events` and the `partner_endpoint_lookup` function. Apply it and run `make partner-endpoints` before the demo. The receiver and the admin simulator are mounted only when `APP_ENV` is dev or test, so every path returns 404 anywhere else. Signing secrets are derived from `JWT_SECRET`. Changing that secret changes every endpoint secret, so a terminal demo must read the endpoints again. The `replay_last` scenario remembers the last body in process memory only. After an API restart it answers 409 until another event is sent. To stop an endpoint, the maintenance role sets `disabled_at`. A disabled endpoint is treated as unknown and gets the uniform 401.
 
 ## Background work and retention
 

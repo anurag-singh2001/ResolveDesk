@@ -1,6 +1,6 @@
 # HTTP endpoints
 
-All 116 OpenAPI operations in the test configuration. Availability depends on environment, feature flags and permissions. Admin demo endpoints are development and test only. Platform routes require separate setup. Use the API server's `/docs` for parameters and response models.
+All 120 OpenAPI operations in the test configuration. Availability depends on environment, feature flags and permissions. Admin demo endpoints are development and test only. Platform routes require separate setup. Use the API server's `/docs` for parameters and response models.
 
 ## Service
 
@@ -16,6 +16,9 @@ All 116 OpenAPI operations in the test configuration. Availability depends on en
 | `POST` | `/admin/chaos` | Post Chaos |
 | `GET` | `/admin/clock` | Get Sim Clock |
 | `POST` | `/admin/clock` | Post Sim Clock |
+| `GET` | `/admin/partner-endpoints` | List Partner Endpoints |
+| `GET` | `/admin/partner-events` | List Partner Events |
+| `POST` | `/admin/partner-sim/send` | Simulate Partner Send |
 | `POST` | `/admin/sweep` | Post Sweep |
 
 ## approvals
@@ -134,6 +137,12 @@ All 116 OpenAPI operations in the test configuration. Availability depends on en
 |---|---|---|
 | `GET` | `/orders` | List Orders |
 | `GET` | `/orders/{order_id}` | Get Order |
+
+## partner webhooks (simulated)
+
+| Method | Path | Operation |
+|---|---|---|
+| `POST` | `/webhooks/partners/{source_key}` | Receive Partner Event |
 
 ## platform
 
