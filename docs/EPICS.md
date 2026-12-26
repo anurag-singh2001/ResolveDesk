@@ -59,6 +59,7 @@ Definition of Done (all must hold before `[x]`):
 | 22 | 2026-12-26 → 2026-12-31 · 38 SP | Carryovers and v3 release: clean-clone check, regression, benchmark follow-ups, uplift pack reload, cleanup, S12/S13 close-out; release merge to main on 31 Dec; see docs/sprints/sprint-22.md |
 | 23 | Closed 2026-12-26 · 28 SP | HQ home and Channels: 28 SP verified (S23.H5 closed 26 Dec with the B11/B12 recording). Released to main (0ab4af0); see docs/sprints/sprint-23.md |
 | 24 | Closed 2026-12-26 · 9 SP | Simulated delivery-partner webhooks: 9 SP verified. Released to main (0ab4af0); see docs/sprints/sprint-24.md |
+| 25 | Active from 2026-12-27 · 42 SP | UI polish: shared foundation, approval queue and approval page; see docs/sprints/sprint-25.md |
 
 ---
 
@@ -346,3 +347,16 @@ The owner confirmed PDF scope and own-case customer access on 2026-12-13. The in
 - [x] S24.5 Demo panel "Partner webhooks (simulated)" (2 SP) — Done-when: source picker, scenarios, results, last 20 events, order link, 390 px light and dark, browser check [verified 26 Dec, c2431cd, 756585c, b6a2d2a: web 443 tests, B13 (s24_b13_partner_webhooks_demo.gif)]
 - [x] S24.6 Terminal script `scripts/simulate_partner.py` (1 SP) — Done-when: signs and posts over HTTP, `--scenario all` story [verified 26 Dec, e4bc15b: unit tests and a run for both tenants on the demo DB]
 - [x] S24.7 Docs, B13 walkthrough, safety review (1 SP) — Done-when: handbook, owner guide, DECISIONS, work log, run-sheet step, safety review clean [verified 26 Dec, 684ab22, 9cbce37, 756585c, 177420e: docs/demo/demo-run-sheet.md step present, docs check passes]
+
+## Sprint 25 · UI polish: foundation and approvals -- approved 27 Dec 2026 (full text in docs/sprints/sprint-25.md)
+- [ ] S25.0 axe in a real browser (2 SP, ui-builder) — Done-when: runs on a page in both themes, reports contrast, absent from the production build
+- [ ] S25.1 Arriving on a page, with page transitions (5 SP, ui-builder) — Done-when: title, heading focus, scroll top and restore, full return address, offline reload keeps the session
+- [ ] S25.2 Tokens and contrast (3 SP, ui-builder) — Done-when: measured ratios meet the minimums in both themes
+- [ ] S25.3a Loading and refresh (5 SP, ui-builder) — Done-when: skeletons, Updating, offline sign, old content kept, layout shift 0.1 or less
+- [ ] S25.3b Shared empty states and section errors (3 SP, ui-builder) — Done-when: one failed section offers Try again and never takes down the page
+- [ ] S25.4 Buttons, fields and confirm panels (5 SP, ui-builder) — Done-when: pressed and busy styles, linked errors, Escape and focus return
+- [ ] S25.5 Safe actions and low-risk optimistic updates (5 SP, ui-builder, safety review) — Done-when: unknown is not failed, re-read before retry, no automatic resend
+- [ ] S25.6 Filters in the address (3 SP, ui-builder) — Done-when: survive Back and refresh, Clear filters
+- [ ] S25.7 Approval queue polish (3 SP, ui-builder) — Done-when: all queue states, filters survive Back, refresh keeps the list
+- [ ] S25.8 Approval page polish (5 SP, ui-builder, safety review) — Done-when: queued is not sent, waiting for the customer is not already decided, owner reviews screenshots
+- [ ] S27.3 Manual spend saved once (3 SP, builder, safety review) — Done-when: a repeated save returns the first entry; any migration and rollback tested on a copy first

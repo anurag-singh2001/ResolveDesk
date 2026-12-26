@@ -47,6 +47,7 @@ v1 is complete (Sprints 0-6 closed, merged to main at cf6a861, CI green). The ow
 | 22 | 2026-12-26 → 2026-12-31 | [Carryovers and v3 release](sprints/sprint-22.md); merge to main 31 Dec | E20 | 38 |
 | 23 | Closed 2026-12-26 | [HQ home and Channels](sprints/sprint-23.md) (HQ modules step 1) | HQ spec | 28 |
 | 24 | Closed 2026-12-26 | [Simulated delivery-partner webhooks](sprints/sprint-24.md) | Owner ask | 9 |
+| 25 | Active from 2026-12-27 | [UI polish: foundation and approvals](sprints/sprint-25.md); Sprints 26 (32 SP) and 27 (25 SP) follow | E19 | 42 |
 
 See the [Sprint 15 onward roadmap](sprints/sprint-15-plus-roadmap.md) for the evaluation, tracing and dashboard sequence.
 
