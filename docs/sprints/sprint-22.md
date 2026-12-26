@@ -639,3 +639,23 @@ The owner decided on 25 December not to wait for 29 December: run the full suite
 | safety-reviewer (sonnet) | S22 and demo builds reviews | not applicable | not applicable | Raised low and one medium; fixes above; missed: no data | not applicable | D1-D5 verdicts written in this file |
 | eval-runner (haiku) | S22.3 smoke-v1 rounds | no data | no data | not applicable | no default change | `core-v1` not run |
 | business-analyst (sonnet) | Readiness review, launch kit, model research | not applicable | no data | not applicable | not applicable | Contact placeholder open |
+
+## Closing evidence · 26 December 2026 (on v4, main 8b53de0, demo database)
+
+The checks that were done in code but never recorded were run on the v4 code against the demo database.
+
+| Story | Evidence | Result |
+| --- | --- | --- |
+| S22.D1 | Approval cards for both businesses (₹230 refund on DMISS-003 at the outlets business; ₹34.50 refund at the kitchen, from a missing-item report made for this check) | channel, expiry rule, the customer's status text and plain check labels shown; nothing approved or rejected |
+| S22.4, S22.D4 | Switch-remedy form, opened and cancelled | "Between ₹10.00 and ₹264.00" for the ₹230 refund (15%), and "Between ₹10.00 and ₹37.00" for ₹34.50 (10%, rounded down). No ₹230 kitchen case exists in demo data; ₹253 for ₹230 is asserted by the unit tests |
+| S22.D2 | `demo_check` | PASS/WARN/FAIL rows per business, read-only, no secrets: 9 pass, 6 warn, 2 fail (BrewCo has no unused late order; Riya at fair use 4/3). Exit 1 by design when a FAIL row exists |
+| S22.D3 | `/dashboard` as both HQ owners and a franchisee | ops view with n on every rate; the franchisee sees only Baner and Viman Nagar |
+| S22.D5 | repeat `demo-refresh`; a missing-item report on Zomato order AGG-002 | delivery-app orders 0 added, 6 already present per business; no refund offered (case passed to staff); customer and staff pages show "Zomato (delivery app: Zomato handles refunds for this order)" |
+| S22.D7 | `?client=1` and `?client=0` | demo accounts, developer docs link and Demo controls hidden, then restored |
+| S22.D8 | `demo_check` | a growth-signal row for each business |
+
+Found: the order list showed "Ordered on Ondc" for ONDC orders. Fixed in `web/src/lib/format.ts` (`channelLabel`), with a test.
+
+Recordings (browser download folder): `S22-D1-D3-D4-D5-D7-browser-checks.gif`, `S23-B11-home-B12-channels.gif`.
+
+Demo data added by these checks: one pending ₹34.50 refund approval (DMISS-003, kitchen) and one case passed to staff on AGG-002. Both are left for a person to decide.

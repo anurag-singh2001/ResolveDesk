@@ -12,6 +12,8 @@ const CHANNEL_NAMES: Record<string, string> = {
   pos: "In store",
   pickup_app: "Pickup app",
   delivery_app: "Own delivery app",
+  // An acronym: capitalising the first letter would give "Ondc".
+  ondc: "ONDC",
 };
 
 /** Where an order was placed, for people: "In store", "Swiggy". Null when unknown. */

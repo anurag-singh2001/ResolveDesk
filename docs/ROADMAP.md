@@ -70,7 +70,7 @@ See the [Sprint 15 onward roadmap](sprints/sprint-15-plus-roadmap.md) for the ev
 | 20 | 33 | 33 | Closed 25 Dec after green final DB checks (integration 219, isolation 385, chaos 4). |
 | 21 | 26 | 26 | Closed 25 Dec. Decision: no default model change; live free-tier runs partial. |
 | 22 | 38 (70 with in-sprint additions) | 20 (interim) | Review 25 Dec: S22.2a-c, S22.5, S22.7-S22.9 ticked. S22.1c waits on the full batch run. S20.0b and S21.1e were already ticked on 0178716 and are not counted again. |
-| 23 | 28 | 27 | Closed 26 Dec, released to main (0ab4af0). Open: S23.H5 (1 SP), no B11 or B12 GIF. |
+| 23 | 28 | 28 | Closed 26 Dec, released to main (0ab4af0) and tagged v4. S23.H5 closed the same day with the B11/B12 recording. |
 | 24 | 9 | 9 | Closed 26 Dec, released to main (0ab4af0). Added and built the same day; SP split assigned at review. |
 
 Capacity assumption: about 40 SP per 2-day sprint with 2-3 parallel builders. Revise from actual velocity after Sprint 7.

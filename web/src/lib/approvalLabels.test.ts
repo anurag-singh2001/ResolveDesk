@@ -32,6 +32,7 @@ describe("approval labels", () => {
     expect(orderSourceLabel("delivery_app")).toBe("Own delivery app");
     expect(orderSourceLabel("pos")).toBe("In store");
     expect(orderSourceLabel("zomato")).toBe("Zomato");
+    expect(channelLabel("ondc")).toBe("ONDC"); // an acronym, not "Ondc"
     expect(orderSourceLabel("new_channel")).toBe(channelLabel("new_channel"));
     expect(orderSourceLabel(null)).toBeNull();
   });

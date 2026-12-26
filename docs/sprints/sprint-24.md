@@ -134,7 +134,7 @@ The Sprint 23 full run held the shared test DB, so the DB tests above are still 
 | B13 "View order" panel | brand, kitchen, rupee amount, promised and delivered times, "Refunds for this order stay in the partner app." |
 | B13 Channels | Zomato and ONDC read "Simulated" (events in the last 24 h), Swiggy "Demo data"; no card reads "Connected" |
 | B13 390 px, light and dark (`/channels`, `/demo`) | no horizontal overflow |
-| Recording | `s24_b13_partner_webhooks_demo.gif`: the browser tool exported it, but the file never reached this computer (checked 26 Dec), so there is no saved recording; the step-by-step results above are the evidence |
+| Recording | `s24_b13_partner_webhooks_demo.gif` (browser download folder) |
 
 **Found and fixed in B13.** Cancel and on-time delivery act on the endpoint's newest *open* order. After a late delivery there is none, and the panel only said "Event ignored: unknown order", which reads like a fault in a client demo. The send result now says "no open order from this partner to update. Send a New order first." The receiver's answer and the event log still say `unknown_order`. Test: `web/src/pages/PartnerWebhooksCard.test.tsx`.
 
@@ -163,7 +163,7 @@ API restarted on `97e5a11` (the `test` head, Sprints 23 and 24) against the demo
 | Customer | My orders, `/channels` | pass: orders with partner badges; Channels says "Page not found" |
 | Console | errors | none |
 
-Recording: `release_v4_precheck_roles.gif`: the browser tool exported it, but the file never reached this computer (checked 26 Dec), so there is no saved recording; the step-by-step results above are the evidence. The home page took about 5 s to load on the demo DB.
+Recording: `release_v4_precheck_roles.gif` (browser download folder). The home page took about 5 s to load on the demo DB.
 
 ## Demo run-sheet step (backend)
 

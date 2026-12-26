@@ -1,6 +1,6 @@
 # Sprint 23 · HQ home and Channels (HQ modules, step 1)
 
-**Status: done, released to main (0ab4af0) on 26 December 2026 · 27 of 28 SP verified (S23.H5 open) · approved by the owner on 25 December 2026**
+**Status: done, released to main (0ab4af0) on 26 December 2026 · 28 of 28 SP verified (S23.H5 closed 26 December with the B11/B12 recording) · approved by the owner on 25 December 2026**
 
 **Goal** — Give the HQ and franchisee owners one page that answers "what needs me today?", and a Channels page that says honestly which systems ResolveDesk can work with. Demo data only; no real integration.
 
@@ -84,7 +84,7 @@ Evidence: full batch run on `08d5610` (5,051 passed, 1 test-list failure, rechec
 | S23.C1 | 3 | Done | 0fe9aa9, ff8a364; `test_channels.py`, B12 |
 | S23.C2 | 3 | Done | 0fe9aa9, ff8a364, a691c76; migration 0041, integration and isolation tests |
 | S23.C3 | 3 | Done | 63ce342, 1a385a0 (B12), `ChannelsPage.test.tsx` |
-| S23.H5 | 1 | Open `[~]` | Docs, B11, B12 and safety review done. The done-when also asks for GIFs: none is recorded for B11 or B12. The later role-check recording `release_v4_precheck_roles.gif` never reached disk either, so no recording exists; a re-record with a working download is needed, or the owner accepts the written browser records. |
+| S23.H5 | 1 | Done `[x]` | Docs, B11, B12 and safety review done; B11/B12 recorded on 26 Dec as `S23-B11-home-B12-channels.gif` (home in both themes, Channels, franchisee scope). |
 
 ## Retro
 
