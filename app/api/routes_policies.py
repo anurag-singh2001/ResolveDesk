@@ -489,6 +489,29 @@ def review_policy(
     )
 
 
+def _upload_id(ctx: TenantContext, key: uuid.UUID) -> uuid.UUID:
+    """One upload form is one document id, so the primary key refuses a second draft. The person
+    and tenant are part of it: nobody can reach, or block, another person's upload."""
+    return uuid.uuid5(key, f"policy-upload:{ctx.tenant_id}:{ctx.user_id}")
+
+
+# Before /policies/{doc_key}/{section}, which would otherwise answer for this address.
+@router.get("/policies/uploads/{key}")
+def sent_policy_upload(
+    key: uuid.UUID,
+    response: Response,
+    ctx: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(tenant_db),
+) -> ManagedPolicyOut:
+    """Did the caller's own upload with this key arrive? The page asks after a lost answer."""
+    _require_hq(ctx)
+    response.headers["Cache-Control"] = "private, no-store"
+    doc = db.get(PolicyDocument, _upload_id(ctx, key))
+    if doc is None or doc.purged_at is not None:  # purged: only a tombstone is left
+        raise not_found()
+    return _managed_docs(db, [doc])[0]
+
+
 @router.get("/policies/{doc_key}/{section}")
 def get_policy_section(
     doc_key: str,
@@ -549,12 +572,6 @@ def policy_scopes(
     )
 
 
-def _upload_id(ctx: TenantContext, key: uuid.UUID) -> uuid.UUID:
-    """One upload form is one document id, so the primary key refuses a second draft. The person
-    and tenant are part of it: nobody can reach, or block, another person's upload."""
-    return uuid.uuid5(key, f"policy-upload:{ctx.tenant_id}:{ctx.user_id}")
-
-
 def _repeat_upload(db: Session, doc: PolicyDocument, sent: PolicyDocument) -> ManagedPolicyOut:
     """The first draft again, or 409 when this form already saved something else."""
     fields = ("title", "topic", "version", "brand_id", "location_id",
@@ -563,22 +580,6 @@ def _repeat_upload(db: Session, doc: PolicyDocument, sent: PolicyDocument) -> Ma
         raise HTTPException(
             status.HTTP_409_CONFLICT, "This form already saved a document with other details."
         )
-    return _managed_docs(db, [doc])[0]
-
-
-@router.get("/policies/uploads/{key}")
-def sent_policy_upload(
-    key: uuid.UUID,
-    response: Response,
-    ctx: TenantContext = Depends(get_tenant_context),
-    db: Session = Depends(tenant_db),
-) -> ManagedPolicyOut:
-    """Did the caller's own upload with this key arrive? The page asks after a lost answer."""
-    _require_hq(ctx)
-    response.headers["Cache-Control"] = "private, no-store"
-    doc = db.get(PolicyDocument, _upload_id(ctx, key))
-    if doc is None or doc.purged_at is not None:  # purged: only a tombstone is left
-        raise not_found()
     return _managed_docs(db, [doc])[0]
 
 
