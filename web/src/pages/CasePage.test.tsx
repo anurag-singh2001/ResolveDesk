@@ -361,8 +361,14 @@ describe("case page", () => {
     const { calls } = setup("hq_owner", stuck);
     renderApp("/cases/c-1");
     const button = await screen.findByRole("button", { name: "Run the AI again" });
-    await userEvent.setup().click(button);
-    expect(await screen.findByRole("status")).toHaveTextContent("The AI is running again");
+    const user = userEvent.setup();
+    await user.click(button);
+    expect(screen.getByRole("alertdialog")).toHaveTextContent(/small voucher can be approved automatically/);
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+    await user.click(screen.getByRole("button", { name: "Run the AI again" }));
+    await user.click(screen.getByRole("button", { name: "Yes, run the AI" }));
+    expect(await screen.findByText(/The AI is running again/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Run the AI again" })).not.toBeInTheDocument();
     expect(calls.filter((c) => c.method === "POST" && c.path === "/cases/c-1/rerun-ai")).toHaveLength(1);
   });
@@ -418,8 +424,10 @@ describe("staff: run the AI again after a lost answer", () => {
     });
     renderApp("/cases/c-1");
     const button = await screen.findByRole("button", { name: "Run the AI again" });
+    const user = userEvent.setup();
+    await user.click(button);
     now = { ...stuck, ...after };
-    await userEvent.setup().click(button);
+    await user.click(screen.getByRole("button", { name: "Yes, run the AI" }));
     return () => calls.filter((c) => c.method === "POST");
   }
 

@@ -96,6 +96,25 @@ describe("report a problem", () => {
     expect(second.idempotency_key).not.toBe(first.idempotency_key);
   });
 
+  it("never chooses a remedy for the customer", async () => {
+    const option = (code: string, title: string) => ({ code, kind: "voucher", title, summary: `${title}.`, amount_paise: 100, approval: "team", timing: "Later." });
+    const { user, posts, fill } = setup({
+      post: { status: 201, body: kase },
+      options: { body: { choice_required: true, options: [option("voucher", "Voucher"), option("refund", "Refund")] } },
+    });
+    await user.selectOptions(await screen.findByLabelText("What went wrong?"), "wrong_item");
+    const radios = await screen.findAllByRole("radio");
+    expect(radios.some((r) => (r as HTMLInputElement).checked)).toBe(false);
+    await fill();
+    expect(await screen.findByText("Choose how you would like this settled.")).toBeInTheDocument();
+    expect(radios[0]).toHaveFocus();
+    expect(posts()).toHaveLength(0);
+    await user.click(screen.getByLabelText(/Refund/));
+    await user.click(screen.getByRole("button", { name: "Submit report" }));
+    expect(await screen.findByText(kase.message)).toBeInTheDocument();
+    expect(posts()[0].remedy_choice).toBe("refund");
+  });
+
   it("says when the choices could not be loaded, and still lets the report go", async () => {
     const { fill } = setup({ post: { status: 201, body: kase }, options: { status: 503 } });
     await screen.findByLabelText("What went wrong?");

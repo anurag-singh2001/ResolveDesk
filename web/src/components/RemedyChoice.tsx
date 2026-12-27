@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { ApiError } from "../api/client";
 import { api } from "../api/endpoints";
 import type { RemedyOption } from "../api/types";
@@ -13,15 +13,18 @@ export function RemedyChoice({
   value,
   onChange,
   disabled = false,
+  error,
 }: {
   options: RemedyOption[];
   value: string;
   onChange: (code: string) => void;
   disabled?: boolean;
+  error?: string;
 }) {
+  const errorId = useId();
   if (options.length < 2) return null; // a single option is not a choice
   return (
-    <fieldset className="space-y-2" disabled={disabled}>
+    <fieldset className="space-y-2" disabled={disabled} aria-describedby={error ? errorId : undefined}>
       <legend className="text-sm font-medium text-foreground">How would you like this settled?</legend>
       {options.map((o) => (
         <label
@@ -43,6 +46,7 @@ export function RemedyChoice({
           </span>
         </label>
       ))}
+      {error && <p id={errorId} className="text-body text-red-700 dark:text-red-400">{error}</p>}
     </fieldset>
   );
 }

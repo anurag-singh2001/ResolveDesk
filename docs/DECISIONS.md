@@ -9,6 +9,11 @@ Format:
 - Why:
 - Alternative rejected:
 
+## 2026-12-27 · S26.1 and S26.4: ask before an AI run; no preselected remedy
+- Decision: "Run the AI again" asks first. "Report a problem" preselects no remedy; when there are two, the customer must pick one.
+- Why: a run can end in an automatically approved voucher, and a preselected voucher was stored as the customer's own choice. Owner agreed on 27 December.
+- Alternative rejected: keeping the voucher preselected (one click less, but not a real choice).
+
 ## 2026-12-27 · S26.3 to S26.5: customer sends and PDF uploads count once
 - Decision: a customer's report and reply carry a request key kept in the existing `ticket_messages.idempotency_key`, bound to a digest of what was sent; no migration. An upload's document id is derived from tenant, person and key. Each has a read-only "did it arrive?" lookup, so a page never guesses from titles or lists. Erasure and retention clear the customer's keys. A saved remedy choice is returned as `chosen`, and nothing is preselected on the case page before one is saved.
 - Why: hard rules 5 and 7. A lost answer looked like a failure and invited a second send, and the first option looked chosen when it was not.

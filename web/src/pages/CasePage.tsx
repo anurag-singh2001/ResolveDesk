@@ -12,6 +12,7 @@ import { CasePolicyGuidance } from "../components/CasePolicyGuidance";
 import { CaseQuestions } from "../components/CaseQuestions";
 import { QuestionReview } from "../components/QuestionReviews";
 import { ActionNote, busyWords } from "../components/ActionNote";
+import { ConfirmPanel } from "../components/ConfirmPanel";
 import { DecideCase, MOVED_ON } from "../components/DecideCase";
 import { StageStepper } from "../components/StageStepper";
 import { CustomerMessages, OrderCard } from "../components/OrderCard";
@@ -155,6 +156,7 @@ function RerunAi({ caseId, onStarted }: { caseId: string; onStarted: () => void 
     guarded: true, // the server starts one run at a time
   });
   const { status } = rerun;
+  const [asking, setAsking] = useState(false);
   const started = useRef<HTMLParagraphElement>(null);
   useFocusWhenLost(started, status === "succeeded");
   useEffect(() => {
@@ -174,7 +176,22 @@ function RerunAi({ caseId, onStarted }: { caseId: string; onStarted: () => void 
       ) : (
         <div className="mt-3 space-y-3">
           <ActionNote action={rerun} />
-          <Button variant="outline" loading={rerun.busy} busyLabel={status === "checking" ? "Checking…" : "Starting…"} onClick={() => void (status === "unknown" ? rerun.recheck() : rerun.start())}>
+          {asking && (
+            <ConfirmPanel
+              title="Run the AI on this case again?"
+              confirmLabel="Yes, run the AI"
+              onCancel={() => setAsking(false)}
+              onConfirm={() => {
+                setAsking(false);
+                rerun.reset();
+                void rerun.start();
+              }}
+              returnFocusRef={started}
+            >
+              It may suggest a remedy. A refund always waits for a person, but a small voucher can be approved automatically if your rules allow it.
+            </ConfirmPanel>
+          )}
+          <Button variant="outline" disabled={asking} loading={rerun.busy} busyLabel={status === "checking" ? "Checking…" : "Starting…"} onClick={() => (status === "unknown" ? void rerun.recheck() : setAsking(true))}>
             {status === "unknown" ? "Check again" : "Run the AI again"}
           </Button>
         </div>

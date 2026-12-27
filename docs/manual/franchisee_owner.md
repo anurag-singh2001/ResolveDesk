@@ -80,7 +80,7 @@ If the proposed remedy is not the fair one (say a voucher where a partial refund
 
 ## Asking the customer first
 
-**Working on a case without a mistake.** Picking a category changes nothing until you press **Save category**. Proposing a remedy and closing a case each ask you to confirm. If a message, proposal or close gets no answer, the page reads the case first and tells you what it found; **Check again** only looks, it never sends. A message sent again from the same box reaches the customer once.
+**Working on a case without a mistake.** Picking a category changes nothing until you press **Save category**. Proposing a remedy, closing a case and **Run the AI again** each ask you to confirm: a run can suggest a small voucher that your rules approve automatically. If a message, proposal or close gets no answer, the page reads the case first and tells you what it found; **Check again** only looks, it never sends. A message sent again from the same box reaches the customer once.
 
 When you want the customer's view before anything is decided, click **Ask the customer** (outline button, under your decision). Read the policy cited above first. Review the voucher and refund amounts allowed for this order. You can lower either amount. A refund may cover the whole order if the rules allow it. Click **Review question** and confirm with **Yes, ask the customer** (**Cancel** is selected first).
 

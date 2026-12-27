@@ -56,7 +56,7 @@ The unread count belongs to this account in this browser. Another device or clea
    such as *Voucher* or *Ask for a refund*. Each choice shows what you would get, worked out for your order, and
    how long it usually takes: "Usually instant" or "After a team member approves it". Pick one. If only
    one remedy is possible, no list is shown. Your choice never changes the limits: the amount is always
-   set by our rules, and a refund is a request that a team member decides on (the voucher is the default; the refund choice is not shown on orders you placed through a delivery app such as Swiggy or Zomato, because that app refunds those). If the option you picked
+   set by our rules, and a refund is a request that a team member decides on (nothing is chosen for you; the refund choice is not shown on orders you placed through a delivery app such as Swiggy or Zomato, because that app refunds those). If the option you picked
    cannot be given any more, we use another that is allowed and note it. If you did not pick a category yet
    (*Not sure*), the same list may appear on the case page while we are still looking at your report.
 5. Under **Tell us what happened**, describe the problem in your own words.

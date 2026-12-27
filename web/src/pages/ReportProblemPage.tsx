@@ -27,13 +27,14 @@ export function ReportProblemPage() {
   const [category, setCategory] = useState("");
   const [message, setMessage] = useState("");
   const [remedy, setRemedy] = useState("");
-  const [errors, setErrors] = useState<{ category?: string; message?: string }>({});
+  const [errors, setErrors] = useState<{ category?: string; message?: string; remedy?: string }>({});
   const { formRef, focusInvalid } = useInvalidFocus();
   // Options depend on the order and the category; the server computes amounts and timing.
   const asks = Boolean(category && category !== FREE_TEXT && orderId);
   const choices = useApi(() => (asks ? api.orderRemedyOptions(orderId, category) : Promise.resolve(null)), [orderId, category]);
   const options = choices.data?.choice_required ? choices.data.options : [];
-  useEffect(() => setRemedy(choices.data?.choice_required ? (choices.data.options[0]?.code ?? "") : ""), [choices.data]);
+  // Nothing is chosen for the customer: a preselected remedy would be sent as their own choice.
+  useEffect(() => setRemedy(""), [choices.data]);
 
   // Kept until the server has answered, even if the words change: the first send may still land.
   const key = useRef(newKey());
@@ -86,8 +87,14 @@ export function ReportProblemPage() {
     const wrong = {
       category: category ? undefined : "Choose what went wrong.",
       message: message.trim() ? undefined : "Tell us what happened.",
+      remedy: options.length > 1 && !remedy ? "Choose how you would like this settled." : undefined,
     };
     setErrors(wrong);
+    // The choices sit between the two fields, so go to the first problem in reading order.
+    if (wrong.remedy && !wrong.category) {
+      formRef.current?.querySelector<HTMLInputElement>('input[name="remedy_choice"]')?.focus();
+      return;
+    }
     if (wrong.category || wrong.message) return focusInvalid();
     sending.reset();
     setEarlier(null);
@@ -130,7 +137,11 @@ export function ReportProblemPage() {
           {choices.error != null && (
             <ErrorState error={choices.error} title="We couldn't load your choices for this problem. You can still send the report." onRetry={choices.reload} />
           )}
-          <RemedyChoice options={options} value={remedy} onChange={setRemedy} disabled={locked} />
+          <RemedyChoice options={options} value={remedy} disabled={locked} error={errors.remedy}
+            onChange={(code) => {
+              setRemedy(code);
+              setErrors((was) => ({ ...was, remedy: undefined }));
+            }} />
           <Field label="Tell us what happened" htmlFor="message" error={errors.message} hint={`${message.length}/${MAX_LEN}`}>
             <textarea
               id="message"
@@ -164,7 +175,7 @@ export function ReportProblemPage() {
             <Link to={`/orders/${o.id}`} className="inline-flex h-8 items-center rounded-md px-2.5 text-sm font-medium text-muted-foreground transition-colors duration-200 hover:bg-muted hover:text-foreground">
               Cancel
             </Link>
-            <Button type="submit" loading={sending.busy} busyLabel={busyWords(status)}>
+            <Button type="submit" disabled={choices.loading && !unknown} loading={sending.busy} busyLabel={busyWords(status)}>
               {unknown ? "Check again" : "Submit report"}
             </Button>
           </div>
