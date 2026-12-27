@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { Button, ChartLegend, ErrorState, Field, focusFirstInvalid, inputClass, useInvalidFocus } from "./ui";
+import { Button, ChartLegend, ErrorState, Field, ScrollRegion, focusFirstInvalid, inputClass, useInvalidFocus } from "./ui";
 
 describe("<Button>", () => {
   it("holds room for the busy label while idle, without adding it to the name", () => {
@@ -143,5 +143,17 @@ describe("<ChartLegend>", () => {
     const item = screen.getByText("Refunds");
     expect(item).not.toHaveAttribute("style");
     expect(item.firstElementChild).toHaveAttribute("aria-hidden", "true");
+  });
+});
+
+describe("<ScrollRegion>", () => {
+  it("is a named keyboard stop only while there is something to scroll", () => {
+    const wide = vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(100);
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(100);
+    const { rerender } = render(<ScrollRegion label="Orders table"><p>Fits</p></ScrollRegion>);
+    expect(screen.queryByRole("region")).not.toBeInTheDocument();
+    wide.mockReturnValue(400);
+    rerender(<ScrollRegion label="Orders table"><p>Wide</p></ScrollRegion>);
+    expect(screen.getByRole("region", { name: "Orders table" })).toHaveAttribute("tabindex", "0");
   });
 });

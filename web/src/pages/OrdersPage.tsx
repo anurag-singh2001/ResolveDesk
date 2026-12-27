@@ -3,29 +3,40 @@ import { api } from "../api/endpoints";
 import type { Order } from "../api/types";
 import { ChannelBadge, OrderStatusBadge } from "../components/badges";
 import { OrderCaseUpdates, OrderUpdatesNotice } from "../components/OrderCaseUpdates";
-import { Card, EmptyState, ErrorState, Loading, PageHeader } from "../components/ui";
+import { useCustomerUpdates } from "../components/CustomerUpdates";
+import { SkeletonCard, SkeletonGroup, Updating } from "../components/states";
+import { Card, EmptyState, ErrorState, PageHeader } from "../components/ui";
 import { formatDateTime } from "../lib/format";
 import { formatPaise } from "../lib/money";
 import { useApi } from "../lib/useApi";
+import { useHeadingAfterRetry } from "../lib/usePageArrival";
 
 export function placeLine(o: Pick<Order, "brand_name" | "location_name">): string {
   return [o.brand_name, o.location_name].filter(Boolean).join(" · ");
 }
 
 export function OrdersPage() {
-  const { data, error, loading, reload } = useApi(() => api.orders(50), []);
+  const { data, error, loading, refreshing, refreshError, reload } = useApi(() => api.orders(50), []);
+  // Orders wait for the case updates drawn inside them, so no card grows after it is on screen.
+  const { loading: updatesLoading } = useCustomerUpdates();
+  useHeadingAfterRetry({ loading: loading || updatesLoading, error });
 
   return (
     <>
       <PageHeader title="My orders" subtitle="Pick an order to see what was delivered, or"
         highlight="report a problem in one step" />
       <OrderUpdatesNotice />
-      {loading ? (
-        <Loading label="Loading your orders…" />
+      {!error && data && <Updating active={refreshing} error={refreshError} onRetry={reload} />}
+      {loading || (updatesLoading && !error) ? (
+        <SkeletonGroup label="Loading your orders…" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {Array.from({ length: 6 }, (_, i) => (
+            <SkeletonCard key={i} lines={2} className="h-36" />
+          ))}
+        </SkeletonGroup>
       ) : error ? (
         <ErrorState error={error} onRetry={reload} />
       ) : !data || data.length === 0 ? (
-        <EmptyState title="No orders yet">When you place an order it will show up here.</EmptyState>
+        <EmptyState level={2} title="No orders yet">When you place an order it will show up here.</EmptyState>
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {data.map((o) => (

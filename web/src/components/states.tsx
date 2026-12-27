@@ -193,6 +193,8 @@ export interface SectionProps<T> {
   isEmpty?: (data: T) => boolean;
   /** What this section holds, for "We couldn't load ___.", e.g. "the case history". */
   what?: string;
+  /** False when the page has one "Updating" line for all its sections. A failed re-read still shows. */
+  sign?: boolean;
   children: (data: T) => ReactNode;
 }
 
@@ -200,7 +202,7 @@ const nothing = (data: unknown) => data == null || (Array.isArray(data) && data.
 
 /** One part of a page that loads by itself: skeleton, error with "Try again", empty, or content with
  * its refresh line. "Try again" only re-reads. */
-export function Section<T>({ state, skeleton, empty, isEmpty = nothing, what = "this", children }: SectionProps<T>) {
+export function Section<T>({ state, skeleton, empty, isEmpty = nothing, what = "this", sign = true, children }: SectionProps<T>) {
   const { data, error, loading, refreshing, refreshError, reload } = state;
   const box = useRef<HTMLDivElement>(null);
   const retried = useRef(false);
@@ -227,7 +229,7 @@ export function Section<T>({ state, skeleton, empty, isEmpty = nothing, what = "
   else {
     body = (
       <>
-        <Updating active={refreshing} error={refreshError} onRetry={retry} />
+        {(sign || refreshError != null) && <Updating active={refreshing} error={refreshError} onRetry={retry} />}
         <SectionBoundary title={title} reload={reload}>
           {empty !== undefined && isEmpty(data as T) ? empty : <Content data={data as T} render={children} />}
         </SectionBoundary>

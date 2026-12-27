@@ -1,5 +1,6 @@
 """Case lifecycle for the no-LLM path: open -> propose -> (auto)approve -> execute -> verify."""
 
+import hashlib
 import uuid
 from datetime import datetime
 
@@ -53,6 +54,59 @@ class NotAwaitingInfo(CaseError):
     code = "not_awaiting_info"
 
 
+class AlreadySent(CaseError):
+    """The same send again (a second click, or a retry after a lost answer): nothing is stored."""
+
+    code = "already_sent"
+
+    def __init__(self, case: Case):
+        super().__init__("already sent")
+        self.case = case
+
+
+class SentMismatch(CaseError):
+    code = "sent_mismatch"
+
+
+def _send_prefix(user_id: uuid.UUID, key: str) -> str:
+    return f"customer:{user_id}:{key}:"
+
+
+def _send_key(user_id: uuid.UUID, key: str | None, *content: object) -> str | None:
+    """What is stored on the message: the key bound to what was sent (as staff replies do)."""
+    if key is None:
+        return None
+    digest = hashlib.sha256(repr(content).encode()).hexdigest()[:16]
+    return _send_prefix(user_id, key) + digest
+
+
+def find_sent(session: Session, ctx: TenantContext, key: str) -> tuple[Case, str] | None:
+    """The case this customer's own send with `key` landed on, and the stored key. A report and a
+    reply share one key space, so one lookup answers "did it arrive?" for both."""
+    row = session.execute(
+        select(Case, TicketMessage.idempotency_key)
+        .join(Ticket, Ticket.case_id == Case.id)
+        .join(TicketMessage, TicketMessage.ticket_id == Ticket.id)
+        .where(
+            TicketMessage.author == "customer",
+            TicketMessage.idempotency_key.startswith(
+                _send_prefix(ctx.user_id, key), autoescape=True
+            ),
+        )
+        .limit(1)
+    ).first()
+    return (row[0], row[1]) if row is not None else None
+
+
+def _refuse_repeat(session: Session, ctx: TenantContext, key: str | None, stored: str | None):
+    """Call under the lock that serialises the send, so a repeat sees the first one."""
+    if key is None or (found := find_sent(session, ctx, key)) is None:
+        return
+    if found[1] != stored:
+        raise SentMismatch("this was already sent with different details")
+    raise AlreadySent(found[0])
+
+
 def open_case(
     session: Session,
     ctx: TenantContext,
@@ -62,11 +116,14 @@ def open_case(
     message: str,
     now: datetime,
     remedy_choice: str | None = None,
+    idempotency_key: str | None = None,
 ) -> tuple[Case, uuid.UUID | None]:
     """A customer opens a case on one of THEIR orders. Returns (case, proposal id or None).
 
     The order id comes from the request, so ownership is checked server-side through the
     caller's own customer record (hard rule 8): anything else looks like "not found".
+    A repeat with the same idempotency_key raises AlreadySent with the first case, even if that
+    case has closed since; without it, a late retry would open a second one.
     """
     if ctx.role != "customer":
         raise CaseNotFound("only customers open cases")
@@ -80,6 +137,9 @@ def open_case(
     )
     if order is None:
         raise CaseNotFound("order not found")
+    # Before the choice is checked: the first send may have used up the options.
+    sent_key = _send_key(ctx.user_id, idempotency_key, order.id, category, message, remedy_choice)
+    _refuse_repeat(session, ctx, idempotency_key, sent_key)
     if remedy_choice is not None:  # an option the rule offers for this order, else 422
         check_choice(session, order, category, remedy_choice)
     # Lock order everywhere: case (if any) before customer (approvals.decide, auto_decide,
@@ -126,6 +186,7 @@ def open_case(
                         author="customer",
                         body=message,
                         sent_at=now,
+                        idempotency_key=sent_key,
                     )
                 )
         return existing, None
@@ -168,6 +229,7 @@ def open_case(
             author="customer",
             body=message,
             sent_at=now,
+            idempotency_key=sent_key,
         )
     )
     audit.record(
@@ -206,18 +268,26 @@ def open_case(
 
 
 def add_reply(
-    session: Session, ctx: TenantContext, case: Case, message: str, now: datetime
+    session: Session,
+    ctx: TenantContext,
+    case: Case,
+    message: str,
+    now: datetime,
+    idempotency_key: str | None = None,
 ) -> None:
     """The customer answers the question a case is waiting on: keep their words on the case's
     ticket (the graph re-reads the whole conversation when it resumes) and note it in the audit
     trail. The caller has already checked the case is theirs. The row lock makes the status check
-    race-free; the graph's own resume claim makes a double submit continue the thread once."""
+    race-free; the graph's own resume claim makes a double submit continue the thread once.
+    A repeat with the same idempotency_key raises AlreadySent, whatever the case's status is now."""
     # Case before customer: the graph's propose step locks in that order too.
     locked = session.scalar(select(Case).where(Case.id == case.id).with_for_update())
     try:
         lock_customer(session, Customer.id == case.customer_id, ctx.user_id)
     except CaseNotFound:
         raise NotAwaitingInfo("this account has been erased") from None
+    sent_key = _send_key(ctx.user_id, idempotency_key, case.id, message)
+    _refuse_repeat(session, ctx, idempotency_key, sent_key)
     if locked is None or locked.status != "awaiting_info":
         raise NotAwaitingInfo("this case is not waiting for more information")
     ticket_id = session.scalar(select(Ticket.id).where(Ticket.case_id == case.id))
@@ -231,6 +301,7 @@ def add_reply(
             author="customer",
             body=message,
             sent_at=now,
+            idempotency_key=sent_key,
         )
     )
     # No message text in the audit payload: the words live on the ticket only.

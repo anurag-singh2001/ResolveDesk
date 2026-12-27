@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   Bar,
@@ -11,12 +12,16 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { ApiError } from "../api/client";
 import { api } from "../api/endpoints";
 import type { MetricGroup, MetricPoint, MetricsResponse } from "../api/types";
-import { Card, ChartLegend, EmptyState, ErrorState, Loading, PageHeader, cx, numClass, tableClass, tableWrapClass, tdClass, thClass } from "../components/ui";
+import { Section, Skeleton, SkeletonCard, SkeletonGroup, SkeletonRows, Updating, useDelayed } from "../components/states";
+import { Card, ChartLegend, EmptyState, ErrorState, PageHeader, ScrollRegion, cx, numClass, tableClass, tdClass, thClass } from "../components/ui";
 import { DEFAULT_MIN_SAMPLE, NO_DATA, NO_ORDERS, bucketLabel, bucketRateText, formatBp, formatBpShort, formatMinutes, hasActivity, plottedRate, timezoneLabel, totalsOf } from "../lib/dashboard";
 import { formatPaise, formatPaiseShort } from "../lib/money";
 import { useApi } from "../lib/useApi";
+import { useHeadingAfterRetry } from "../lib/usePageArrival";
+import type { AsyncState } from "../lib/useApi";
 import { OpsPanel } from "./OpsPanel";
 
 const PERIODS = [7, 14, 30, 90, 180, 366];
@@ -147,6 +152,7 @@ function ChartCard({ def, rows, floor }: { def: ChartDef; rows: Row[]; floor: nu
       key="t"
       cursor={{ stroke: "var(--border)" }}
       contentStyle={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 8, color: "var(--foreground)", fontSize: 12 }}
+      itemStyle={{ color: "var(--foreground)" }}
       formatter={(v: unknown, name: string, item: { dataKey?: unknown; payload?: Row }) => {
         const s = def.series.find((x) => x.key === item?.dataKey);
         if (s?.nKey && item.payload) return [cellText(def, s, item.payload, floor), name];
@@ -211,8 +217,8 @@ function ChartCard({ def, rows, floor }: { def: ChartDef; rows: Row[]; floor: nu
       </div>
       {def.series.length > 1 && <ChartLegend items={def.series} />}
       <details className="mt-2 text-xs" data-testid={`table-${def.id}`}>
-        <summary className="cursor-pointer text-muted-foreground hover:text-foreground">Table view</summary>
-        <div className={cx(tableWrapClass, "mt-2 max-h-64 overflow-y-auto")}>
+        <summary className="cursor-pointer py-1 text-muted-foreground hover:text-foreground">Table view</summary>
+        <ScrollRegion label={`${def.title} table`} className="mt-2 max-h-64 overflow-y-auto">
           <table className={tableClass}>
             <caption className="sr-only">{def.title} by period</caption>
             <thead>
@@ -234,7 +240,7 @@ function ChartCard({ def, rows, floor }: { def: ChartDef; rows: Row[]; floor: nu
               ))}
             </tbody>
           </table>
-        </div>
+        </ScrollRegion>
       </details>
     </Card>
   );
@@ -249,7 +255,7 @@ function Segmented<T extends string>({ label, value, options, onChange }: { labe
           type="button"
           aria-pressed={o.value === value}
           onClick={() => onChange(o.value)}
-          className={cx("h-8 rounded px-3 text-sm font-medium transition-colors", o.value === value ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}
+          className={cx("h-10 rounded px-3 text-sm font-medium transition-colors sm:h-8", o.value === value ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}
         >
           {o.text}
         </button>
@@ -263,7 +269,7 @@ function BreakdownTable({ title, groups, onPick }: { title: string; groups: Metr
   return (
     <section aria-label={title}>
       <h2 className="mb-2 text-sm font-semibold text-foreground">{title}</h2>
-      <div className={tableWrapClass}>
+      <ScrollRegion label={`${title} table`}>
         <table className={tableClass}>
           <caption className="sr-only">{title}, totals for the period</caption>
           <thead>
@@ -282,7 +288,7 @@ function BreakdownTable({ title, groups, onPick }: { title: string; groups: Metr
                 <tr key={g.id ?? g.name} className="hover:bg-muted">
                   <th scope="row" className={`${tdClass} text-left font-medium`}>
                     {g.id && groups.length > 1 ? (
-                      <button type="button" className="text-left underline-offset-2 hover:underline" onClick={() => onPick(g)}>
+                      <button type="button" className="min-h-6 min-w-6 text-left underline underline-offset-2 hover:text-brand" onClick={() => onPick(g)}>
                         {g.name}
                       </button>
                     ) : (
@@ -298,10 +304,137 @@ function BreakdownTable({ title, groups, onPick }: { title: string; groups: Metr
             })}
           </tbody>
         </table>
-      </div>
+      </ScrollRegion>
     </section>
   );
 }
+
+/** In the shape and size of the figures, so nothing moves when they arrive. */
+function DashboardSkeleton() {
+  return (
+    <SkeletonGroup label="Loading dashboard…">
+      <div className="space-y-6">
+        <Skeleton className="h-4 w-80" />
+        <SkeletonCard lines={8} className="h-[44rem] sm:h-[32rem] lg:h-96" />
+        <SkeletonCard lines={4} className="h-48" />
+        <SkeletonCard lines={6} className="h-72" />
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          {Array.from({ length: 8 }, (_, i) => (
+            <SkeletonCard key={i} lines={2} className="h-80" />
+          ))}
+        </div>
+      </div>
+    </SkeletonGroup>
+  );
+}
+
+interface Scope {
+  granularity: "day" | "week";
+  days: number;
+  brandId?: string;
+  locationId?: string;
+}
+
+/** The figures for one scope. Keyed by brand and location: figures may stay on screen while another
+ * period loads, but never under another outlet's name. */
+function Figures({ granularity, days, brandId, locationId, locationName, onPickBrand, onPickLocation }: Scope & {
+  locationName: string;
+  onPickBrand: (g: MetricGroup) => void;
+  onPickLocation: (g: MetricGroup) => void;
+}) {
+  const deps = [granularity, days];
+  const keep = { keepPrevious: true };
+  const q = { granularity, days, location_id: locationId, brand_id: brandId } as const;
+  const main = useApi(async () => ({ days, res: await api.metrics({ ...q, group_by: "none" }) }), deps, keep);
+  const byLocation = useApi(() => (locationId ? Promise.resolve(undefined) : api.metrics({ ...q, group_by: "location" })), deps, keep);
+  const byBrand = useApi(() => (locationId || brandId ? Promise.resolve(undefined) : api.metrics({ ...q, group_by: "brand" })), deps, keep);
+
+  // The three answers change on screen together: one period throughout, and one move at most. One
+  // that takes much longer than the others stops holding them back.
+  const live = { main, byLocation, byBrand };
+  const settling = [main, byLocation, byBrand].some((s) => s.loading || s.refreshing);
+  const late = useDelayed(settling, 3000);
+  const shown = useRef(live);
+  if (!settling || late) shown.current = live;
+  const view = shown.current;
+
+  useHeadingAfterRetry({ loading: view.main.loading, error: view.main.error });
+  const res = view.main.data?.res;
+  const all = () => Promise.all([main.reload(), byLocation.reload(), byBrand.reload()]);
+  // Nothing loaded at all: one message for the page, not the same one three times.
+  if (view.main.error != null && !view.byLocation.data && !view.byBrand.data && !view.byLocation.loading && !view.byBrand.loading) {
+    const denied = view.main.error instanceof ApiError && [403, 404].includes(view.main.error.status);
+    return <ErrorState title="We couldn't load the dashboard." error={view.main.error} onRetry={denied ? undefined : all} />;
+  }
+
+  const empty = res !== undefined && !hasActivity(res);
+  const floor = res?.min_sample ?? DEFAULT_MIN_SAMPLE;
+  const total = res?.groups[0];
+  return (
+    <>
+      {!view.main.loading && <Updating active={settling} />}
+      {res && (
+        <p className="mb-4 text-xs text-muted-foreground" data-testid="dashboard-meta">
+          {res.start} to {res.end} · Times in {timezoneLabel(res.timezone)} · Decision SLA {res.decision_sla_minutes} min
+        </p>
+      )}
+      <div className="space-y-6">
+        <Section
+          state={view.main}
+          sign={false}
+          what="the main figures"
+          skeleton={<DashboardSkeleton />}
+          isEmpty={() => empty}
+          empty={<EmptyState level={2} title={NO_ORDERS}>Try a longer range, or another location.</EmptyState>}
+        >
+          {(m) =>
+            total && (
+              <OpsPanel
+                total={total.summary}
+                rows={locationId ? [{ ...total, name: locationName }] : (view.byLocation.data?.groups ?? [])}
+                days={m.days}
+                slaMinutes={m.res.decision_sla_minutes}
+                rowsNote={
+                  view.byLocation.error != null
+                    ? "Couldn't load the per-location breakdown."
+                    : view.byLocation.loading
+                      ? "Loading locations…"
+                      : null
+                }
+                onRetryRows={view.byLocation.error != null ? byLocation.reload : undefined}
+              />
+            )
+          }
+        </Section>
+        {!view.main.loading && !empty && (
+          <>
+            <Breakdown title="By brand" what="the figures by brand" state={view.byBrand} onPick={onPickBrand} />
+            <Breakdown title="By location" what="the figures by location" state={view.byLocation} onPick={onPickLocation} />
+          </>
+        )}
+        {res && !empty && (
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            {chartsFor(res).map((def) => (
+              <ChartCard key={def.id} def={def} rows={rowsOf(total?.points ?? [], res.granularity, floor)} floor={floor} />
+            ))}
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
+function Breakdown({ title, what, state, onPick }: { title: string; what: string; state: AsyncState<MetricsResponse | undefined>; onPick: (g: MetricGroup) => void }) {
+  // Not asked for at this level, or nothing to break down.
+  if (!state.loading && state.error == null && !state.data?.groups.length) return null;
+  return (
+    <Section state={state} sign={false} what={what} skeleton={<SkeletonRows rows={3} rowClassName="h-12" label={`Loading ${what}…`} />}>
+      {(d) => <BreakdownTable title={title} groups={d?.groups ?? []} onPick={onPick} />}
+    </Section>
+  );
+}
+
+const crumbClass = "min-h-6 min-w-6 break-words text-left underline underline-offset-2 hover:text-foreground";
 
 export function DashboardPage() {
   const [params, setParams] = useSearchParams();
@@ -317,24 +450,25 @@ export function DashboardPage() {
   const brandName = params.get("bname") ?? "Brand";
   const locationName = params.get("lname") ?? "Location";
 
-  const set = (changes: Record<string, string | null>) => {
+  // Back undoes a drill-down, but does not step through every period tried.
+  const set = (changes: Record<string, string | null>, replace = false) => {
     const next = new URLSearchParams(params);
     for (const [k, v] of Object.entries(changes)) {
       if (v === null) next.delete(k);
       else next.set(k, v);
     }
-    setParams(next);
+    setParams(next, { replace });
   };
 
-  const deps = [granularity, days, brandId, locationId];
-  const q = { granularity, days, location_id: locationId, brand_id: brandId } as const;
-  const main = useApi(() => api.metrics({ ...q, group_by: "none" }), deps);
-  const byLocation = useApi(() => (locationId ? Promise.resolve(undefined) : api.metrics({ ...q, group_by: "location" })), deps);
-  const byBrand = useApi(() => (locationId || brandId ? Promise.resolve(undefined) : api.metrics({ ...q, group_by: "brand" })), deps);
-
-  const res = main.data;
-  const series = res?.groups[0]?.points ?? [];
-  const drilled = Boolean(brandId || locationId);
+  const scope = JSON.stringify([brandId, locationId]);
+  const crumbs = useRef<HTMLElement>(null);
+  const lastScope = useRef(scope);
+  // The button that changed the scope is gone with it, so its focus moves to where you are now.
+  useEffect(() => {
+    if (lastScope.current === scope) return;
+    lastScope.current = scope;
+    if (!document.activeElement || document.activeElement === document.body) crumbs.current?.focus();
+  }, [scope]);
 
   return (
     <div className="viz-root">
@@ -343,14 +477,14 @@ export function DashboardPage() {
         subtitle="Cases, remedies, decisions and orders for the locations in your scope. Read-only."
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Segmented label="Granularity" value={granularity} options={[{ value: "day", text: "Day" }, { value: "week", text: "Week" }]} onChange={(v) => set({ g: v === defaultGranularity ? null : v })} />
+            <Segmented label="Granularity" value={granularity} options={[{ value: "day", text: "Day" }, { value: "week", text: "Week" }]} onChange={(v) => set({ g: v === defaultGranularity ? null : v }, true)} />
             <label className="flex items-center gap-2 text-sm text-muted-foreground">
               <span>Period</span>
               <select
                 aria-label="Period"
                 value={days}
-                onChange={(e) => set({ days: e.target.value === "30" ? null : e.target.value })}
-                className="h-9 rounded-md border border-input bg-background px-2 text-sm text-foreground"
+                onChange={(e) => set({ days: e.target.value === "30" ? null : e.target.value }, true)}
+                className="h-11 rounded-md border border-input bg-background px-2 text-sm text-foreground sm:h-9"
               >
                 {PERIODS.map((d) => (
                   <option key={d} value={d}>Last {d} days</option>
@@ -360,77 +494,41 @@ export function DashboardPage() {
           </div>
         }
       />
-      <div className="mb-4 space-y-1">
-        <nav aria-label="Drill-down" className="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
-          {drilled ? (
-            <button type="button" className="hover:text-foreground hover:underline" onClick={() => set({ brand: null, bname: null, location: null, lname: null })}>
-              All in scope
-            </button>
-          ) : (
-            <span className="text-foreground">All in scope</span>
-          )}
-          {brandId && (
-            <>
-              <span aria-hidden="true">/</span>
-              {locationId ? (
-                <button type="button" className="hover:text-foreground hover:underline" onClick={() => set({ location: null, lname: null })}>{brandName}</button>
-              ) : (
-                <span className="text-foreground">{brandName}</span>
-              )}
-            </>
-          )}
-          {locationId && (
-            <>
-              <span aria-hidden="true">/</span>
-              <span className="text-foreground">{locationName}</span>
-            </>
-          )}
-        </nav>
-        {res && (
-          <p className="text-xs text-muted-foreground" data-testid="dashboard-meta">
-            {res.start} to {res.end} · Times in {timezoneLabel(res.timezone)} · Decision SLA {res.decision_sla_minutes} min
-          </p>
+      <nav ref={crumbs} tabIndex={-1} aria-label="Drill-down" className="mb-1 flex min-h-6 flex-wrap items-center gap-1.5 text-sm text-muted-foreground [overflow-wrap:anywhere]">
+        {brandId || locationId ? (
+          <button type="button" className={crumbClass} onClick={() => set({ brand: null, bname: null, location: null, lname: null })}>
+            All in scope
+          </button>
+        ) : (
+          <span className="text-foreground">All in scope</span>
         )}
-      </div>
-
-      {main.loading ? (
-        <Loading label="Loading dashboard…" />
-      ) : main.error ? (
-        <ErrorState error={main.error} onRetry={main.reload} />
-      ) : !res || !hasActivity(res) ? (
-        <EmptyState title={NO_ORDERS}>Try a longer range, or another location.</EmptyState>
-      ) : (
-        <div className="space-y-6">
-          {res.groups[0] && (
-            <OpsPanel
-              total={res.groups[0].summary}
-              rows={locationId ? [{ ...res.groups[0], name: locationName }] : (byLocation.data?.groups ?? [])}
-              days={days}
-              slaMinutes={res.decision_sla_minutes}
-              rowsNote={
-                locationId
-                  ? null
-                  : byLocation.error
-                    ? "Couldn't load the per-location breakdown. Refresh to try again."
-                    : byLocation.loading
-                      ? "Loading locations…"
-                      : null
-              }
-            />
-          )}
-          {byBrand.data && byBrand.data.groups.length > 0 && (
-            <BreakdownTable title="By brand" groups={byBrand.data.groups} onPick={(g) => g.id && set({ brand: g.id, bname: g.name, location: null, lname: null })} />
-          )}
-          {byLocation.data && byLocation.data.groups.length > 0 && (
-            <BreakdownTable title="By location" groups={byLocation.data.groups} onPick={(g) => g.id && set({ location: g.id, lname: g.name })} />
-          )}
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            {chartsFor(res).map((def) => (
-              <ChartCard key={def.id} def={def} rows={rowsOf(series, res.granularity, res.min_sample ?? DEFAULT_MIN_SAMPLE)} floor={res.min_sample ?? DEFAULT_MIN_SAMPLE} />
-            ))}
-          </div>
-        </div>
-      )}
+        {brandId && (
+          <>
+            <span aria-hidden="true">/</span>
+            {locationId ? (
+              <button type="button" className={crumbClass} onClick={() => set({ location: null, lname: null })}>{brandName}</button>
+            ) : (
+              <span className="text-foreground">{brandName}</span>
+            )}
+          </>
+        )}
+        {locationId && (
+          <>
+            <span aria-hidden="true">/</span>
+            <span className="text-foreground">{locationName}</span>
+          </>
+        )}
+      </nav>
+      <Figures
+        key={scope}
+        granularity={granularity}
+        days={days}
+        brandId={brandId}
+        locationId={locationId}
+        locationName={locationName}
+        onPickBrand={(b) => b.id && set({ brand: b.id, bname: b.name, location: null, lname: null })}
+        onPickLocation={(l) => l.id && set({ location: l.id, lname: l.name })}
+      />
     </div>
   );
 }

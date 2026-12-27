@@ -1,6 +1,6 @@
 # HTTP endpoints
 
-All 120 OpenAPI operations in the test configuration. Availability depends on environment, feature flags and permissions. Admin demo endpoints are development and test only. Platform routes require separate setup. Use the API server's `/docs` for parameters and response models.
+All 122 OpenAPI operations in the test configuration. Availability depends on environment, feature flags and permissions. Admin demo endpoints are development and test only. Platform routes require separate setup. Use the API server's `/docs` for parameters and response models.
 
 ## Service
 
@@ -67,6 +67,7 @@ All 120 OpenAPI operations in the test configuration. Availability depends on en
 | `GET` | `/cases/{case_id}/staff-remedy-options` | Get Remedy Options |
 | `POST` | `/cases/{case_id}/staff-reply` | Staff Reply |
 | `GET` | `/cases/{case_id}/timeline` | Get Case Timeline |
+| `GET` | `/customer/sent/{key}` | Customer Sent |
 | `GET` | `/customer/updates` | Customer Updates |
 | `GET` | `/orders/{order_id}/remedy-options` | Order Remedy Options |
 
@@ -182,6 +183,7 @@ All 120 OpenAPI operations in the test configuration. Availability depends on en
 | `GET` | `/policies/rules-summary` | Rules Summary |
 | `GET` | `/policies/scopes` | Policy Scopes |
 | `POST` | `/policies/uploads` | Upload Policy Pdf |
+| `GET` | `/policies/uploads/{key}` | Sent Policy Upload |
 | `PUT` | `/policies/{doc_key}/hold` | Change Pdf Hold |
 | `POST` | `/policies/{doc_key}/publish` | Publish Policy |
 | `GET` | `/policies/{doc_key}/review` | Review Policy |

@@ -71,7 +71,10 @@ Rules live in `.claude/skills/ui-standards/SKILL.md`. Use these before writing a
 | Loading, empty, error, no match, offline | `components/states.tsx` (`Section`, skeletons, `Updating`, `NoMatch`) |
 | A write that matters | `lib/useAction.ts` with a read-only `check`; set `guarded` only when the server refuses duplicates |
 | A low-risk choice | `lib/useOptimistic.ts`; never money, approvals, campaigns, policy, consent or privacy |
+| "Did my send arrive?" | `lib/arrived.ts` with a key lookup (`/customer/sent/{key}`, `/policies/uploads/{key}`); one `newKey()` per form until the server answers |
 | Confirm step | `components/ConfirmPanel.tsx` |
+| Focus after a control goes away | `lib/useFocusWhenLost.ts` |
+| A wide table | `ScrollRegion` in `components/ui.tsx` (a keyboard stop only while it scrolls) |
 | Filters | `lib/useFilters.ts` and `components/FilterBar.tsx`, kept in the address |
 | Title, heading focus, scroll | `lib/usePageArrival.ts`; add the route's title there |
 

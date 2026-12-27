@@ -145,6 +145,8 @@ export const api = {
   policyScopes: () => request<PolicyScopes>("/policies/scopes"),
   uploadPolicyPdf: (form: FormData) =>
     request<ManagedPolicyDoc>("/policies/uploads", { method: "POST", body: form }),
+  /** This person's own upload with this key; 404 when it did not arrive. */
+  sentPolicyUpload: (key: string) => request<ManagedPolicyDoc>(`/policies/uploads/${enc(key)}`),
   reviewPolicy: (id: string) => request<PolicyReview>(`/policies/${enc(id)}/review`),
   publishPolicy: (id: string, body: PolicyPublication, replaces = "") =>
     request<ManagedPolicyDoc>(`/policies/${enc(id)}/publish${replaces ? "?replaces=" + enc(replaces) : ""}`, { method: "POST", body }),
@@ -181,10 +183,12 @@ export const api = {
   caseRemedyOptions: (id: string) => request<RemedyOptions>(`/cases/${enc(id)}/remedy-options`),
   setRemedyChoice: (id: string, option: string) =>
     request<Case>(`/cases/${enc(id)}/remedy-choice`, { method: "PUT", body: { option } }),
-  createCase: (body: { transaction_id: string; category: string | null; message: string; remedy_choice?: string | null }) =>
+  createCase: (body: { transaction_id: string; category: string | null; message: string; remedy_choice?: string | null; idempotency_key: string }) =>
     request<Case>("/cases", { method: "POST", body }),
-  replyToCase: (id: string, message: string) =>
-    request<Case>(`/cases/${enc(id)}/messages`, { method: "POST", body: { message } }),
+  replyToCase: (id: string, message: string, idempotency_key?: string) =>
+    request<Case>(`/cases/${enc(id)}/messages`, { method: "POST", body: { message, idempotency_key } }),
+  /** The case this person's own report or reply with this key landed on; 404 when none did. */
+  customerSent: (key: string) => request<{ case_id: string }>(`/customer/sent/${enc(key)}`),
   rerunAi: (id: string) => request<RerunAiResult>(`/cases/${enc(id)}/rerun-ai`, { method: "POST" }),
   timeline: (id: string) => request<TimelineEntry[]>(`/cases/${enc(id)}/timeline`),
   events: (id: string) => request<AuditEvent[]>(`/cases/${enc(id)}/events`),

@@ -264,3 +264,87 @@ describe("dashboard sample sizes and ops view (S22)", () => {
     expect(within(screen.getByTestId("ops-panel")).queryByText(/%/)).not.toBeInTheDocument();
   });
 });
+
+describe("dashboard sections, filters and drill-down (S26.2)", () => {
+  const user = userEvent.setup();
+  const by = (url: URL) => url.searchParams.get("group_by");
+
+  it("keeps the figures while another period loads, then changes them together", async () => {
+    let release!: () => void;
+    const slow = new Promise<void>((r) => { release = r; });
+    mockMetrics("hq_owner", () => ({ body: response([ALL()]) }));
+    const inner = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).includes("days=90") && String(input).includes("group_by=location")) await slow;
+      return inner(input, init);
+    }) as typeof fetch;
+    renderApp("/dashboard");
+    await screen.findByRole("heading", { name: "Remedy spend" });
+    await user.selectOptions(screen.getByLabelText("Period"), "90");
+    expect(await screen.findByText("Updating…")).toBeInTheDocument();
+    expect(screen.getByTestId("chart-remedy")).toBeInTheDocument();
+    expect(screen.queryByTestId("skeleton")).not.toBeInTheDocument();
+    // Still the old period, so it still says so.
+    expect(screen.getByTestId("ops-panel")).toHaveTextContent("Last 30 days");
+    release();
+    await waitFor(() => expect(screen.getByTestId("ops-panel")).toHaveTextContent("Last 90 days"));
+  });
+
+  it("never shows one outlet's figures under another's name, and moves focus to the drill-down", async () => {
+    let release!: () => void;
+    const slow = new Promise<void>((r) => { release = r; });
+    mockMetrics("hq_owner", (url) => ({ body: by(url) === "none" ? response([ALL()]) : response([A, B]) }));
+    const inner = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).includes("location_id=g-b")) await slow;
+      return inner(input, init);
+    }) as typeof fetch;
+    renderApp("/dashboard");
+    await user.click(within(await screen.findByRole("region", { name: "By location" })).getByRole("button", { name: "Beta" }));
+    const crumbs = screen.getByRole("navigation", { name: "Drill-down" });
+    await waitFor(() => expect(crumbs).toHaveTextContent("Beta"));
+    expect(screen.queryByTestId("ops-panel")).not.toBeInTheDocument();
+    expect(crumbs).toHaveFocus();
+    release();
+    expect(await screen.findByTestId("ops-panel")).toBeInTheDocument();
+  });
+
+  it("fails one section alone and loads it on Try again", async () => {
+    let down = true;
+    mockMetrics("hq_owner", (url) => (by(url) === "brand" && down ? { status: 500 } : { body: response(by(url) === "none" ? [ALL()] : [A, B]) }));
+    renderApp("/dashboard");
+    expect(await screen.findByText("We couldn't load the figures by brand.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Remedy spend" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "By location" })).toBeInTheDocument();
+    down = false;
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("region", { name: "By brand" })).toBeInTheDocument();
+  });
+
+  it("loads the ops rows again from the ops view", async () => {
+    let down = true;
+    mockMetrics("hq_owner", (url) => (by(url) === "location" && down ? { status: 500 } : { body: response(by(url) === "none" ? [ALL()] : [A, B]) }));
+    renderApp("/dashboard");
+    const panel = within(await screen.findByTestId("ops-panel"));
+    down = false;
+    await user.click(panel.getByRole("button", { name: "Try again" }));
+    expect(await panel.findByRole("table")).toBeInTheDocument();
+  });
+
+  it("keeps the breakdowns when the main figures fail", async () => {
+    mockMetrics("hq_owner", (url) => (by(url) === "none" ? { status: 500 } : { body: response([A, B]) }));
+    renderApp("/dashboard");
+    expect(await screen.findByText("We couldn't load the main figures.")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "By location" })).toBeInTheDocument();
+  });
+
+  it("shows one message, with Try again for everything, when nothing loads", async () => {
+    let down = true;
+    mockMetrics("hq_owner", () => (down ? { status: 500 } : { body: response([A, B]) }));
+    renderApp("/dashboard");
+    expect(await screen.findAllByRole("alert")).toHaveLength(1);
+    down = false;
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("heading", { name: "Remedy spend" })).toBeInTheDocument();
+  });
+});

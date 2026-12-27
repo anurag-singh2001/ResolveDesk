@@ -2,6 +2,13 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-27 · Sprint 26 staff and customer screens (branch feature/S26-ui-screens, in progress)
+
+- **Change** — request keys on customer reports, replies and PDF uploads with "did it arrive?" lookups; the saved choice is returned; erasure and retention clear customer message keys. Cases, case page, Dashboard, Segments, Orders, Report a problem, Policies, Privacy, export and Help use the shared states. Category saves on a button; propose, close, revoke and erase ask first. Affected: every role.
+- **Why** — a retry could store a report, reply or draft twice, and pages called a lost answer a failure.
+- **Verification** — see `docs/sprints/sprint-26.md`. No migration.
+- **Next** — integration tests on the test database, browser review fixes, then merge.
+
 ## 2026-12-27 · S25.10 Manual spend saved once (branch feature/S25-ui-polish)
 
 - **Change** — `POST /growth/spend` takes an `idempotency_key`; migration 0043 adds the column and unique index. The form checks the list after a lost answer. Also: the approval page drops "No expiry yet" once decided, and empty states show a document icon. Affected: HQ owners, approvers.

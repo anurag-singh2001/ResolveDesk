@@ -826,3 +826,92 @@ def test_two_refunds_on_one_order_stay_within_the_percent_limit(api, app_engine,
     assert not result.ok and any("earlier refunds" in e for e in result.errors)
     top = action.amount_range(facts)
     assert top is None or top.max_paise == limit - facts.refunded_paise
+
+
+def _report(f, **over) -> dict:
+    return {
+        "transaction_id": str(f["order_id"]),
+        "category": "missing_items",
+        "message": "One item was missing from my order.",
+        "idempotency_key": str(uuid.uuid4()),
+        **over,
+    }
+
+
+def _stored(app_engine, f) -> tuple[int, int]:
+    """Cases on the order, and customer messages on them."""
+    with tenant_session(f["tid"], app_engine) as s:
+        cases = list(s.scalars(select(Case.id).where(Case.transaction_id == f["order_id"])))
+        messages = s.scalar(
+            select(func.count())
+            .select_from(TicketMessage)
+            .join(Ticket, Ticket.id == TicketMessage.ticket_id)
+            .where(Ticket.case_id.in_(cases), TicketMessage.author == "customer")
+        )
+        return len(cases), messages
+
+
+def test_the_same_report_again_is_the_same_case_and_one_message(api, app_engine, flow):
+    f, body = flow, _report(flow)
+    first = api.post("/cases", headers=f["customer"], json=body)
+    again = api.post("/cases", headers=f["customer"], json=body)
+    assert (first.status_code, again.status_code) == (201, 200), again.text
+    assert again.json()["id"] == first.json()["id"]
+    assert _stored(app_engine, f) == (1, 1)
+    sent = api.get(f"/customer/sent/{body['idempotency_key']}", headers=f["customer"])
+    assert sent.status_code == 200 and sent.json() == {"case_id": first.json()["id"]}
+
+
+def test_a_late_retry_does_not_open_a_second_case_after_the_first_is_decided(api, app_engine, flow):
+    f, body = flow, _report(flow)
+    opened = api.post("/cases", headers=f["customer"], json=body).json()
+    with tenant_session(f["tid"], app_engine) as s:
+        s.get(Case, uuid.UUID(opened["id"])).status = "closed"
+    again = api.post("/cases", headers=f["customer"], json=body)
+    assert again.status_code == 200 and again.json()["id"] == opened["id"]
+    assert _stored(app_engine, f) == (1, 1)
+
+
+def test_reports_sent_at_the_same_moment_store_one_message(api, app_engine, flow):
+    f, body = flow, _report(flow)
+    with ThreadPoolExecutor(3) as pool:
+        got = list(
+            pool.map(lambda _: api.post("/cases", headers=f["customer"], json=body), range(3))
+        )
+    assert sorted(r.status_code for r in got) == [200, 200, 201]
+    assert _stored(app_engine, f) == (1, 1)
+
+
+def test_a_key_used_again_for_other_words_is_409(api, app_engine, flow):
+    f, body = flow, _report(flow)
+    assert api.post("/cases", headers=f["customer"], json=body).status_code == 201
+    other = api.post("/cases", headers=f["customer"], json={**body, "message": "Also cold."})
+    assert other.status_code == 409
+    assert _stored(app_engine, f) == (1, 1)
+
+
+def test_a_new_key_adds_to_the_open_case(api, app_engine, flow):
+    f = flow
+    ids = {
+        api.post("/cases", headers=f["customer"], json=_report(f)).json()["id"] for _ in range(2)
+    }
+    assert len(ids) == 1
+    assert _stored(app_engine, f) == (1, 2)
+
+
+def test_only_the_sender_learns_that_a_report_arrived(api, seeded, flow):
+    f, body = flow, _report(flow)
+    assert api.post("/cases", headers=f["customer"], json=body).status_code == 201
+    url = f"/customer/sent/{body['idempotency_key']}"
+    others = [u for u in f["cfg"].users if u.role == "customer" and u.email != f["customer_email"]]
+    for other in others:
+        assert api.get(url, headers=login(api, f["cfg"].slug, other.email)).status_code == 404
+    for cfg in (c for c in seeded.values() if c.slug != f["cfg"].slug):
+        customer = next(u for u in cfg.users if u.role == "customer")
+        assert api.get(url, headers=login(api, cfg.slug, customer.email)).status_code == 404
+    assert api.get(url, headers=f["hq"]).status_code == 403
+    unused = f"/customer/sent/{uuid.uuid4()}"
+    assert api.get(unused, headers=f["customer"]).status_code == 404
+    # A wildcard must not work as "any key".
+    assert api.get("/customer/sent/%25%25%25%25%25%25%25%25", headers=f["customer"]
+                   ).status_code == 422  # fmt: skip

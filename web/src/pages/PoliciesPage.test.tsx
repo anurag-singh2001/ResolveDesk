@@ -1,6 +1,7 @@
 import { fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { api } from "../api/endpoints";
 import type { PdfDeadline, PdfRetention, PolicyDoc, Role, RulesSummary } from "../api/types";
 import { makeMe, mockFetch, renderApp, seedSession } from "../test/utils";
 
@@ -272,6 +273,7 @@ describe("policies page", () => {
       category: "sop", review_token: reviewToken, confirmed_original: true,
     });
     await user.click(await screen.findByRole("button", { name: "Revoke" }));
+    await user.click(screen.getByRole("button", { name: "Revoke document" }));
     await screen.findByText("Returns SOP has been revoked.");
     expect(screen.queryByRole("link", { name: pdf.title })).toBeNull();
     expect(screen.queryByRole("region", { name: pdf.title })).toBeNull();
@@ -355,6 +357,7 @@ describe("policies page", () => {
     expect(await screen.findByText(/upload the original again/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Review draft" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Revoke" }));
+    await user.click(screen.getByRole("button", { name: "Revoke document" }));
     await screen.findByText("Returns SOP has been revoked.");
     expect(calls.some((call) => call.path.endsWith("/review"))).toBe(false);
   });
@@ -452,61 +455,78 @@ describe("policies page", () => {
     expect(rule).toHaveValue("");
   });
 
-  it.each([
-    ["saved", { detail: "bad gateway" }, true, /but "Late policy" is in the list below. Don't upload it again/],
-    ["not in the list", {}, false, /The document is not in the list so far/],
-    ["unreadable", {}, null, /we couldn't load the list to check. It may have been saved/],
-    ["definitely refused", { detail: "PDF indexing failed. No draft was saved. Ask an operator to check the local model." }, false, /^PDF indexing is unavailable/],
-  ] as const)("after an upload with no clear answer, reads the list first: %s", async (_, body, saved, words) => {
-    let sent = false;
+  describe("one upload form is one draft", () => {
     const draft = { ...pdf, doc_key: "late_1", title: "Late policy", version: 1, source_type: "pdf", status: "draft", reviewable: true, page_count: 2, chunk_count: 4 };
-    seedSession();
-    const { calls } = mockFetch({
-      "GET /me": { body: makeMe("hq_owner") },
-      "GET /policies": { body: docs },
-      "GET /policies/rules-summary": { body: rules },
-      "GET /policies/manage": () => (sent && saved === null ? { status: 503 } : { body: sent && saved ? [draft] : [] }),
-      "GET /policies/scopes": { body: { brands: [], locations: [] } },
-      "POST /policies/uploads": () => {
-        sent = true;
-        return { status: 503, body };
-      },
-    });
-    renderApp("/policies");
-    await screen.findByText("No business PDFs uploaded yet");
-    await userEvent.setup().upload(screen.getByLabelText(/^PDF file/), new File(["text"], "p.pdf", { type: "application/pdf" }));
-    fireEvent.change(screen.getByLabelText("Document title"), { target: { value: "Late policy" } });
-    fireEvent.change(screen.getByLabelText("Topic key"), { target: { value: "late" } });
-    fireEvent.submit(screen.getByRole("button", { name: "Upload PDF for review" }).closest("form") as HTMLFormElement);
-    expect(await screen.findByText(words)).toBeInTheDocument();
-    expect(screen.queryByText(/bad gateway|No draft was saved/)).toBeNull();
-    expect(calls.filter((c) => c.method === "POST")).toHaveLength(1);
-  });
+    type Reply = { status?: number; body?: unknown };
 
-  it("does not claim an older PDF is this upload when the list was not current before", async () => {
-    let sent = false;
-    const older = { ...pdf, doc_key: "late_old", title: "Late policy", version: 1, source_type: "pdf", status: "draft", reviewable: true, page_count: 2, chunk_count: 4 };
-    seedSession();
-    mockFetch({
-      "GET /me": { body: makeMe("hq_owner") },
-      "GET /policies": { body: docs },
-      "GET /policies/rules-summary": { body: rules },
-      "GET /policies/manage": () => (sent ? { body: [older] } : { status: 503 }),
-      "GET /policies/scopes": { body: { brands: [], locations: [] } },
-      "POST /policies/uploads": () => {
-        sent = true;
-        return { status: 503, body: {} };
-      },
+    async function send(answers: { post: Reply; read: Reply }) {
+      vi.spyOn(crypto, "randomUUID").mockReturnValue("11111111-2222-4333-8444-555555555555");
+      seedSession();
+      const { calls } = mockFetch({
+        "GET /me": { body: makeMe("hq_owner") },
+        "GET /policies": { body: docs },
+        "GET /policies/rules-summary": { body: rules },
+        "GET /policies/manage": { body: [] },
+        "GET /policies/scopes": { body: { brands: [], locations: [] } },
+        "POST /policies/uploads": () => answers.post,
+        "GET /policies/uploads/11111111-2222-4333-8444-555555555555": () => answers.read,
+      });
+      renderApp("/policies");
+      await screen.findByText("No business PDFs uploaded yet");
+      const user = userEvent.setup();
+      await user.upload(screen.getByLabelText(/^PDF file/), new File(["text"], "p.pdf", { type: "application/pdf" }));
+      fireEvent.change(screen.getByLabelText("Document title"), { target: { value: "Late policy" } });
+      fireEvent.change(screen.getByLabelText("Topic key"), { target: { value: "late" } });
+      const submit = () => fireEvent.submit(screen.getByLabelText("Document title").closest("form") as HTMLFormElement);
+      submit();
+      return { user, submit, posts: () => calls.filter((call) => call.method === "POST").map((call) => call.body as FormData) };
+    }
+
+    it("finds the draft after a lost answer and does not send twice", async () => {
+      const { posts } = await send({ post: { status: 503, body: { detail: "bad gateway" } }, read: { body: draft } });
+      expect(await screen.findByText(/Indexed 2 pages in 4 chunks/)).toBeInTheDocument();
+      expect(screen.queryByText(/bad gateway/)).toBeNull();
+      expect(posts()).toHaveLength(1);
     });
-    renderApp("/policies");
-    await screen.findByRole("heading", { name: "Business PDF policies" });
-    await userEvent.setup().upload(screen.getByLabelText(/^PDF file/), new File(["text"], "p.pdf", { type: "application/pdf" }));
-    fireEvent.change(screen.getByLabelText("Document title"), { target: { value: "Late policy" } });
-    fireEvent.change(screen.getByLabelText("Topic key"), { target: { value: "late" } });
-    fireEvent.submit(screen.getByRole("button", { name: "Upload PDF for review" }).closest("form") as HTMLFormElement);
-    expect(await screen.findByText(/it may be an older upload/)).toBeInTheDocument();
-    expect(screen.queryByText(/Don't upload it again/)).toBeNull();
-    expect(screen.getByLabelText("Document title")).toHaveValue("Late policy");
+
+    it("offers it again with the same key when it did not arrive", async () => {
+      const answers = { post: { status: 503, body: {} } as Reply, read: { status: 404 } as Reply };
+      const { submit, posts } = await send(answers);
+      expect(await screen.findByText(/it will count only once/)).toBeInTheDocument();
+      expect(screen.getByLabelText("Document title")).toHaveValue("Late policy");
+      answers.post = { status: 201, body: draft };
+      submit();
+      expect(await screen.findByText(/Indexed 2 pages in 4 chunks/)).toBeInTheDocument();
+      const [first, second] = posts();
+      expect(second.get("idempotency_key")).toBe(first.get("idempotency_key"));
+    });
+
+    it("only checks while the outcome is unknown", async () => {
+      const answers = { post: { status: 503, body: {} } as Reply, read: { status: 503 } as Reply };
+      const { user, posts } = await send(answers);
+      const check = await screen.findByRole("button", { name: "Check again" });
+      answers.read = { body: draft };
+      await user.click(check);
+      expect(await screen.findByText(/Indexed 2 pages in 4 chunks/)).toBeInTheDocument();
+      expect(posts()).toHaveLength(1);
+    });
+
+    it.each(["published", "revoked"])("does not call a document that is already %s a draft", async (status) => {
+      await send({ post: { status: 503 }, read: { body: { ...draft, status } } });
+      expect(await screen.findByText(new RegExp(`It is already ${status}`))).toBeInTheDocument();
+      expect(screen.queryByText(/not searchable/)).toBeNull();
+    });
+
+    it("says plainly when indexing failed and nothing was saved", async () => {
+      await send({ post: { status: 503, body: { detail: "PDF indexing failed. No draft was saved. Ask an operator to check the local model." } }, read: { status: 404 } });
+      expect(await screen.findByText(/^PDF indexing is unavailable/)).toBeInTheDocument();
+    });
+
+    it("explains when an earlier upload from this form was saved with other details", async () => {
+      await send({ post: { status: 409, body: { detail: "x" } }, read: { body: draft } });
+      expect(await screen.findByText(/already saved with other details/)).toBeInTheDocument();
+      expect(screen.queryByText(/Indexed/)).toBeNull();
+    });
   });
 
   it("shows documents and sections with an anchor per section, without the version, to a customer", async () => {
@@ -620,6 +640,7 @@ describe("a failed re-read after a revoke", () => {
     revoke(["/policies/retention"]);
     expect(await screen.findByText("Legal hold")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Revoke" }));
+    await userEvent.click(screen.getByRole("button", { name: "Revoke document" }));
     expect(await screen.findByText(/PDF deadlines are unavailable/)).toBeInTheDocument();
     expect(screen.queryByText("Legal hold")).not.toBeInTheDocument();
     expect(screen.queryByText(/Cleanup due/)).not.toBeInTheDocument();
@@ -630,9 +651,37 @@ describe("a failed re-read after a revoke", () => {
     revoke(["/policies", "/policies/manage"]);
     expect(await screen.findByRole("link", { name: pdf.title })).toBeInTheDocument();
     await userEvent.click(await screen.findByRole("button", { name: "Revoke" }));
+    await userEvent.click(screen.getByRole("button", { name: "Revoke document" }));
     expect(await screen.findByText(/Could not load uploaded documents/)).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Try again" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: pdf.title })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Revoke" })).not.toBeInTheDocument();
   });
+});
+
+it("keeps the question open and busy while revoking, then puts the answer beside the document", async () => {
+  let answer!: () => void;
+  const { user } = setupReview();
+  vi.spyOn(api, "revokePolicy").mockReturnValue(new Promise((r) => (answer = () => r({} as never))));
+  await user.click(await screen.findByRole("button", { name: "Revoke" }));
+  await user.click(screen.getByRole("button", { name: "Revoke document" }));
+  const panel = screen.getByRole("alertdialog");
+  expect(panel).toHaveAttribute("aria-busy", "true");
+  expect(panel).toHaveTextContent("Sending…");
+  expect(panel).toHaveFocus();
+  answer();
+  const words = await screen.findByText("Returns SOP has been revoked.");
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(document.activeElement).not.toBe(document.body);
+  expect(words.closest(".card-chai")).toHaveTextContent("Returns SOP");
+});
+
+it("asks before it revokes, and Cancel sends nothing", async () => {
+  const { user, calls } = setupReview();
+  await user.click(await screen.findByRole("button", { name: "Revoke" }));
+  expect(screen.getByRole("alertdialog", { name: "Revoke Returns SOP?" })).toBeInTheDocument();
+  expect(screen.getByText(/can't be undone/)).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(calls.some((call) => call.path.endsWith("/revoke"))).toBe(false);
 });

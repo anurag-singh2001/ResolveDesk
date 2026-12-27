@@ -1,4 +1,4 @@
-﻿# Customer guide
+# Customer guide
 
 ResolveDesk is where you see your orders and get help when something goes wrong with one. You
 tell us what happened, we check the order's records, and a person approves any refund before it
@@ -64,6 +64,8 @@ The unread count belongs to this account in this browser. Another device or clea
 
 You go straight to the **case page** for your report.
 
+If we lose the connection while sending, the page checks whether your report arrived before it says anything. If it still cannot tell, the button becomes **Check again**: this only looks, it does not send. Sending the same form again never makes a second report.
+
 **Privacy requests.** To ask about your personal data, pick **Privacy request** as the category. It is
 never handled by the assistant: it goes straight to a member of our team, and the case page names our
 **Privacy and grievance contact** and the date by which we aim to respond. That date is our own internal target, not a
@@ -90,7 +92,12 @@ If it takes more than two minutes, click **Refresh** to check again.
 
 If the case is **Awaiting info**, we have asked you a question and a **Your reply** box appears on
 the case page. Type your answer and press **Send reply**; the case carries on by itself and the
-timeline shows "You replied".
+timeline shows "You replied". Sending the same reply twice counts once. If the case stopped waiting for
+a reply while you were typing, the page says so and keeps your words so you can copy them.
+
+If the case page asks **How would you like this settled?**, it also says what is saved: **Your saved
+choice** or **You haven't saved a choice yet**. Picking an option changes nothing until you press
+**Save my choice**.
 
 ### What each stage means
 

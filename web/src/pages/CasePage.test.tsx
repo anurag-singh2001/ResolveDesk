@@ -1,4 +1,4 @@
-import { act, screen, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Case, CasePolicyEvidence, Language, Role } from "../api/types";
@@ -190,8 +190,89 @@ describe("case page", () => {
     await screen.findByText(/Updating automatically/);
     const post = calls.find((c) => c.method === "POST");
     expect(post?.path).toBe("/cases/c-1/messages");
-    expect(post?.body).toEqual({ message: "The large fries." });
+    expect(post?.body).toEqual({ message: "The large fries.", idempotency_key: expect.any(String) });
     expect(screen.queryByLabelText("Your reply")).not.toBeInTheDocument();
+  });
+
+  describe("a reply that got no clear answer", () => {
+    const KEY = "11111111-2222-4333-8444-555555555555";
+    type Reply = { status?: number; body?: unknown };
+
+    async function send(post: Reply, sent: Reply) {
+      vi.spyOn(crypto, "randomUUID").mockReturnValue(KEY);
+      const answers = { post, sent };
+      seedSession();
+      const { calls } = mockFetch({
+        "GET /me": { body: makeMe("customer") },
+        "GET /me/preferences": { body: { language: "en" } },
+        "GET /cases/c-1": { body: { ...base, stage: "awaiting_info", action: null, amount_paise: null } },
+        "GET /cases/c-1/timeline": { body: [] },
+        "GET /orders/t-1": { body: order },
+        "POST /cases/c-1/messages": () => answers.post,
+        [`GET /customer/sent/${KEY}`]: () => answers.sent,
+      });
+      renderApp("/cases/c-1");
+      const user = userEvent.setup();
+      await user.type(await screen.findByLabelText("Your reply"), "The large fries.");
+      await user.click(screen.getByRole("button", { name: "Send reply" }));
+      const posts = () => calls.filter((c) => c.method === "POST").map((c) => c.body as Record<string, unknown>);
+      return { user, answers, posts };
+    }
+
+    it("clears the box when the reply did arrive, without sending twice", async () => {
+      const { posts } = await send({ status: 503 }, { body: { case_id: "c-1" } });
+      await waitFor(() => expect(screen.getByLabelText("Your reply")).toHaveValue(""));
+      expect(posts()).toHaveLength(1);
+    });
+
+    it("keeps the words and the key when it did not arrive", async () => {
+      const { user, answers, posts } = await send({ status: 503 }, { status: 404 });
+      expect(await screen.findByText(/it will count only once/)).toBeInTheDocument();
+      expect(screen.getByLabelText("Your reply")).toHaveValue("The large fries.");
+      answers.post = { status: 201, body: base };
+      await user.click(screen.getByRole("button", { name: "Send reply" }));
+      await waitFor(() => expect(screen.getByLabelText("Your reply")).toHaveValue(""));
+      expect(posts().map((p) => p.idempotency_key)).toEqual([KEY, KEY]);
+    });
+
+    it("only checks while the outcome is unknown", async () => {
+      const { user, answers, posts } = await send({ status: 503 }, { status: 503 });
+      const check = await screen.findByRole("button", { name: "Check again" });
+      expect(screen.getByLabelText("Your reply")).toHaveAttribute("readonly");
+      answers.sent = { body: { case_id: "c-1" } };
+      await user.click(check);
+      await waitFor(() => expect(screen.getByLabelText("Your reply")).toHaveValue(""));
+      expect(posts()).toHaveLength(1);
+    });
+
+    it("keeps the words when the server refuses them", async () => {
+      await send({ status: 409, body: { detail: "This case is not waiting for a reply." } }, { status: 404 });
+      expect(await screen.findByText("This case is not waiting for a reply.")).toBeInTheDocument();
+      expect(screen.getByLabelText("Your reply")).toHaveValue("The large fries.");
+    });
+  });
+
+  it("still says a reply was refused, and keeps the words, after the case moves on", async () => {
+    let stage = "awaiting_info";
+    seedSession();
+    mockFetch({
+      "GET /me": { body: makeMe("customer") },
+      "GET /me/preferences": { body: { language: "en" } },
+      "GET /cases/c-1": () => ({ body: { ...base, stage, action: null, amount_paise: null } }),
+      "GET /cases/c-1/timeline": { body: [] },
+      "GET /orders/t-1": { body: order },
+      "POST /cases/c-1/messages": () => {
+        stage = "closed";
+        return { status: 409, body: { detail: "this case is not waiting for more information" } };
+      },
+    });
+    renderApp("/cases/c-1");
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("Your reply"), "The large fries.");
+    await user.click(screen.getByRole("button", { name: "Send reply" }));
+    expect(await screen.findByText(/not waiting for more information.*still here to copy/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Your reply")).toHaveValue("The large fries.");
+    expect(screen.queryByRole("button", { name: "Send reply" })).toBeNull();
   });
 
   it("has no reply box in other stages", async () => {
@@ -321,6 +402,53 @@ it("opens the staff conversation separately and links to the pending decision", 
   expect(await screen.findByRole("heading", { name: "Conversation" })).toBeVisible();
   expect(screen.getByRole("link", { name: /Return to proposal/ })).toHaveAttribute("href", "/approvals/p-1");
   expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+});
+
+describe("staff: run the AI again after a lost answer", () => {
+  const stuck = { ...base, stage: "escalated", action: null, amount_paise: null, can_rerun_ai: true };
+  async function run(after: Partial<Case>) {
+    let now: Case = stuck;
+    seedSession();
+    const { calls } = mockFetch({
+      "GET /me": { body: makeMe("hq_owner") },
+      "GET /cases/c-1": () => ({ body: now }),
+      "GET /cases/c-1/timeline": { body: [] },
+      "GET /orders/t-1": { body: order },
+      "POST /cases/c-1/rerun-ai": () => { throw new TypeError("connection reset"); },
+    });
+    renderApp("/cases/c-1");
+    const button = await screen.findByRole("button", { name: "Run the AI again" });
+    now = { ...stuck, ...after };
+    await userEvent.setup().click(button);
+    return () => calls.filter((c) => c.method === "POST");
+  }
+
+  it("shows the case investigating, and sends once", async () => {
+    const posts = await run({ stage: "investigating", can_rerun_ai: false });
+    expect(await screen.findByText(/Updating automatically/)).toBeInTheDocument();
+    expect(posts()).toHaveLength(1);
+  });
+
+  it("does not claim the run never happened", async () => {
+    const posts = await run({});
+    expect(await screen.findByText(/The AI is not running on this case now/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Run the AI again" })).toBeEnabled();
+    expect(posts()).toHaveLength(1);
+  });
+});
+
+it("gives staff a placeholder in the shape of the case while it loads", async () => {
+  let answer!: (r: Response) => void;
+  setup("hq_owner", base);
+  const inner = globalThis.fetch;
+  vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+    String(input).endsWith("/cases/c-1") ? new Promise<Response>((r) => { answer = r; }) : inner(input, init));
+  renderApp("/cases/c-1");
+  expect(await screen.findByText("Loading case…")).toBeInTheDocument();
+  expect(screen.getByTestId("skeleton")).toBeInTheDocument();
+  await act(async () => answer(new Response(JSON.stringify(base), { status: 200 })));
+  expect(await screen.findByText(base.message)).toBeInTheDocument();
+  expect(screen.queryByTestId("skeleton")).not.toBeInTheDocument();
 });
 
 describe("a failed re-read of the case", () => {

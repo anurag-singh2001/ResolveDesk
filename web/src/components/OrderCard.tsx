@@ -1,7 +1,8 @@
 import { useApi } from "../lib/useApi";
 import { api } from "../api/endpoints";
 import type { CustomerMessage, Language } from "../api/types";
-import { Card, Dl, ErrorState, Loading, cx, numClass, tableClass, tdClass, thClass } from "./ui";
+import { Skeleton, SkeletonGroup } from "./states";
+import { Card, Dl, ErrorState, ScrollRegion, cx, numClass, tableClass, tdClass, thClass } from "./ui";
 import { channelLabel, formatDateTime } from "../lib/format";
 import { formatPaise } from "../lib/money";
 
@@ -30,7 +31,10 @@ export function OrderCard({ orderId, language = "en" }: { orderId: string; langu
         <h2 className="font-montserrat text-sm font-semibold text-foreground">{L.order}</h2>
       </div>
       {loading ? (
-        <Loading label="Loading order…" />
+        <SkeletonGroup label="Loading order…" className="grid gap-x-6 gap-y-3 p-4 sm:grid-cols-2">
+          {Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-9 w-3/5" />)}
+          <Skeleton className="h-28 sm:col-span-2" />
+        </SkeletonGroup>
       ) : error || !o ? (
         <div className="p-4">
           <ErrorState error={error} onRetry={reload} />
@@ -52,7 +56,7 @@ export function OrderCard({ orderId, language = "en" }: { orderId: string; langu
           {o.items.length === 0 ? (
             <p className="px-4 pb-4 text-sm text-muted-foreground">{L.none}</p>
           ) : (
-            <div className="overflow-x-auto">
+            <ScrollRegion bare label={L.order}>
               <table className={tableClass}>
                 <thead>
                   <tr>
@@ -85,7 +89,7 @@ export function OrderCard({ orderId, language = "en" }: { orderId: string; langu
                   </tr>
                 </tfoot>
               </table>
-            </div>
+            </ScrollRegion>
           )}
         </>
       )}
@@ -105,7 +109,7 @@ export function CustomerMessages({ messages, own }: { messages: CustomerMessage[
             <time dateTime={m.at} className="text-xs text-muted-foreground">
               {formatDateTime(m.at)}
             </time>
-            <blockquote className="mt-0.5 whitespace-pre-wrap text-sm text-foreground">{m.text}</blockquote>
+            <blockquote className="mt-0.5 whitespace-pre-wrap text-sm text-foreground [overflow-wrap:anywhere]">{m.text}</blockquote>
           </li>
         ))}
       </ul>

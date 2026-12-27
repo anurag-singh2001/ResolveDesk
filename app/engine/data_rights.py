@@ -415,6 +415,15 @@ def _redact(s: Session, tenant_id: uuid.UUID, customer_id: uuid.UUID, now: datet
         .where(TicketMessage.tenant_id == tenant_id, TicketMessage.ticket_id.in_(tickets))
         .values(body=MESSAGE_MARKER)
     )
+    s.execute(  # a customer message's key ends in a digest of the words, so it goes too
+        update(TicketMessage)
+        .where(
+            TicketMessage.tenant_id == tenant_id,
+            TicketMessage.ticket_id.in_(tickets),
+            TicketMessage.author == "customer",
+        )
+        .values(idempotency_key=None)
+    )
     user_id = s.scalar(select(Customer.user_id).where(Customer.id == customer_id))
     s.execute(
         update(Customer)

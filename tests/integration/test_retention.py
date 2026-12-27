@@ -124,7 +124,8 @@ def _case(s, tid, made, customer, *, status="closed", age_days=400, hold=False, 
     s.add(tk)
     s.flush()
     for author in ("customer", "system"):
-        s.add(TicketMessage(tenant_id=tid, ticket_id=tk.id, author=author, body=RAW, sent_at=t))
+        s.add(TicketMessage(tenant_id=tid, ticket_id=tk.id, author=author, body=RAW, sent_at=t,
+                            idempotency_key=f"{author}:{uuid.uuid4()}"))  # fmt: skip
     made["tid"].append(tid)
     made["cases"].append(case.id)
     return SimpleNamespace(id=case.id)
@@ -217,6 +218,17 @@ def _bodies(engine, tid, case_id):
         ).all()
 
 
+def _send_keys(engine, tid, case_id):
+    """{author: stored key}"""
+    with tenant_session(tid, engine) as s:
+        rows = s.execute(
+            select(TicketMessage.author, TicketMessage.idempotency_key)
+            .join(Ticket, Ticket.id == TicketMessage.ticket_id)
+            .where(Ticket.case_id == case_id)
+        ).all()
+    return {author: key for author, key in rows}
+
+
 def _customer_row(engine, tid, customer_id):
     with tenant_session(tid, engine) as s:
         c = s.get(Customer, customer_id)
@@ -275,8 +287,10 @@ def test_old_finished_case_redacted_others_untouched(app_engine, maint_engine, t
     assert report.applied and report.cases >= 2 and report.messages >= 4 and report.customers >= 2
     for c in (old, resolved):
         assert _bodies(app_engine, tid, c.id) == [MESSAGE_MARKER] * 2
+        assert _send_keys(app_engine, tid, c.id)["customer"] is None  # it held a digest
     for c in (recent, open_, escalated):
         assert _bodies(app_engine, tid, c.id) == [RAW] * 2
+        assert _send_keys(app_engine, tid, c.id)["customer"] is not None
     assert _customer_row(app_engine, tid, who["old"].id) == (NAME_MARKER, None, None)
     assert _customer_row(app_engine, tid, who["resolved"].id) == (NAME_MARKER, None, None)
     for k in ("recent", "open", "esc"):

@@ -355,6 +355,35 @@ export const inputClass =
 // Table styling helpers: warm hairline rows, column heads are data labels (the one place caps are fine).
 export const tableWrapClass = "card-chai overflow-x-auto";
 export const tableClass = "w-full border-collapse text-sm";
+
+/** A box that may scroll by itself, such as a wide table. While it does, it is a named keyboard stop,
+ * so the arrow keys can scroll it; while everything fits it adds nothing. */
+export function ScrollRegion({ label, className, bare = false, children }: {
+  label: string;
+  className?: string;
+  /** No card of its own: it already sits inside one. */
+  bare?: boolean;
+  children: ReactNode;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const [scrolls, setScrolls] = useState(false);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const measure = () => setScrolls(el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1);
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    for (const child of el.children) watch.observe(child);
+    return () => watch.disconnect();
+  }, [children]);
+  return (
+    <div ref={box} className={cx(bare ? "overflow-x-auto" : tableWrapClass, className)} {...(scrolls && { role: "region", "aria-label": label, tabIndex: 0 })}>
+      {children}
+    </div>
+  );
+}
+
 export const thClass = "border-b border-border px-4 py-2.5 text-left text-xs font-medium uppercase tracking-wide text-muted-foreground";
 export const tdClass = "border-b border-border px-4 py-3 align-top text-foreground";
 export const numClass = "font-mono tabular-nums";
@@ -368,6 +397,7 @@ export function Switch({
   stateLabel,
   checked,
   disabled,
+  busy,
   onChange,
 }: {
   id: string;
@@ -375,6 +405,8 @@ export function Switch({
   stateLabel: string;
   checked: boolean;
   disabled?: boolean;
+  /** A change is on its way: ignores clicks but, unlike `disabled`, keeps keyboard focus. */
+  busy?: boolean;
   onChange: (next: boolean) => void;
 }) {
   return (
@@ -389,8 +421,10 @@ export function Switch({
         aria-checked={checked}
         aria-labelledby={`${id}-label`}
         disabled={disabled}
-        onClick={() => onChange(!checked)}
-        className="inline-flex items-center gap-2 rounded-full border border-border px-2.5 py-1 text-xs font-medium text-foreground transition-colors duration-base enabled:hover:bg-muted enabled:active:bg-border enabled:active:duration-0 disabled:opacity-50"
+        aria-disabled={busy || undefined}
+        aria-busy={busy || undefined}
+        onClick={() => !busy && onChange(!checked)}
+        className="inline-flex items-center gap-2 rounded-full border border-border px-2.5 py-1 text-xs font-medium text-foreground transition-colors duration-base enabled:hover:bg-muted enabled:active:bg-border enabled:active:duration-0 disabled:opacity-50 aria-disabled:opacity-60"
       >
         <span
           aria-hidden="true"
@@ -423,7 +457,7 @@ export function Dl({ items }: { items: Array<[string, ReactNode]> }) {
       {items.map(([k, v]) => (
         <div key={k}>
           <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{k}</dt>
-          <dd className="mt-0.5 text-sm text-foreground">{v}</dd>
+          <dd className="mt-0.5 text-sm text-foreground [overflow-wrap:anywhere]">{v}</dd>
         </div>
       ))}
     </dl>

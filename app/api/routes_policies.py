@@ -24,6 +24,7 @@ from fastapi import (
 )
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_clock, get_tenant_context, not_found, tenant_db
@@ -548,8 +549,42 @@ def policy_scopes(
     )
 
 
+def _upload_id(ctx: TenantContext, key: uuid.UUID) -> uuid.UUID:
+    """One upload form is one document id, so the primary key refuses a second draft. The person
+    and tenant are part of it: nobody can reach, or block, another person's upload."""
+    return uuid.uuid5(key, f"policy-upload:{ctx.tenant_id}:{ctx.user_id}")
+
+
+def _repeat_upload(db: Session, doc: PolicyDocument, sent: PolicyDocument) -> ManagedPolicyOut:
+    """The first draft again, or 409 when this form already saved something else."""
+    fields = ("title", "topic", "version", "brand_id", "location_id",
+              "effective_from", "effective_to", "content_hash")  # fmt: skip
+    if any(getattr(doc, f) != getattr(sent, f) for f in fields):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "This form already saved a document with other details."
+        )
+    return _managed_docs(db, [doc])[0]
+
+
+@router.get("/policies/uploads/{key}")
+def sent_policy_upload(
+    key: uuid.UUID,
+    response: Response,
+    ctx: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(tenant_db),
+) -> ManagedPolicyOut:
+    """Did the caller's own upload with this key arrive? The page asks after a lost answer."""
+    _require_hq(ctx)
+    response.headers["Cache-Control"] = "private, no-store"
+    doc = db.get(PolicyDocument, _upload_id(ctx, key))
+    if doc is None or doc.purged_at is not None:  # purged: only a tombstone is left
+        raise not_found()
+    return _managed_docs(db, [doc])[0]
+
+
 @router.post("/policies/uploads", status_code=status.HTTP_201_CREATED)
 def upload_policy_pdf(
+    response: Response,
     file: Annotated[UploadFile, File(...)],
     title: Annotated[str, Form(min_length=2, max_length=200)],
     topic: Annotated[str, Form(min_length=2, max_length=64)],
@@ -558,6 +593,7 @@ def upload_policy_pdf(
     effective_to: Annotated[date | None, Form()] = None,
     scope: Annotated[str, Form()] = "org",
     scope_slug: Annotated[str | None, Form(max_length=100)] = None,
+    idempotency_key: Annotated[uuid.UUID | None, Form()] = None,
     ctx: TenantContext = Depends(get_tenant_context),
     db: Session = Depends(tenant_db),
 ) -> ManagedPolicyOut:
@@ -618,7 +654,7 @@ def upload_policy_pdf(
         ) from None
     _lock_hq(db, ctx)
     key = _doc_key(title, version)
-    doc_id = uuid.uuid4()
+    doc_id = _upload_id(ctx, idempotency_key) if idempotency_key else uuid.uuid4()
     doc = PolicyDocument(
         id=doc_id,
         tenant_id=ctx.tenant_id,
@@ -637,6 +673,9 @@ def upload_policy_pdf(
         uploaded_by=ctx.user_id,
         page_count=parsed.page_count,
     )
+    if idempotency_key and (saved := db.get(PolicyDocument, doc_id)) is not None:
+        response.status_code = status.HTTP_200_OK
+        return _repeat_upload(db, saved, doc)
     if retention.pdf_expired(doc, effective_settings(db)):
         raise HTTPException(422, "The policy end date has already passed.")
     chunks = []
@@ -661,8 +700,16 @@ def upload_policy_pdf(
             )
         )
     doc.review_manifest = draft_manifest(doc, chunks)
-    db.add(doc)
-    db.flush()  # Persist the parent before inserting chunks under its composite FK.
+    try:
+        with db.begin_nested():  # the same upload arriving twice at once
+            db.add(doc)
+            db.flush()  # Persist the parent before inserting chunks under its composite FK.
+    except IntegrityError:
+        saved = db.get(PolicyDocument, doc_id) if idempotency_key else None
+        if saved is None:
+            raise
+        response.status_code = status.HTTP_200_OK
+        return _repeat_upload(db, saved, doc)
     db.add_all(chunks)
     db.flush()
     return _managed_docs(db, [doc])[0]

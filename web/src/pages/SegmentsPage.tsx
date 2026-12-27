@@ -1,11 +1,12 @@
-import { useState } from "react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api } from "../api/endpoints";
 import type { CohortGroup, SegmentCell, SegmentGroup } from "../api/types";
-import { Card, ChartLegend, EmptyState, ErrorState, Loading, PageHeader, numClass, tableClass, tableWrapClass, tdClass, thClass } from "../components/ui";
+import { Section, Skeleton, SkeletonCard, SkeletonGroup, SkeletonRows } from "../components/states";
+import { Card, ChartLegend, EmptyState, PageHeader, ScrollRegion, numClass, tableClass, tdClass, thClass } from "../components/ui";
 import { NO_DATA, formatBp } from "../lib/dashboard";
 import { formatPaise, formatPaiseShort } from "../lib/money";
 import { useApi } from "../lib/useApi";
+import { useFilters } from "../lib/useFilters";
 
 const LABEL: Record<string, string> = {
   new: "New",
@@ -41,7 +42,7 @@ const num = (v: number | null) => (v === null ? "Hidden" : String(v));
 
 function SegmentTable({ group, minimum }: { group: SegmentGroup; minimum: number }) {
   return (
-    <div className={tableWrapClass}>
+    <ScrollRegion label={`Segment figures for ${group.name}`}>
       <table className={tableClass} data-testid="segments-table">
         <caption className="sr-only">Segments for {group.name}</caption>
         <thead>
@@ -83,7 +84,7 @@ function SegmentTable({ group, minimum }: { group: SegmentGroup; minimum: number
           ))}
         </tbody>
       </table>
-    </div>
+    </ScrollRegion>
   );
 }
 
@@ -104,20 +105,22 @@ function SegmentChart({ group }: { group: SegmentGroup }) {
       <p className="mt-0.5 text-xs text-muted-foreground">
         Segments overlap, so the bars do not add up to the customer total. The second bar is who you may message on WhatsApp.
       </p>
-      <div className="relative mt-3 h-64 w-full" data-testid="chart-segments">
+      <div className="relative mt-3 h-80 w-full" data-testid="chart-segments">
         {/* Out of the page's flow, so the drawn width can never hold the card open when the window shrinks. */}
         <div className="absolute inset-0">
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
-              <CartesianGrid stroke="var(--border)" vertical={false} />
-              <XAxis dataKey="label" tick={axis} tickLine={false} axisLine={{ stroke: "var(--border)" }} interval={0} />
-              <YAxis tick={axis} tickLine={false} axisLine={false} width={48} allowDecimals={false} />
+            {/* Bars lie flat: seven names side by side run into each other on a phone. */}
+            <BarChart layout="vertical" data={rows} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
+              <CartesianGrid stroke="var(--border)" horizontal={false} />
+              <XAxis type="number" tick={axis} tickLine={false} axisLine={{ stroke: "var(--border)" }} allowDecimals={false} />
+              <YAxis type="category" dataKey="label" tick={axis} tickLine={false} axisLine={false} width={96} interval={0} />
               <Tooltip
                 cursor={{ fill: "var(--muted)" }}
                 contentStyle={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 8, color: "var(--foreground)", fontSize: 12 }}
+                itemStyle={{ color: "var(--foreground)" }}
               />
               {SERIES.map((s) => (
-                <Bar key={s.dataKey} {...s} radius={[4, 4, 0, 0]} maxBarSize={28} isAnimationActive={false} />
+                <Bar key={s.dataKey} {...s} radius={[0, 4, 4, 0]} maxBarSize={14} isAnimationActive={false} />
               ))}
             </BarChart>
           </ResponsiveContainer>
@@ -131,7 +134,7 @@ function SegmentChart({ group }: { group: SegmentGroup }) {
 
 function CohortTable({ group, minimum }: { group: CohortGroup; minimum: number }) {
   return (
-    <div className={tableWrapClass}>
+    <ScrollRegion label={`Cohort figures for ${group.name}`}>
       <table className={tableClass} data-testid="cohort-table">
         <caption className="sr-only">First-order cohorts for {group.name}</caption>
         <thead>
@@ -165,18 +168,46 @@ function CohortTable({ group, minimum }: { group: CohortGroup; minimum: number }
           ))}
         </tbody>
       </table>
+    </ScrollRegion>
+  );
+}
+
+/** In the shape and size of the notes, the chart and the table. */
+function SegmentsSkeleton() {
+  return (
+    <SkeletonGroup label="Loading segments…">
+      <div className="space-y-6">
+        <SkeletonLines />
+        <SkeletonCard lines={3} className="h-[32rem]" />
+        <Skeleton className="h-5 w-32" />
+        <SkeletonRows rows={8} rowClassName="h-12" />
+      </div>
+    </SkeletonGroup>
+  );
+}
+
+function SkeletonLines() {
+  return (
+    <div className="space-y-1">
+      <Skeleton className="h-3" />
+      <Skeleton className="h-3" />
+      <Skeleton className="h-3 w-3/5" />
     </div>
   );
 }
 
+const idOf = (g: { id: string | null }) => g.id ?? "all";
+
 export function SegmentsPage() {
   const segs = useApi(() => api.segments(), []);
   const cohorts = useApi(() => api.cohorts(), []);
-  const [pick, setPick] = useState<string>("all");
-
   const res = segs.data;
-  const group = res?.groups.find((g) => (g.id ?? "all") === pick) ?? res?.groups[0];
-  const cohortGroup = cohorts.data?.groups.find((g) => (g.id ?? "all") === (group?.id ?? "all"));
+  // In the address, like every filter. Checked once the brands are known.
+  const { values, set } = useFilters({ brand: "all" }, { brand: res ? ["all", ...res.groups.map(idOf)] : undefined });
+
+  const group = res?.groups.find((g) => idOf(g) === values.brand) ?? res?.groups[0];
+  const cohortGroup = cohorts.data?.groups.find((g) => idOf(g) === (group ? idOf(group) : values.brand));
+  const none = res !== undefined && (!group || group.customers === 0);
 
   return (
     <div className="viz-root">
@@ -184,54 +215,69 @@ export function SegmentsPage() {
         title="Segments"
         subtitle="Who your customers are, by how they order. Counts only; no names or numbers. Read-only."
         actions={
-          res && res.groups.length > 1 ? (
-            <label className="flex items-center gap-2 text-sm text-muted-foreground">
-              <span>Brand</span>
-              <select
-                aria-label="Brand"
-                value={group?.id ?? "all"}
-                onChange={(e) => setPick(e.target.value)}
-                className="h-9 rounded-md border border-input bg-background px-2 text-sm text-foreground"
-              >
-                {res.groups.map((g) => (
-                  <option key={g.id ?? "all"} value={g.id ?? "all"}>{g.name}</option>
-                ))}
-              </select>
-            </label>
-          ) : undefined
+          // Its room is kept while the brands load.
+          <div className="min-h-11 max-w-full sm:min-h-9">
+            {res && res.groups.length > 1 && (
+              <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                <span>Brand</span>
+                <select
+                  aria-label="Brand"
+                  value={group ? idOf(group) : "all"}
+                  onChange={(e) => set({ brand: e.target.value })}
+                  className="h-11 min-w-0 max-w-full rounded-md border border-input bg-background px-2 text-sm text-foreground sm:h-9"
+                >
+                  {res.groups.map((g) => (
+                    <option key={idOf(g)} value={idOf(g)}>{g.name}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
         }
       />
-      {segs.loading ? (
-        <Loading label="Loading segments…" />
-      ) : segs.error ? (
-        <ErrorState error={segs.error} onRetry={segs.reload} />
-      ) : !res || !group || group.customers === 0 ? (
-        <EmptyState title="No customers with orders yet">Segments appear once customers have placed orders in your scope.</EmptyState>
-      ) : (
-        <div className="space-y-6">
-          <p className="text-xs text-muted-foreground" data-testid="segments-meta">
-            {group.customers === null ? `Fewer than ${res.small_cell_min}` : group.customers} customers with orders · lapsed means no order for {res.lapsed_days} days · new means first order in the last {res.new_days} days.
-            Counts include customers who have not agreed to marketing; only the WhatsApp column reflects consent. *{CONTACTABLE_NOTE}
-            {res.cells_hidden_below_min && ` Groups under ${res.small_cell_min} customers are hidden, and some larger figures too, so a hidden one cannot be worked out from the rest.`}
-          </p>
-          <SegmentChart group={group} />
-          <section aria-label="Segment table">
-            <h2 className="mb-2 text-sm font-semibold text-foreground">Segment detail</h2>
-            <SegmentTable group={group} minimum={res.small_cell_min} />
-          </section>
+      <div className="space-y-6">
+        <Section
+          state={segs}
+          sign={false}
+          what="the segments"
+          skeleton={<SegmentsSkeleton />}
+          isEmpty={() => none}
+          empty={<EmptyState level={2} title="No customers with orders yet">Segments appear once customers have placed orders in your scope.</EmptyState>}
+        >
+          {(d) =>
+            group && (
+              <div className="space-y-6">
+                <p className="text-xs text-muted-foreground" data-testid="segments-meta">
+                  {group.customers === null ? `Fewer than ${d.small_cell_min}` : group.customers} customers with orders · lapsed means no order for {d.lapsed_days} days · new means first order in the last {d.new_days} days.
+                  Counts include customers who have not agreed to marketing; only the WhatsApp column reflects consent. *{CONTACTABLE_NOTE}
+                  {d.cells_hidden_below_min && ` Groups under ${d.small_cell_min} customers are hidden, and some larger figures too, so a hidden one cannot be worked out from the rest.`}
+                </p>
+                <SegmentChart group={group} />
+                <section aria-label="Segment table">
+                  <h2 className="mb-2 text-sm font-semibold text-foreground">Segment detail</h2>
+                  <SegmentTable group={group} minimum={d.small_cell_min} />
+                </section>
+              </div>
+            )
+          }
+        </Section>
+        {!segs.loading && !none && (
           <section aria-label="Cohorts">
             <h2 className="mb-1 text-sm font-semibold text-foreground">First-order cohorts</h2>
             <p className="mb-2 text-xs text-muted-foreground">Share of each month's new customers who ordered again 1, 2 and 3 months later. "Not yet" means that month is not over.</p>
-            {cohorts.loading ? (
-              <Loading label="Loading cohorts…" />
-            ) : cohorts.error ? (
-              <ErrorState error={cohorts.error} onRetry={cohorts.reload} />
-            ) : cohortGroup ? (
-              <CohortTable group={cohortGroup} minimum={res.small_cell_min} />
-            ) : null}
+            <Section
+              state={cohorts}
+              sign={false}
+              what="the cohorts"
+              skeleton={<SkeletonRows rows={6} rowClassName="h-12" label="Loading cohorts…" />}
+              isEmpty={() => !cohortGroup?.cohorts.length}
+              empty={<p className="text-sm text-muted-foreground">No cohorts to show yet.</p>}
+            >
+              {(d) => cohortGroup && <CohortTable group={cohortGroup} minimum={d.small_cell_min} />}
+            </Section>
           </section>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }

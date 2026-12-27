@@ -9,6 +9,12 @@ Format:
 - Why:
 - Alternative rejected:
 
+## 2026-12-27 · S26.3 to S26.5: customer sends and PDF uploads count once
+- Decision: a customer's report and reply carry a request key kept in the existing `ticket_messages.idempotency_key`, bound to a digest of what was sent; no migration. An upload's document id is derived from tenant, person and key. Each has a read-only "did it arrive?" lookup, so a page never guesses from titles or lists. Erasure and retention clear the customer's keys. A saved remedy choice is returned as `chosen`, and nothing is preselected on the case page before one is saved.
+- Why: hard rules 5 and 7. A lost answer looked like a failure and invited a second send, and the first option looked chosen when it was not.
+- Alternative rejected: a new table of request keys (another tenant table and retention rule for the same guarantee); matching uploads by title (cannot tell an older upload from this one).
+- Known limits: reloading the page during an unanswered send loses the key; a report added to a case already at its message limit is accepted but its words are not kept, so the lookup says it did not arrive.
+
 ## 2026-12-27 · S25.10: a manual spend form saves once
 - Decision: the page sends one key per form, and migration 0043 makes (tenant, person, key) unique. A repeat returns the first entry (200); the same key with other details is a 409. The page keeps its key until the server has answered, even if the form is edited. The key is optional in the API, so older open pages still work.
 - Why: entries are append-only, so a duplicate would stay in the spend totals for good.

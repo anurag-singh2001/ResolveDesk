@@ -20,6 +20,6 @@ export function manualMarkdown(role: string): string | null {
 
 /** Markdown → sanitised HTML. The source is ours, but sanitising keeps it safe if that changes. */
 export function renderMarkdown(md: string): string {
-  const html = marked.parse(md, { async: false, gfm: true }) as string;
+  const html = marked.parse(md.replace(/^\uFEFF/, ""), { async: false, gfm: true }) as string;
   return DOMPurify.sanitize(html);
 }

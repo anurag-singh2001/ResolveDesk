@@ -652,3 +652,53 @@ def test_simultaneous_publish_and_withdraw_leave_document_revoked(
     assert api.get(f"{url}/1", headers=hq).status_code == 404
     with tenant_session(tenant_id_for(cfg.slug), app_engine) as session:
         assert _document(session, key).status == "revoked"
+
+
+def _drafts(app_engine, tenant_slug, title) -> int:
+    with tenant_session(tenant_id_for(tenant_slug), app_engine) as s:
+        return len(s.scalars(select(PolicyDocument).where(PolicyDocument.title == title)).all())
+
+
+def test_the_same_upload_again_is_the_same_draft(api, app_engine, seeded, tenant, uploaded_docs):
+    cfg = seeded[tenant.name]
+    hq = _headers(api, cfg, "hq_owner")
+    key, title = str(uuid4()), f"Repeat check {uuid4().hex[:8]}"
+    pdf = _pdf("Refunds are available for verified missing items.")
+    missing = api.get(f"/policies/uploads/{key}", headers=hq)
+    assert missing.status_code == 404
+    send = {"title": title, "idempotency_key": key, "pdf": pdf}
+    first = _upload(api, hq, uploaded_docs, cfg.slug, **send)
+    again = _upload(api, hq, uploaded_docs, cfg.slug, **send)
+    assert (first.status_code, again.status_code) == (201, 200), again.text
+    assert again.json()["doc_key"] == first.json()["doc_key"]
+    assert _drafts(app_engine, cfg.slug, title) == 1
+    found = api.get(f"/policies/uploads/{key}", headers=hq)
+    assert found.json()["doc_key"] == first.json()["doc_key"]
+    changed = _upload(api, hq, uploaded_docs, cfg.slug, **{**send, "version": "2"})
+    assert changed.status_code == 409
+    other_file = _upload(api, hq, uploaded_docs, cfg.slug, **{**send, "pdf": _pdf("Other text.")})
+    assert other_file.status_code == 409
+    assert _drafts(app_engine, cfg.slug, title) == 1
+
+
+def test_uploads_at_the_same_moment_make_one_draft(api, app_engine, seeded, tenant, uploaded_docs):
+    cfg = seeded[tenant.name]
+    hq = _headers(api, cfg, "hq_owner")
+    title = f"Race check {uuid4().hex[:8]}"
+    send = {"title": title, "idempotency_key": str(uuid4()), "pdf": _pdf("Refund rules.")}
+    with ThreadPoolExecutor(3) as pool:
+        got = list(pool.map(lambda _: _upload(api, hq, uploaded_docs, cfg.slug, **send), range(3)))
+    assert sorted(r.status_code for r in got) == [200, 200, 201]
+    assert _drafts(app_engine, cfg.slug, title) == 1
+
+
+def test_an_upload_key_means_nothing_to_anyone_else(api, seeded, tenant, uploaded_docs):
+    cfg = seeded[tenant.name]
+    key = str(uuid4())
+    hq = _headers(api, cfg, "hq_owner")
+    assert _upload(api, hq, uploaded_docs, cfg.slug, idempotency_key=key).status_code == 201
+    customer = _headers(api, cfg, "customer")
+    assert api.get(f"/policies/uploads/{key}", headers=customer).status_code == 403
+    for other in (c for c in seeded.values() if c.slug != cfg.slug):
+        theirs = _headers(api, other, "hq_owner")
+        assert api.get(f"/policies/uploads/{key}", headers=theirs).status_code == 404

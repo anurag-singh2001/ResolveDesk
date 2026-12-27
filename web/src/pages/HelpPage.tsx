@@ -2,14 +2,15 @@ import { useMemo } from "react";
 import { api } from "../api/endpoints";
 import { useAuth } from "../auth/session";
 import { useApi } from "../lib/useApi";
-import { Card, EmptyState, PageHeader } from "../components/ui";
+import { SkeletonCard } from "../components/states";
+import { Card, EmptyState, ErrorState, PageHeader } from "../components/ui";
 import { manualMarkdown, renderMarkdown } from "../manual";
 import { roleLabel } from "../lib/roles";
 
 export function HelpPage() {
   const { me } = useAuth();
   const role = me?.role ?? "";
-  const { data: privacy } = useApi(() => api.privacyContact(), [role]);
+  const { data: privacy, error, loading, reload } = useApi(() => api.privacyContact(), [role]);
   const html = useMemo(() => {
     const md = manualMarkdown(role);
     return md ? renderMarkdown(md) : null;
@@ -18,6 +19,13 @@ export function HelpPage() {
   return (
     <>
       <PageHeader title="Help" subtitle={`The manual for your role: ${roleLabel(role)}.`} />
+      {/* The manual below waits for this card's place, so it does not jump while someone reads. */}
+      {loading && <SkeletonCard label="" lines={2} className="mb-4 h-32 sm:h-24" />}
+      {error != null && (
+        <div className="mb-4">
+          <ErrorState error={error} title="We couldn't load the privacy contact." onRetry={reload} />
+        </div>
+      )}
       {privacy && privacy.email && (
         <Card className="mb-4 p-4">
           <h2 className="font-montserrat text-sm font-semibold text-foreground">Privacy and grievance contact</h2>
@@ -36,7 +44,7 @@ export function HelpPage() {
           <article className="manual" dangerouslySetInnerHTML={{ __html: html }} />
         </Card>
       ) : (
-        <EmptyState title="No manual for this role yet" />
+        <EmptyState level={2} title="No manual for this role yet" />
       )}
     </>
   );

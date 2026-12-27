@@ -360,3 +360,12 @@ The owner confirmed PDF scope and own-case customer access on 2026-12-13. The in
 - [x] S25.7 Approval queue polish (3 SP, ui-builder) — Done-when: all queue states, filters survive Back, refresh keeps the list [verified 27 Dec, 466b3c4 and ff432b2: evidence in docs/sprints/sprint-25.md]
 - [x] S25.8 Approval page polish (5 SP, ui-builder, safety review) — Done-when: queued is not sent, waiting for the customer is not already decided, owner reviews screenshots [verified 27 Dec, 466b3c4 and ff432b2: evidence in docs/sprints/sprint-25.md]
 - [x] S25.10 Manual spend saved once, was S27.3 (3 SP, builder, safety review) — Done-when: a repeated save returns the first entry; any migration and rollback tested on a copy first [verified 27 Dec, 466b3c4 and ff432b2: evidence in docs/sprints/sprint-25.md]
+
+## Sprint 26 · UI polish: staff and customer screens -- approved 27 Dec 2026 (full text in docs/sprints/sprint-26.md)
+- [~] S26.1 Cases and case page (5 SP, ui-builder, safety review) — Done-when: a failed poll keeps forms and typed text, a resent staff reply cannot message twice, category saves only on confirm
+- [~] S26.2 Dashboard and Segments (5 SP, ui-builder) — Done-when: stable charts, no overflow after rotation, section errors with Try again, tables scroll by keyboard
+- [~] S26.3 Policies and PDFs (5 SP, builder, safety review) — Done-when: a retry makes no second draft, confirm before revoke, larger contents links
+- [~] S26.4 Orders, order detail, report a problem (5 SP, builder, safety review) — Done-when: no jump, Back keeps the place, a repeated report counts once, a lost response is not called a failure
+- [~] S26.5 Customer case page (5 SP, builder, safety review) — Done-when: shows the saved choice, failed offers are visible, a repeated reply counts once
+- [~] S26.6 Privacy, export, policies, help (5 SP, ui-builder, safety review) — Done-when: busy state on consent, no jumps, no overflow at 320 px
+- [~] S26.7 Audit of the franchisee view and platform portal (2 SP, ui-reviewer) — Done-when: findings listed before Sprint 27 starts

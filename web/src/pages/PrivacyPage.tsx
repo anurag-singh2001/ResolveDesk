@@ -1,8 +1,10 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { UnknownOutcomeError, errorMessage } from "../api/client";
 import { api } from "../api/endpoints";
 import type { Consents, DataHeld, ErasureInfo, ErasureRequest, ErasureStage, PrivacyContact } from "../api/types";
+import { ActionNote, busyWords } from "../components/ActionNote";
+import { ConfirmPanel } from "../components/ConfirmPanel";
 import {
   Alert,
   Badge,
@@ -12,15 +14,16 @@ import {
   Field,
   Loading,
   PageHeader,
+  ScrollRegion,
   Switch,
   inputClass,
   numClass,
   tableClass,
-  tableWrapClass,
   tdClass,
   thClass,
 } from "../components/ui";
 import { Skeleton, SkeletonCard, SkeletonGroup, SkeletonRows } from "../components/states";
+import { useAction } from "../lib/useAction";
 import { useApi } from "../lib/useApi";
 
 
@@ -29,27 +32,35 @@ function when(iso: string): string {
 }
 
 function ConsentCard({ data, onChange }: { data: Consents; onChange: (c: Consents) => void }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const b = data.benefits;
-
-  async function toggle(purpose: string, granted: boolean) {
-    setBusy(true);
-    setError(null);
-    try {
-      onChange(await api.setConsent(purpose, granted));
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setBusy(false);
+  const [purpose, setPurpose] = useState("");
+  // The switch keeps showing what is saved; it moves only when the server confirms.
+  const saving = useAction<[string, boolean], Consents>({
+    run: (which, granted) => api.setConsent(which, granted),
+    check: async (which, granted) => {
+      const now = await api.myConsents();
+      const mine = now.benefits.purposes.filter((p) => p.purpose === which);
+      return mine.length > 0 && mine.every((p) => p.granted === granted) ? { outcome: "done", result: now } : { outcome: "not_done" };
+    },
+    guarded: true, // it sets one value, so sending it twice leaves the same choice
+  });
+  const { status, result, reset } = saving;
+  const changed = useRef(onChange);
+  changed.current = onChange;
+  useEffect(() => {
+    if (status !== "succeeded" || !result) return;
+    changed.current(result);
+    reset();
+    // "Check again" goes away here, so its focus moves to the switch it was about.
+    if (!document.activeElement || document.activeElement === document.body || document.activeElement.matches(":disabled")) {
+      document.querySelector<HTMLElement>(`[data-testid="consent-${purpose}"] [role="switch"]`)?.focus({ preventScroll: true });
     }
-  }
+  }, [status, result, reset, purpose]);
 
   return (
     <Card className="p-5">
       <h2 className="font-montserrat text-base font-semibold text-foreground">{b.headings.title}</h2>
       <p className="mt-1 text-sm text-muted-foreground">{b.headings.intro}</p>
-      {error && <Alert>{error}</Alert>}
       <ul className="mt-3 divide-y divide-border">
         {b.purposes.map((p) => (
           <li key={`${p.purpose}-${p.channel}`} className="space-y-2 py-3" data-testid={`consent-${p.purpose}`}>
@@ -63,9 +74,21 @@ function ConsentCard({ data, onChange }: { data: Consents; onChange: (c: Consent
               label={p.switch_label}
               stateLabel={p.state_label}
               checked={p.granted}
-              disabled={busy}
-              onChange={(next) => void toggle(p.purpose, next)}
+              busy={saving.busy || status === "unknown"}
+              onChange={(next) => {
+                setPurpose(p.purpose);
+                reset();
+                void saving.start(p.purpose, next);
+              }}
             />
+            {/* Always one line high, so nothing moves when "Sending…" appears. */}
+            <p role="status" className="min-h-5 text-right text-xs text-muted-foreground">
+              {purpose === p.purpose && saving.busy ? busyWords(status) : ""}
+            </p>
+            {purpose === p.purpose && <ActionNote action={saving} />}
+            {purpose === p.purpose && (status === "unknown" || status === "checking") && (
+              <Button variant="outline" loading={saving.busy} busyLabel={busyWords(status)} onClick={() => void saving.recheck()}>Check again</Button>
+            )}
           </li>
         ))}
         <li className="space-y-1 py-3" data-testid="consent-always-on">
@@ -190,6 +213,12 @@ function ErasureCard() {
   // The last request or withdrawal got no clear answer, so only a fresh read may show a status.
   const [unsure, setUnsure] = useState(false);
   const [via, setVia] = useState<"phone" | "email" | null>(null);
+  const card = useRef<HTMLDivElement>(null);
+  const statusBox = useRef<HTMLDivElement>(null);
+  // The button that was pressed is gone once the status changes, so the new status takes its focus.
+  useEffect(() => {
+    if (latest && document.activeElement === document.body) statusBox.current?.focus();
+  }, [latest]);
 
   if (info.loading || current.loading) return <ErasureSkeleton />;
   if (info.error || !info.data) return <ErrorState error={info.error} onRetry={info.reload} />;
@@ -222,13 +251,14 @@ function ErasureCard() {
 
   return (
     <Card className="p-5">
+      <div ref={card} tabIndex={-1}>
       <h2 className="font-montserrat text-base font-semibold text-foreground">{text.title}</h2>
       <p className="mt-1 text-sm text-muted-foreground">{text.intro}</p>
       <ErasureExplained info={text} />
       {failure && <Alert>{failure}</Alert>}
       {unchecked && (current.refreshError != null ? <ErrorState error={current.refreshError} onRetry={current.reload} /> : <Loading />)}
       {!unchecked && req && (
-        <div className="mt-4 border-t border-border pt-3 text-sm" data-testid="erasure-status">
+        <div ref={statusBox} tabIndex={-1} className="mt-4 border-t border-border pt-3 text-sm" data-testid="erasure-status">
           <h3 className="font-semibold text-foreground">{text.status_title}</h3>
           <p className="mt-2">
             <Badge tone={STAGE_TONE[req.stage]}>{req.stage_label}</Badge>
@@ -243,22 +273,32 @@ function ErasureCard() {
       )}
       {!unchecked && open && (
         <div className="mt-3">
-          <Button variant="outline" loading={busy} onClick={() => void act(() => api.withdrawErasure())}>
+          <Button variant="outline" loading={busy} busyLabel="Sending…" onClick={() => void act(() => api.withdrawErasure())}>
             {text.buttons.withdraw}
           </Button>
         </div>
       )}
-      {!unchecked && !open && !confirming && (
+      {!unchecked && !open && (
         <div className="mt-3">
-          <Button variant="danger" onClick={() => setConfirming(true)}>
+          <Button variant="danger" disabled={confirming} onClick={() => setConfirming(true)}>
             {text.buttons.request}
           </Button>
         </div>
       )}
       {!unchecked && !open && confirming && (
-        <div role="alertdialog" aria-labelledby="erase-confirm-title" className="mt-3 rounded-md border border-border p-4" data-testid="erase-confirm">
-          <h3 id="erase-confirm-title" className="text-sm font-semibold text-foreground">{text.confirm.title}</h3>
-          <p className="mt-1 text-sm text-muted-foreground">{text.confirm.body}</p>
+        <div className="mt-3">
+        <ConfirmPanel
+          title={text.confirm.title}
+          confirmLabel={text.buttons.confirm}
+          cancelLabel={text.buttons.back}
+          confirmVariant="danger"
+          busy={busy}
+          onCancel={() => setConfirming(false)}
+          onConfirm={() => void act(() => api.requestErasure(via ?? notice.default ?? undefined))}
+          returnFocusRef={card}
+          data-testid="erase-confirm"
+        >
+          <p>{text.confirm.body}</p>
           <p className="mt-2 text-sm text-foreground" data-testid="erase-notice">{notice.text}</p>
           {notice.channels.length > 1 && (
             <div className="mt-2">
@@ -276,20 +316,10 @@ function ErasureCard() {
               </Field>
             </div>
           )}
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Button variant="outline" autoFocus disabled={busy} onClick={() => setConfirming(false)}>
-              {text.buttons.back}
-            </Button>
-            <Button
-              variant="danger"
-              loading={busy}
-              onClick={() => void act(() => api.requestErasure(via ?? notice.default ?? undefined))}
-            >
-              {text.buttons.confirm}
-            </Button>
-          </div>
+        </ConfirmPanel>
         </div>
       )}
+      </div>
     </Card>
   );
 }
@@ -310,7 +340,7 @@ function HeldCard({ data }: { data: DataHeld }) {
   return (
     <Card className="p-5">
       <h2 className="font-montserrat text-base font-semibold text-foreground">{h.title}</h2>
-      <div className={`mt-3 ${tableWrapClass}`}>
+      <ScrollRegion className="mt-3" label={h.title}>
         <table className={tableClass} data-testid="held-table">
           <thead>
             <tr>
@@ -338,7 +368,7 @@ function HeldCard({ data }: { data: DataHeld }) {
             ))}
           </tbody>
         </table>
-      </div>
+      </ScrollRegion>
       {data.processors.length > 0 && (
         <div className="mt-4">
           <h3 className="text-sm font-semibold text-foreground">
@@ -443,12 +473,12 @@ export function PrivacyPage() {
           <p className="mt-1 text-sm text-muted-foreground">{downloadText.download_body}</p>
           {dlError && <Alert>{dlError}</Alert>}
           <div className="mt-3">
-            <Button variant="outline" loading={downloading} onClick={() => void download()}>
+            <Button variant="outline" loading={downloading} busyLabel="Preparing…" onClick={() => void download()}>
               {downloadText.download_title}
             </Button>
             <Link
               to="/privacy/export"
-              className="ml-4 text-sm font-medium text-foreground underline underline-offset-2 transition-colors duration-200 hover:text-brand"
+              className="ml-4 inline-flex min-h-6 items-center text-sm font-medium text-foreground underline underline-offset-2 transition-colors duration-200 hover:text-brand"
             >
               {downloadText.readable_link}
             </Link>

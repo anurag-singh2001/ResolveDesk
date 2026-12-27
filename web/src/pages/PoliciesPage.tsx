@@ -4,6 +4,7 @@ import { api } from "../api/endpoints";
 import { useAuth } from "../auth/session";
 import { PlainPolicyText } from "../components/PlainPolicyText";
 import { RulesSummarySection } from "../components/RulesSummary";
+import { Skeleton, SkeletonCard, SkeletonGroup, useDelayed } from "../components/states";
 import { Badge, Card, EmptyState, ErrorState, Loading, PageHeader } from "../components/ui";
 import { humanize } from "../lib/format";
 import { isStaff } from "../lib/roles";
@@ -40,6 +41,11 @@ export function PoliciesPage() {
   const { me } = useAuth();
   const staff = isStaff(me?.role);
   const { data, error, refreshError, loading, reload } = useApi(() => api.policies(), [me?.role]);
+  // The rules sit above everything else, so the page waits for them (up to 3 seconds) and then
+  // appears once, instead of being pushed down while someone reads.
+  const rules = useApi(() => api.rulesSummary(), [staff]);
+  const rulesLate = useDelayed(rules.loading, 3000);
+  const waiting = loading || (rules.loading && !rulesLate);
   const [refreshing, setRefreshing] = useState(false);
   async function refreshPublished() {
     // useApi keeps its last response during a reload. Hide withdrawn text immediately.
@@ -53,11 +59,19 @@ export function PoliciesPage() {
   const hash = useLocation().hash.slice(1);
 
   useEffect(() => {
-    if (!data || !hash) return;
+    if (waiting || !data || !hash) return;
     document.getElementById(decodeURIComponent(hash))?.scrollIntoView?.({ block: "start" });
-  }, [data, hash]);
+  }, [waiting, data, hash]);
 
-  if (loading) return <Loading />;
+  if (waiting) {
+    return (
+      <SkeletonGroup label="Loading policies…">
+        <Skeleton className="h-9 w-48" />
+        <Skeleton className="mb-6 mt-2 h-6 w-96" />
+        <SkeletonCard lines={6} className="h-80" />
+      </SkeletonGroup>
+    );
+  }
   if (error) return <ErrorState error={error} onRetry={reload} />;
   const docs = data ?? [];
   const known = docs.some((d) => d.id === decodeURIComponent(hash) || d.sections.some((s) => s.anchor === decodeURIComponent(hash)));
@@ -72,7 +86,7 @@ export function PoliciesPage() {
             : "The rules we follow when we look into a problem with your order."
         }
       />
-      <RulesSummarySection staff={staff} />
+      <RulesSummarySection staff={staff} rules={rules} />
       {me?.role === "hq_owner" && <PolicyPdfManager onStatusChange={refreshPublished} />}
       {!refreshing && hash && !known && <OlderSection anchor={decodeURIComponent(hash)} />}
       {refreshing ? (
@@ -81,20 +95,20 @@ export function PoliciesPage() {
         // The old list could still show a withdrawn policy.
         <ErrorState error={refreshError} onRetry={refreshPublished} />
       ) : docs.length === 0 ? (
-        <EmptyState title="No policies are published yet" />
+        <EmptyState level={2} title="No policies are published yet" />
       ) : (
         <div className="grid gap-6 lg:grid-cols-[14rem_1fr]">
           <nav aria-label="Policy contents" className="lg:sticky lg:top-24 lg:self-start">
             <ul className="space-y-3 text-sm">
               {docs.map((d) => (
                 <li key={d.id}>
-                  <a href={`#${d.id}`} className="font-medium text-foreground underline-offset-2 transition-colors duration-200 hover:text-brand hover:underline">
+                  <a href={`#${d.id}`} className="inline-flex min-h-6 items-center font-medium text-foreground underline-offset-2 transition-colors duration-200 hover:text-brand hover:underline">
                     {d.title}
                   </a>
                   <ul className="mt-1 space-y-0.5 border-l border-border pl-3">
                     {d.sections.map((s) => (
                       <li key={s.anchor}>
-                        <a href={`#${s.anchor}`} className="text-muted-foreground hover:text-foreground underline-offset-2 transition-colors duration-200 hover:text-brand hover:underline">
+                        <a href={`#${s.anchor}`} className="inline-flex min-h-6 items-center py-0.5 text-muted-foreground underline-offset-2 transition-colors duration-200 hover:text-brand hover:underline">
                           {s.id} {s.title}
                         </a>
                       </li>
@@ -121,7 +135,7 @@ export function PoliciesPage() {
                   </p>
                   <div className="mt-4 space-y-5">
                     {d.sections.map((s) => (
-                      <section key={s.anchor} id={s.anchor} aria-labelledby={`${s.anchor}-title`} className="scroll-mt-4">
+                      <section key={s.anchor} id={s.anchor} aria-labelledby={`${d.id}-title ${s.anchor}-title`} className="scroll-mt-4">
                         <h3 id={`${s.anchor}-title`} className="font-montserrat text-sm font-semibold text-foreground">
                           <a href={`#${s.anchor}`} className="underline-offset-2 transition-colors duration-200 hover:text-brand hover:underline">
                             {s.id} {s.title}

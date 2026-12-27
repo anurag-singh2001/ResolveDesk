@@ -275,3 +275,26 @@ def test_need_codes_map_to_templates_and_unknown_codes_to_a_generic_sentence():
         assert needs.question_for(odd) == needs.GENERIC_QUESTION
     assert needs.need_from_payload({"reason": "x"}) is None
     assert needs.need_from_payload(None) is None
+
+
+def _replies(app_engine, case) -> int:
+    with tenant_session(case["tid"], app_engine) as s:
+        return s.scalar(
+            select(func.count())
+            .select_from(TicketMessage)
+            .join(Ticket)
+            .where(Ticket.case_id == case["case_id"], TicketMessage.body == REPLY)
+        )
+
+
+def test_the_same_reply_again_is_stored_and_acted_on_once(api, app_engine, case, waiting):
+    body = {"message": REPLY, "idempotency_key": str(uuid.uuid4())}
+    first = api.post(waiting["url"], headers=waiting["owner"], json=body)
+    again = api.post(waiting["url"], headers=waiting["owner"], json=body)
+    # The case has moved on by now; the repeat still gets a plain yes, not a 409.
+    assert (first.status_code, again.status_code) == (201, 200), again.text
+    assert _replies(app_engine, case) == 1 and _proposals(app_engine, case) == 1
+    sent = api.get(f"/customer/sent/{body['idempotency_key']}", headers=waiting["owner"])
+    assert sent.json() == {"case_id": str(case["case_id"])}
+    other = {**body, "message": "Something else."}
+    assert api.post(waiting["url"], headers=waiting["owner"], json=other).status_code == 409

@@ -442,3 +442,78 @@ it("holds the place of every card while the page loads, with one contact box bef
   const contact = (await screen.findAllByTestId("privacy-contact"))[0];
   expect(placeholder).toContainElement(contact); // the same box, so nothing is inserted above
 });
+
+describe("a consent change", () => {
+  function setupConsent(post: { status?: number }, saved: () => { status?: number; body?: unknown }) {
+    seedSession();
+    const { calls } = mockFetch({
+      "GET /me/data-held": { body: held() },
+      "GET /me": { body: makeMe("customer") },
+      "GET /orders": { body: [] },
+      "GET /me/consents": saved,
+      "POST /me/consents/marketing": post,
+      "GET /me/erasure-info": { body: erasureInfo },
+      "GET /me/erasure-request": { body: null },
+    });
+    renderApp("/privacy");
+    return () => calls.filter((c) => c.method === "POST");
+  }
+
+  it("says Sending… and shows only the saved choice until the server confirms", async () => {
+    let answer!: (c: Consents) => void;
+    vi.spyOn(api, "setConsent").mockReturnValue(new Promise((r) => (answer = r)));
+    setupConsent({}, () => ({ body: consents(false) }));
+    const toggle = await screen.findByRole("switch");
+    toggle.focus();
+    fireEvent.click(toggle);
+    expect(await screen.findByText("Sending…")).toBeInTheDocument();
+    expect(toggle).not.toBeChecked();
+    expect(toggle).toHaveFocus();
+    fireEvent.click(toggle);
+    expect(api.setConsent).toHaveBeenCalledTimes(1);
+    answer(consents(true));
+    await waitFor(() => expect(toggle).toBeChecked());
+    expect(screen.queryByText("Sending…")).toBeNull();
+  });
+
+  it.each([true, false])("after a lost answer shows what is really saved (saved: %s)", async (lands) => {
+    let reads = 0;
+    const posts = setupConsent({ status: 503 }, () => ({ body: consents(reads++ > 0 && lands) }));
+    fireEvent.click(await screen.findByRole("switch"));
+    if (lands) await waitFor(() => expect(screen.getByRole("switch")).toBeChecked());
+    else {
+      expect(await screen.findByText(/has not gone through so far/)).toBeInTheDocument();
+      expect(screen.getByRole("switch")).not.toBeChecked();
+    }
+    expect(posts()).toHaveLength(1);
+  });
+
+  it("only checks again while the choice is unknown", async () => {
+    let down = false;
+    const posts = setupConsent({ status: 503 }, () => (down ? { status: 503 } : { body: consents(posts().length > 0) }));
+    const toggle = await screen.findByRole("switch");
+    down = true;
+    fireEvent.click(toggle);
+    const check = await screen.findByRole("button", { name: "Check again" });
+    fireEvent.click(toggle);
+    expect(posts()).toHaveLength(1);
+    down = false;
+    fireEvent.click(check);
+    await waitFor(() => expect(screen.getByRole("switch")).toBeChecked());
+    expect(posts()).toHaveLength(1);
+  });
+});
+
+it("returns focus after the erasure question closes, and moves it to the new status", async () => {
+  setup();
+  renderApp("/privacy");
+  const ask = await screen.findByRole("button", { name: "Request erasure" });
+  ask.focus();
+  fireEvent.click(ask);
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(ask).toHaveFocus();
+  fireEvent.click(ask);
+  fireEvent.click(screen.getByRole("button", { name: "Yes, request erasure" }));
+  await screen.findByTestId("erasure-status");
+  expect(document.activeElement).not.toBe(document.body);
+});

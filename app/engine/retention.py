@@ -197,6 +197,11 @@ def purge_tenant(
         )
 
         if apply:
+            s.execute(
+                update(TicketMessage)
+                .where(*in_scope, TicketMessage.author == "customer")
+                .values(idempotency_key=None)  # it ends in a digest of the words
+            )
             s.execute(update(TicketMessage).where(*in_scope).values(body=MESSAGE_MARKER))
             s.execute(
                 update(Customer)

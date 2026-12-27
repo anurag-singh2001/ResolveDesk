@@ -223,7 +223,10 @@ def test_undecided_case_takes_a_pick_until_a_proposal_exists(api, ctx, app_engin
         f"/cases/{cid}/remedy-choice", headers=ctx[who], json={"option": opt}
     )
     assert put("customer", "cash").status_code == 422
+    assert shown["chosen"] is None  # nothing saved yet, so nothing may look saved
     assert put("customer", "refund_50pct").status_code == 200
+    saved = api.get(f"/cases/{cid}/remedy-options", headers=ctx["customer"]).json()
+    assert saved["chosen"] == "refund_50pct"
     # The agent path now sees the pick: the ceiling is the refund, never the voucher.
     with tenant_session(ctx["tid"], app_engine) as s:
         remedy = decide_remedy(s, s.get(Case, cid))

@@ -6,13 +6,13 @@ import { useCustomerUpdates } from "./CustomerUpdates";
 import { Badge } from "./ui";
 
 export function OrderUpdatesNotice() {
-  const { loading, error, reload } = useCustomerUpdates();
-  if (error) return (
+  const { error, reload } = useCustomerUpdates();
+  if (!error) return null;
+  return (
     <p className="mb-4 text-sm text-muted-foreground">
-      Case updates unavailable. <button className="underline" onClick={() => void reload()}>Retry updates</button>
+      Case updates unavailable. <button type="button" className="min-h-6 underline underline-offset-2" onClick={() => void reload()}>Retry updates</button>
     </p>
   );
-  return loading ? <p className="mb-4 text-sm text-muted-foreground">Checking case updates…</p> : null;
 }
 
 export function OrderCaseUpdates({ orderId, detail = false }: { orderId: string; detail?: boolean }) {

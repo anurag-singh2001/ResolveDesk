@@ -111,7 +111,7 @@ describe("demo controls", () => {
     setup("hq_owner", { "GET /admin/chaos": { body: chaos }, "GET /admin/clock": { body: { now: "2026-10-27T10:00:00Z", offset_seconds: 0 } } });
     renderApp("/dev");
     expect(await screen.findByRole("heading", { name: "Demo controls" })).toBeInTheDocument();
-    expect(screen.getAllByText(/no real money or message moves/).length).toBeGreaterThanOrEqual(3);
+    expect((await screen.findAllByText(/no real money or message moves/)).length).toBeGreaterThanOrEqual(3);
     expect(screen.getByText(/changes no money and sends no messages/)).toBeInTheDocument();
   });
 

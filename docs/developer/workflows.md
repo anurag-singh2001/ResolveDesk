@@ -32,6 +32,8 @@ In `web/src/pages/ReportProblemPage.tsx` a customer selects an issue on `/orders
 
 `app/api/routes_cases.py` checks identity and mode. `app/engine/cases.py` locks the customer and checks for an active case on that order. Active states are `open`, `investigating`, `awaiting_info`, `awaiting_approval` and `executing`. A repeat report reuses the case, recording messages up to the 50-message limit. A reply during `awaiting_info` schedules a resume.
 
+**Sent once.** `POST /cases` and `POST /cases/{id}/messages` take an `idempotency_key`, stored on the message as `customer:<user>:<key>:<digest>`. The lookup runs under the order or case lock: the same send again returns the first case (200) and starts nothing; the same key with other details is a 409. `GET /customer/sent/{key}` answers "did it arrive?" for the caller only (404 otherwise). Erasure and retention clear the key with the words, because of the digest. PDF uploads derive the document id from tenant, person and key, so the primary key stops a second draft; `GET /policies/uploads/{key}` is the matching check.
+
 - **Categorized report.** `resolver.py` uses business rules directly, including when agent mode is enabled. `ENGINE_MODE=deterministic` is the default and returns 422 for a missing category.
 - **Uncategorized report.** With `ENGINE_MODE=agents`, a new investigating case schedules `agent_runner.run_agents` after commit. The customer follows progress in `/cases/:caseId`.
 

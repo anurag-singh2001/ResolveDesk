@@ -1,6 +1,8 @@
-import { screen } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { CHANGED_EVENT } from "../api/client";
+import { api } from "../api/endpoints";
 import { makeMe, mockFetch, renderApp, seedSession } from "../test/utils";
 
 const order = {
@@ -83,6 +85,108 @@ describe("remedy choice on the case page", () => {
     caseSetup("investigating");
     renderApp("/cases/c-1");
     expect(await screen.findByText(/You can ask for a partial refund/)).toBeInTheDocument();
+  });
+
+  function choosing(chosen: string | null, put: { status?: number; body?: unknown } = { body: { ...base, stage: "investigating" } }, lands = true) {
+    seedSession();
+    let saved = chosen;
+    return mockFetch({
+      "GET /me": { body: makeMe("customer") },
+      "GET /cases/c-1": { body: { ...base, stage: "investigating" } },
+      "GET /cases/c-1/timeline": { body: [] },
+      "GET /cases/c-1/remedy-options": () => ({ body: { ...two, chosen: saved } }),
+      "PUT /cases/c-1/remedy-choice": () => {
+        if (lands) saved = "refund_50pct";
+        return put;
+      },
+    });
+  }
+
+  it("shows the choice that is saved, not the first in the list", async () => {
+    choosing("refund_50pct");
+    renderApp("/cases/c-1");
+    expect(await screen.findByText("Your saved choice: Ask for a refund.")).toBeInTheDocument();
+    expect(screen.getByLabelText(/Ask for a refund/)).toBeChecked();
+  });
+
+  it("marks nothing before a choice is saved, then shows what was saved", async () => {
+    choosing(null);
+    renderApp("/cases/c-1");
+    expect(await screen.findByText("You haven't saved a choice yet.")).toBeInTheDocument();
+    expect(screen.getAllByRole("radio").some((r) => (r as HTMLInputElement).checked)).toBe(false);
+    const save = screen.getByRole("button", { name: "Save my choice" });
+    expect(save).toBeDisabled();
+    const user = userEvent.setup();
+    await user.click(screen.getByLabelText(/Ask for a refund/));
+    await user.click(save);
+    expect(await screen.findByText("Your saved choice: Ask for a refund.")).toBeInTheDocument();
+  });
+
+  it.each([[true, "Your saved choice: Ask for a refund."], [false, "You haven't saved a choice yet."]])(
+    "after a lost answer says what is really saved (arrived: %s)", async (lands, words) => {
+      const { calls } = choosing(null, { status: 503 }, lands);
+      renderApp("/cases/c-1");
+      const user = userEvent.setup();
+      await user.click(await screen.findByLabelText(/Ask for a refund/));
+      await user.click(screen.getByRole("button", { name: "Save my choice" }));
+      if (!lands) expect(await screen.findByText(/has not gone through so far/)).toBeInTheDocument();
+      expect(await screen.findByText(words)).toBeInTheDocument();
+      expect(calls.filter((call) => call.method === "PUT")).toHaveLength(1);
+    });
+
+  it("does not say the choice failed when the case moved on before the check", async () => {
+    let sent = false;
+    seedSession();
+    mockFetch({
+      "GET /me": { body: makeMe("customer") },
+      "GET /cases/c-1": { body: { ...base, stage: "investigating" } },
+      "GET /cases/c-1/timeline": { body: [] },
+      "GET /cases/c-1/remedy-options": () => ({ body: sent ? { options: [], choice_required: false, chosen: null } : { ...two, chosen: null } }),
+      "PUT /cases/c-1/remedy-choice": () => {
+        sent = true;
+        return { status: 503 };
+      },
+    });
+    renderApp("/cases/c-1");
+    const user = userEvent.setup();
+    await user.click(await screen.findByLabelText(/Ask for a refund/));
+    await user.click(screen.getByRole("button", { name: "Save my choice" }));
+    expect(await screen.findByText(/this case has moved on since/)).toBeInTheDocument();
+    expect(screen.queryByText(/has not gone through/)).toBeNull();
+  });
+
+  it("still tells the customer the outcome when the case moves on during the save", async () => {
+    let stage = "investigating";
+    let answer!: () => void;
+    seedSession();
+    mockFetch({
+      "GET /me": { body: makeMe("customer") },
+      "GET /cases/c-1": () => ({ body: { ...base, stage } }),
+      "GET /cases/c-1/timeline": { body: [] },
+      "GET /cases/c-1/remedy-options": () => ({ body: stage === "investigating" ? { ...two, chosen: null } : { options: [], choice_required: false, chosen: null } }),
+    });
+    vi.spyOn(api, "setRemedyChoice").mockReturnValue(new Promise((r) => (answer = () => r({} as never))));
+    renderApp("/cases/c-1");
+    const user = userEvent.setup();
+    await user.click(await screen.findByLabelText(/Ask for a refund/));
+    await user.click(screen.getByRole("button", { name: "Save my choice" }));
+    stage = "closed";
+    act(() => void window.dispatchEvent(new Event(CHANGED_EVENT)));
+    await waitFor(() => expect(screen.getAllByText("Closed").length).toBeGreaterThan(0));
+    answer();
+    expect(await screen.findByText(/Your choice was saved: Ask for a refund/)).toBeInTheDocument();
+  });
+
+  it("says when the choices could not be loaded", async () => {
+    seedSession();
+    mockFetch({
+      "GET /me": { body: makeMe("customer") },
+      "GET /cases/c-1": { body: { ...base, stage: "investigating" } },
+      "GET /cases/c-1/timeline": { body: [] },
+      "GET /cases/c-1/remedy-options": { status: 503 },
+    });
+    renderApp("/cases/c-1");
+    expect(await screen.findByText("We couldn't load your choices for this case.")).toBeInTheDocument();
   });
 
   it("is not shown once the case is decided, so a request never reads as done", async () => {

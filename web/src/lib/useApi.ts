@@ -75,3 +75,14 @@ export function useApi<T>(fn: () => Promise<T>, deps: unknown[] = [], { keepPrev
   const { data, error, loading, refreshing, refreshError } = state;
   return { data, error, loading, refreshing, refreshError, reload: run };
 }
+
+/** Re-reads when `version` changes, keeping what is on screen meanwhile and if it fails. For data
+ * that depends on something the page already polls, such as the stage of the same case. */
+export function useReloadWhen(version: string, reload: () => Promise<void>) {
+  const seen = useRef(version);
+  useEffect(() => {
+    if (seen.current === version) return;
+    seen.current = version;
+    void reload();
+  }, [version, reload]);
+}

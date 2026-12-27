@@ -184,6 +184,7 @@
   /* Typography for the rendered manuals (Help page). */
   .manual {
     @apply max-w-3xl text-[0.95rem] leading-7 text-muted-foreground;
+    overflow-wrap: anywhere; /* wide tables shrink instead of pushing a phone page sideways */
   }
   .manual h1 {
     @apply mb-4 text-2xl font-medium tracking-tight text-foreground;

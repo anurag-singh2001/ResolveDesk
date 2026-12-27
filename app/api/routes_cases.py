@@ -3,7 +3,16 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    HTTPException,
+    Path,
+    Query,
+    Response,
+    status,
+)
 from pydantic import BaseModel, Field, StrictInt
 from sqlalchemy import Engine, and_, func, or_, select
 from sqlalchemy.orm import Session
@@ -43,7 +52,16 @@ from app.engine.approvals import not_superseded
 from app.engine.case_messages import customer_messages, staff_messages
 from app.engine.case_status import case_status, no_proposal_status, proposal_status
 from app.engine.case_timeline import case_timeline
-from app.engine.cases import CaseNotFound, InvalidCategory, NotAwaitingInfo, add_reply, open_case
+from app.engine.cases import (
+    AlreadySent,
+    CaseNotFound,
+    InvalidCategory,
+    NotAwaitingInfo,
+    SentMismatch,
+    add_reply,
+    find_sent,
+    open_case,
+)
 from app.engine.dispatch import executable
 from app.engine.offer_state import REASON_WAITING, is_open, queue_reasons
 from app.engine.remedy_choice import (
@@ -79,6 +97,10 @@ log = logging.getLogger(__name__)
 router = APIRouter(tags=["cases"])
 
 
+# Plain characters only: the key becomes part of the stored one.
+SEND_KEY = r"^[A-Za-z0-9-]{8,64}$"
+
+
 class CaseIn(BaseModel):
     transaction_id: uuid.UUID
     # Required in deterministic mode; optional in agents mode (the classifier decides).
@@ -86,6 +108,8 @@ class CaseIn(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
     # One of the option codes offered for this order and category (S7.9); optional.
     remedy_choice: str | None = Field(default=None, max_length=32)
+    # One per filled-in form: a second click or a retry with the same key is the same report.
+    idempotency_key: str | None = Field(default=None, pattern=SEND_KEY)
 
 
 class CustomerMessageOut(BaseModel):
@@ -257,6 +281,7 @@ def visible_case(db: Session, ctx: TenantContext, case_id: uuid.UUID) -> Case:
 def create_case(
     body: CaseIn,
     background: BackgroundTasks,
+    response: Response,
     ctx: TenantContext = Depends(get_tenant_context),
     db: Session = Depends(tenant_db),
     engine: Engine = Depends(get_db_engine),
@@ -276,7 +301,13 @@ def create_case(
             message=body.message,
             now=now,
             remedy_choice=body.remedy_choice,
+            idempotency_key=body.idempotency_key,
         )
+    except AlreadySent as repeat:  # stored and started already: only say where it is
+        response.status_code = status.HTTP_200_OK
+        return _out(db, repeat.case, datetime.now(UTC))
+    except SentMismatch as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from None
     except CaseNotFound:
         raise not_found() from None
     except InvalidChoice as exc:
@@ -310,6 +341,7 @@ class RemedyOptionOut(BaseModel):
 class RemedyOptionsOut(BaseModel):
     options: list[RemedyOptionOut]
     choice_required: bool  # False: zero or one option, so the customer has nothing to pick
+    chosen: str | None = None  # what is saved on the case; None on an order, or before a choice
 
 
 class RemedyChoiceIn(BaseModel):
@@ -365,7 +397,10 @@ def case_remedy_options(
         or case.transaction_id is None
     ):
         return RemedyOptionsOut(options=[], choice_required=False)
-    return _options_out(db, ctx, _visible_order(db, ctx, case.transaction_id), case.category, now)
+    out = _options_out(db, ctx, _visible_order(db, ctx, case.transaction_id), case.category, now)
+    if any(o.code == case.remedy_choice for o in out.options):
+        out.chosen = case.remedy_choice
+    return out
 
 
 @router.put("/cases/{case_id}/remedy-choice")
@@ -403,6 +438,29 @@ def _resume_after_reply(
 
 class ReplyIn(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
+    idempotency_key: str | None = Field(default=None, pattern=SEND_KEY)
+
+
+class SentOut(BaseModel):
+    case_id: uuid.UUID
+
+
+@router.get("/customer/sent/{key}")
+def customer_sent(
+    response: Response,
+    key: str = Path(pattern=SEND_KEY),
+    ctx: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(tenant_db),
+) -> SentOut:
+    """Did the caller's own report or reply with this key arrive? The page asks after a lost
+    answer. Someone else's key looks the same as one never used: 404."""
+    if ctx.role != "customer":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "customers only")
+    response.headers["Cache-Control"] = "private, no-store"
+    found = find_sent(db, ctx, key)
+    if found is None:
+        raise not_found()
+    return SentOut(case_id=visible_case(db, ctx, found[0].id).id)
 
 
 @router.post("/cases/{case_id}/messages", status_code=status.HTTP_201_CREATED)
@@ -410,6 +468,7 @@ def add_case_message(
     case_id: uuid.UUID,
     body: ReplyIn,
     background: BackgroundTasks,
+    response: Response,
     ctx: TenantContext = Depends(get_tenant_context),
     db: Session = Depends(tenant_db),
     engine: Engine = Depends(get_db_engine),
@@ -420,8 +479,11 @@ def add_case_message(
     case = visible_case(db, ctx, case_id)  # someone else's / another tenant's case: 404
     now = datetime.now(UTC)  # a write: real time, never the dev clock
     try:
-        add_reply(db, ctx, case, body.message, now)
-    except NotAwaitingInfo as exc:
+        add_reply(db, ctx, case, body.message, now, body.idempotency_key)
+    except AlreadySent as repeat:
+        response.status_code = status.HTTP_200_OK
+        return _out(db, repeat.case, now)
+    except (NotAwaitingInfo, SentMismatch) as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from None
     db.flush()
     if get_settings().engine_mode == "agents":  # the graph re-reads the whole conversation

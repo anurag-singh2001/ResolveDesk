@@ -1,7 +1,8 @@
 import { Link } from "react-router-dom";
 import { api } from "../api/endpoints";
 import type { ExportSection } from "../api/types";
-import { Badge, Button, Card, Dl, ErrorState, Loading, PageHeader } from "../components/ui";
+import { Badge, Button, Card, Dl, ErrorState, PageHeader } from "../components/ui";
+import { Skeleton, SkeletonCard, SkeletonGroup } from "../components/states";
 import { useApi } from "../lib/useApi";
 
 /**
@@ -71,7 +72,18 @@ function Section({
 export function ReadableExportPage() {
   const { data, error, loading, reload } = useApi(() => api.readableExport(), []);
 
-  if (loading) return <Loading />;
+  if (loading) {
+    return (
+      <SkeletonGroup label="Loading your data…" className="space-y-4">
+        <Skeleton className="h-5 w-32" />
+        <Skeleton className="h-9 w-64" />
+        <Skeleton className="h-6 w-96" />
+        <SkeletonCard lines={4} className="h-52" />
+        <SkeletonCard lines={4} className="h-52" />
+        <SkeletonCard lines={4} className="h-52" />
+      </SkeletonGroup>
+    );
+  }
   if (error || !data) return <ErrorState error={error} onRetry={reload} />;
 
   return (
@@ -79,7 +91,7 @@ export function ReadableExportPage() {
       <div className="no-print mb-2">
         <Link
           to="/privacy"
-          className="text-sm text-muted-foreground transition-colors duration-200 hover:text-foreground"
+          className="inline-flex min-h-6 items-center text-sm text-muted-foreground transition-colors duration-200 hover:text-foreground"
         >
           {data.labels.back}
         </Link>

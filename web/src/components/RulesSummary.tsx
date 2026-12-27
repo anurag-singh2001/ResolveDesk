@@ -1,12 +1,13 @@
-import { api } from "../api/endpoints";
 import type { CategoryRule, RuleLine, RuleSetting } from "../api/types";
-import { useApi } from "../lib/useApi";
-import { Badge, Card, ErrorState, Loading, numClass, tableClass, tableWrapClass, tdClass, thClass } from "./ui";
+import type { RulesSummary } from "../api/types";
+import type { AsyncState } from "../lib/useApi";
+import { Skeleton, SkeletonGroup } from "./states";
+import { Badge, Card, ErrorState, ScrollRegion, numClass, tableClass, tdClass, thClass } from "./ui";
 
 /** Every sentence and figure here comes from the server (built in code from the tenant's rules);
- * this component only lays it out. */
-export function RulesSummarySection({ staff }: { staff: boolean }) {
-  const { data, error, loading, reload } = useApi(() => api.rulesSummary(), [staff]);
+ * this component only lays it out. The page does the read, so that it can wait for it. */
+export function RulesSummarySection({ staff, rules }: { staff: boolean; rules: AsyncState<RulesSummary> }) {
+  const { data, error, loading, reload } = rules;
 
   return (
     <Card className="mb-6 p-5 sm:p-6">
@@ -14,7 +15,11 @@ export function RulesSummarySection({ staff }: { staff: boolean }) {
         <h2 id="rules-title" className="font-montserrat text-lg font-semibold text-foreground">
           Rules in plain words
         </h2>
-        {loading && <Loading />}
+        {loading && (
+          <SkeletonGroup label="Loading the rules…" className="mt-4 grid gap-5 md:grid-cols-2">
+            {Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-28" />)}
+          </SkeletonGroup>
+        )}
         {error != null && <ErrorState error={error} onRetry={reload} />}
         {data && (
           <>
@@ -87,13 +92,13 @@ function SettingsTable({ rows }: { rows: RuleSetting[] }) {
   return (
     <div className="mt-6">
       <h3 className="font-montserrat text-sm font-semibold text-foreground">Settings behind these rules</h3>
-      <div className={`${tableWrapClass} mt-2`}>
+      <ScrollRegion className="mt-2" label="Settings behind these rules">
         <table className={tableClass}>
           <thead>
             <tr>
-              <th className={thClass}>Setting</th>
-              <th className={thClass}>Value</th>
-              <th className={thClass}>Set by</th>
+              <th scope="col" className={thClass}>Setting</th>
+              <th scope="col" className={thClass}>Value</th>
+              <th scope="col" className={thClass}>Set by</th>
             </tr>
           </thead>
           <tbody>
@@ -110,7 +115,7 @@ function SettingsTable({ rows }: { rows: RuleSetting[] }) {
             ))}
           </tbody>
         </table>
-      </div>
+      </ScrollRegion>
     </div>
   );
 }

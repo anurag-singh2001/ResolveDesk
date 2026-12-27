@@ -1,8 +1,14 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api } from "../api/endpoints";
 import { ApiError, UnknownOutcomeError, errorMessage } from "../api/client";
 import type { ManagedPolicyDoc } from "../api/types";
+import { busyWords } from "../components/ActionNote";
+import { ConfirmPanel } from "../components/ConfirmPanel";
 import { Alert, Badge, Button, Card, EmptyState, Loading } from "../components/ui";
+import { arrived } from "../lib/arrived";
+import { newKey } from "../lib/newKey";
+import { useAction } from "../lib/useAction";
+import { useFocusWhenLost } from "../lib/useFocusWhenLost";
 import { useApi } from "../lib/useApi";
 import { categoryLabel } from "../lib/format";
 import { PolicyPdfReview } from "./PolicyPdfReview";
@@ -13,12 +19,17 @@ const today = new Date().toISOString().slice(0, 10);
 /** The server's own words for a definite "nothing was saved" (app/api/routes_policies.py). */
 const INDEXING_FAILED = /^PDF indexing failed\. No draft was saved\./;
 
-const noAnswer = {
-  saved: (title: string) => `We didn't get an answer about this upload, but "${title}" is in the list below. Don't upload it again.`,
-  absent: "We didn't get an answer about this upload. The document is not in the list so far. Refresh and check the list again before you upload it again.",
-  unsure: (title: string) => `We didn't get an answer about this upload. "${title}" is in the list, but it may be an older upload. Check it before you upload again.`,
-  unread: "We didn't get an answer about this upload, and we couldn't load the list to check. It may have been saved. Check the list before you upload it again.",
-};
+/** Sends the upload. The server's 503 for "indexing failed" is a definite answer, not a lost one. */
+async function upload(form: FormData): Promise<ManagedPolicyDoc> {
+  try {
+    return await api.uploadPolicyPdf(form);
+  } catch (err) {
+    if (err instanceof UnknownOutcomeError && typeof err.serverDetail === "string" && INDEXING_FAILED.test(err.serverDetail)) {
+      throw new ApiError(422, "PDF indexing is unavailable. Ask an operator to check the local model before retrying.");
+    }
+    throw err;
+  }
+}
 
 export function PolicyPdfManager({ onStatusChange }: { onStatusChange: () => Promise<void> }) {
   // After a failed re-read, statuses, holds and deadlines may have changed: hide them, as on a first failure.
@@ -32,7 +43,35 @@ export function PolicyPdfManager({ onStatusChange }: { onStatusChange: () => Pro
   const rules = categories.data?.categories ?? [];
   const [topic, setTopic] = useState("");
   const selectedRule = rules.find((rule) => topic.trim() === `case_${rule}`);
-  const [busy, setBusy] = useState(false);
+  const [working, setWorking] = useState(false);
+  // One key until the server has answered, so sending the form again cannot make a second draft.
+  const key = useRef(newKey());
+  const form = useRef<HTMLFormElement>(null);
+  const sending = useAction<[FormData], ManagedPolicyDoc>({
+    run: upload,
+    check: (sent) => arrived(api.sentPolicyUpload(String(sent.get("idempotency_key")))),
+    guarded: true,
+  });
+  const revoking = useAction<[ManagedPolicyDoc], ManagedPolicyDoc>({
+    run: async (doc) => {
+      await api.revokePolicy(doc.doc_key);
+      return doc;
+    },
+    check: async (doc) => {
+      const now = (await api.managedPolicies()).find((d) => d.doc_key === doc.doc_key);
+      return now?.status === "revoked" ? { outcome: "done", result: doc } : { outcome: "not_done" };
+    },
+    guarded: true, // a withdrawn document stays withdrawn
+  });
+  const [confirming, setConfirming] = useState<string | null>(null);
+  // Stays open and busy until the lists agree, so withdrawn text is never beside "revoked".
+  const finishing = confirming !== null && (revoking.status === "succeeded" || revoking.status === "refused");
+  const [revokeNote, setRevokeNote] = useState<{ key: string; tone: "success" | "danger" | "warning"; text: string } | null>(null);
+  const revokeBox = useRef<HTMLDivElement>(null);
+  useFocusWhenLost(revokeBox, revokeNote !== null);
+  const uploadUnknown = sending.status === "unknown";
+  const revokeUnknown = revoking.status === "unknown";
+  const busy = working || sending.busy || revoking.busy || finishing || uploadUnknown || revokeUnknown;
   const [reviewId, setReviewId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -41,7 +80,7 @@ export function PolicyPdfManager({ onStatusChange }: { onStatusChange: () => Pro
 
   async function updateRetention(save?: () => Promise<unknown>) {
     if (busy || reviewId) return;
-    setBusy(true);
+    setWorking(true);
     setRetentionError(null);
     try {
       await save?.();
@@ -51,11 +90,11 @@ export function PolicyPdfManager({ onStatusChange }: { onStatusChange: () => Pro
         : errorMessage(err));
     } finally {
       await refresh();
-      setBusy(false);
+      setWorking(false);
     }
   }
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (reviewId || busy) return;
     const formEl = event.currentTarget;
@@ -84,64 +123,80 @@ export function PolicyPdfManager({ onStatusChange }: { onStatusChange: () => Pro
     }
     if (scope !== "org") payload.append("scope_slug", scopeSlug);
 
-    // Null when the list on screen is not known to be current.
-    const before = data && !refreshError ? new Set(data.map((doc) => doc.doc_key)) : null;
-    setBusy(true);
+    payload.append("idempotency_key", key.current);
     setProblem(null);
     setMessage(null);
-    try {
-      const draft = await api.uploadPolicyPdf(payload);
-      formEl.reset();
-      setTopic("");
-      const pages = draft.page_count === 1 ? "1 page" : `${draft.page_count} pages`;
-      const chunks = draft.chunk_count === 1 ? "1 chunk" : `${draft.chunk_count} chunks`;
-      setMessage(`Indexed ${pages} in ${chunks}. This draft is not searchable. Review the original before publishing.`);
-      await Promise.all([reload(), retention.reload()]);
-    } catch (err) {
-      if (!(err instanceof UnknownOutcomeError)) setProblem(errorMessage(err));
-      else if (typeof err.serverDetail === "string" && INDEXING_FAILED.test(err.serverDetail)) {
-        setProblem("PDF indexing is unavailable. Ask an operator to check the local model before retrying.");
-      } else {
-        const [now] = await Promise.all([api.managedPolicies().catch(() => null), reload(), retention.reload()]);
-        const title = String(payload.get("title"));
-        const found = now?.find((doc) => doc.source_type === "pdf" && doc.title === title
-          && String(doc.version) === String(payload.get("version")) && !before?.has(doc.doc_key));
-        // Without a current list from before, a match may be an older upload, so don't claim it.
-        const saved = found && before;
-        if (saved) {
-          formEl.reset();
-          setTopic("");
-        }
-        setProblem(!now ? noAnswer.unread : saved ? noAnswer.saved(title) : found ? noAnswer.unsure(title) : noAnswer.absent);
-      }
-    } finally {
-      setBusy(false);
-    }
+    sending.reset();
+    void sending.start(payload);
   }
+
+  const uploaded = sending.status === "succeeded" ? sending.result : undefined;
+  const clash = sending.status === "refused" && sending.error instanceof ApiError && sending.error.status === 409;
+  const { reload: reloadRetention } = retention;
+  useEffect(() => {
+    if (!uploaded && !clash) return;
+    key.current = newKey();
+    if (uploaded) {
+      form.current?.reset();
+      setTopic("");
+      const pages = uploaded.page_count === 1 ? "1 page" : `${uploaded.page_count} pages`;
+      const chunks = uploaded.chunk_count === 1 ? "1 chunk" : `${uploaded.chunk_count} chunks`;
+      setMessage(`Indexed ${pages} in ${chunks}. ${uploaded.status === "draft"
+        ? "This draft is not searchable. Review the original before publishing."
+        : `It is already ${uploaded.status}. Check it in the list below.`}`);
+    }
+    void reload();
+    void reloadRetention();
+  }, [uploaded, clash, reload, reloadRetention]);
+
+  const revoked = revoking.status === "succeeded" ? revoking.result : undefined;
+  const asked = useRef<{ doc: ManagedPolicyDoc | null; message: string | null }>({ doc: null, message: null });
+  asked.current.message = revoking.message;
+  const latestRefresh = useRef(refresh);
+  latestRefresh.current = refresh;
+  useEffect(() => {
+    const { doc, message: words } = asked.current;
+    if (!doc || !["succeeded", "refused", "unknown", "idle"].includes(revoking.status)) return;
+    const show = () => {
+      setConfirming(null);
+      if (revoked) setRevokeNote({ key: doc.doc_key, tone: "success", text: `${doc.title} has been revoked.` });
+      else if (words) setRevokeNote({ key: doc.doc_key, tone: revoking.status === "refused" ? "danger" : "warning", text: words });
+    };
+    if (revoked || revoking.status === "refused") void latestRefresh.current().then(show);
+    else show();
+  }, [revoked, revoking.status]);
+
+  const uploadProblem = sending.status === "sending" ? null
+    : clash ? "An earlier upload from this form was already saved with other details. Check the list below. Upload again only if this is a separate document."
+    : sending.message;
+  const noteInList = !error && uploadedPdfs.some((d) => d.doc_key === revokeNote?.key && !deadlines.get(d.doc_key)?.purged_at);
+  const revokeAnswer = revokeNote && (
+    <div ref={revokeBox} tabIndex={-1}>
+      <Alert tone={revokeNote.tone}>
+        <p>{revokeNote.text}</p>
+        {(revokeUnknown || revoking.status === "checking") && (
+          <Button type="button" variant="outline" className="mt-2" loading={revoking.busy} busyLabel={busyWords(revoking.status)}
+            onClick={() => void revoking.recheck()}>Check again</Button>
+        )}
+      </Alert>
+    </div>
+  );
 
   async function refresh() {
     await Promise.all([reload(), retention.reload(), onStatusChange()]);
   }
 
-  async function revoke(doc: ManagedPolicyDoc) {
-    setBusy(true);
+  function revoke(doc: ManagedPolicyDoc) {
+    asked.current.doc = doc;
+    setRevokeNote(null);
     setProblem(null);
     setMessage(null);
-    try {
-      await api.revokePolicy(doc.doc_key);
-      await refresh();
-      setMessage(`${doc.title} has been revoked.`);
-    } catch (err) {
-      setProblem(errorMessage(err));
-      // It may have been withdrawn: show its status as it is now.
-      if (err instanceof UnknownOutcomeError) await refresh();
-    } finally {
-      setBusy(false);
-    }
+    revoking.reset();
+    void revoking.start(doc);
   }
 
   return (
-    <section aria-labelledby="pdf-policy-manager-title" className="mt-8 space-y-4" data-testid="pdf-policy-manager">
+    <section aria-labelledby="pdf-policy-manager-title" className="my-8 space-y-4" data-testid="pdf-policy-manager">
       <div>
         <h2 id="pdf-policy-manager-title" className="font-montserrat text-lg font-semibold text-foreground">Business PDF policies</h2>
         <p className="mt-1 text-sm text-muted-foreground">
@@ -150,8 +205,9 @@ export function PolicyPdfManager({ onStatusChange }: { onStatusChange: () => Pro
       </div>
       {message && <Alert tone="success">{message}</Alert>}
       {problem && <Alert>{problem}</Alert>}
+      {!noteInList && revokeAnswer}
       <Card className="p-5 sm:p-6">
-        <form className="grid gap-4 sm:grid-cols-2" onSubmit={(event) => void submit(event)}>
+        <form ref={form} className="grid gap-4 sm:grid-cols-2" onSubmit={submit}>
           <label className="text-sm font-medium text-foreground sm:col-span-2">
             PDF file
             <input required name="file" type="file" accept="application/pdf,.pdf" className="mt-1.5 block w-full rounded-md border border-border p-2 text-sm" />
@@ -188,15 +244,24 @@ export function PolicyPdfManager({ onStatusChange }: { onStatusChange: () => Pro
           </label>
           <label className="text-sm font-medium text-foreground">
             Applies from
-            <input required name="effective_from" type="date" defaultValue={today} className="mt-1.5 block h-10 w-full rounded-md border border-border bg-background px-3 font-normal" />
+            <input required name="effective_from" type="date" defaultValue={today} className="mt-1.5 block h-10 w-full rounded-md border border-border bg-background px-3 font-normal focus-within:border-ring focus-within:ring-1 focus-within:ring-ring" />
           </label>
           <label className="text-sm font-medium text-foreground">
             Applies until (optional)
-            <input name="effective_to" type="date" className="mt-1.5 block h-10 w-full rounded-md border border-border bg-background px-3 font-normal" />
+            <input name="effective_to" type="date" className="mt-1.5 block h-10 w-full rounded-md border border-border bg-background px-3 font-normal focus-within:border-ring focus-within:ring-1 focus-within:ring-ring" />
           </label>
           <ScopeSelector scopes={scopes} scopesError={!!scopesError} />
           <div className="sm:col-span-2">
-            <Button type="submit" loading={busy} disabled={!!reviewId}>Upload PDF for review</Button>
+            {/* Not a submit while unknown: checking must not depend on the fields being valid. */}
+            <Button type={uploadUnknown ? "button" : "submit"} loading={sending.busy} busyLabel={busyWords(sending.status)} disabled={!!reviewId || (busy && !uploadUnknown)}
+              onClick={uploadUnknown ? () => void sending.recheck() : undefined}>
+              {uploadUnknown ? "Check again" : "Upload PDF for review"}
+            </Button>
+            {uploadProblem && (
+              <div className="mt-3">
+                <Alert tone={sending.status === "refused" ? "danger" : "warning"}>{uploadProblem}</Alert>
+              </div>
+            )}
           </div>
         </form>
       </Card>
@@ -264,9 +329,19 @@ export function PolicyPdfManager({ onStatusChange }: { onStatusChange: () => Pro
                         }}>Review draft</Button>
                       )}
                       {!retired && doc.status !== "revoked" && (
-                        <Button type="button" variant="danger" disabled={busy || !!reviewId} onClick={() => void revoke(doc)}>Revoke</Button>
+                        <Button type="button" variant="danger" disabled={busy || !!reviewId || confirming !== null} onClick={() => setConfirming(doc.doc_key)}>Revoke</Button>
                       )}
                     </div>
+                  </div>
+                )}
+                {noteInList && revokeNote?.key === doc.doc_key && <div className="mt-4">{revokeAnswer}</div>}
+                {confirming === doc.doc_key && (
+                  <div className="mt-4">
+                    <ConfirmPanel title={`Revoke ${doc.title}?`} confirmLabel="Revoke document" confirmVariant="danger"
+                      busy={revoking.busy || finishing} busyLabel={busyWords(revoking.status)} returnFocusRef={revokeBox}
+                      onCancel={() => setConfirming(null)} onConfirm={() => revoke(doc)}>
+                      {doc.status === "published" ? "Staff can no longer read it, and it is not used for new cases." : "This draft can no longer be reviewed or published."} This can't be undone: you would have to upload it again.
+                    </ConfirmPanel>
                   </div>
                 )}
                 {item && preview && reviewId !== doc.doc_key && (

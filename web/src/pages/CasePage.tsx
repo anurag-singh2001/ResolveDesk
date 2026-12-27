@@ -1,9 +1,9 @@
 import { PendingReview } from "../components/PendingReview";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { CaseHistory } from "../components/CaseHistory";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { ApiError, CHANGED_EVENT, errorMessage } from "../api/client";
+import { ApiError, CHANGED_EVENT } from "../api/client";
 import { api } from "../api/endpoints";
 import type { AuditEvent, Case, TimelineEntry } from "../api/types";
 import { useAuth } from "../auth/session";
@@ -11,19 +11,25 @@ import { StageBadge } from "../components/badges";
 import { CasePolicyGuidance } from "../components/CasePolicyGuidance";
 import { CaseQuestions } from "../components/CaseQuestions";
 import { QuestionReview } from "../components/QuestionReviews";
-import { DecideCase } from "../components/DecideCase";
+import { ActionNote, busyWords } from "../components/ActionNote";
+import { DecideCase, MOVED_ON } from "../components/DecideCase";
 import { StageStepper } from "../components/StageStepper";
 import { CustomerMessages, OrderCard } from "../components/OrderCard";
 import { CustomerOffer } from "../components/CustomerOffer";
 import { CaseRemedyChoice } from "../components/RemedyChoice";
 import { RemedyBasis, SourceLinks } from "../components/DecisionSources";
 import { StaffReplyPanel } from "../components/StaffReplyPanel";
-import { Alert, Button, Card, Dl, ErrorState, Loading, PageHeader, Spinner, inputClass } from "../components/ui";
+import { Button, Card, Dl, ErrorState, Loading, PageHeader, ScrollRegion, Spinner, cx, inputClass } from "../components/ui";
 import { categoryLabel, formatDateTime, humanize, shortId } from "../lib/format";
 import { formatPaise } from "../lib/money";
 import { isStaff } from "../lib/roles";
 import { isActiveStage, stageMeta } from "../lib/stages";
-import { Updating } from "../components/states";
+import { Skeleton, SkeletonCard, SkeletonGroup, Updating, useDelayed } from "../components/states";
+import { arrived } from "../lib/arrived";
+import { newKey } from "../lib/newKey";
+import { useAction } from "../lib/useAction";
+import type { CheckResult } from "../lib/useAction";
+import { useFocusWhenLost } from "../lib/useFocusWhenLost";
 import { useApi } from "../lib/useApi";
 import { usePolling } from "../lib/usePolling";
 
@@ -71,26 +77,48 @@ function Remedy({ c, staff }: { c: Case; staff: boolean }) {
   );
 }
 
-function ReplyBox({ caseId, onSent }: { caseId: string; onSent: () => void }) {
+/** `open` is false once the case stopped waiting for a reply. `onHold(true)` asks the page to keep the box
+ * from Send until the reply is in, because a refresh can close the case under it: the customer must
+ * still learn what happened to their words. */
+function ReplyBox({ caseId, open, onHold, onRead }: { caseId: string; open: boolean; onHold: (hold: boolean) => void; onRead: () => void }) {
   const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    if (!text.trim() || busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await api.replyToCase(caseId, text.trim());
+  // Kept until the server has answered, even if the words change: the first send may still land.
+  const key = useRef(newKey());
+  const sending = useAction<[string], unknown>({
+    run: (message) => api.replyToCase(caseId, message, key.current),
+    check: () => arrived(api.customerSent(key.current)),
+    guarded: true,
+  });
+  const { status } = sending;
+  const unknown = status === "unknown";
+  const clash = status === "refused" && sending.error instanceof ApiError && sending.error.status === 409;
+  const tell = useRef({ onHold, onRead });
+  tell.current = { onHold, onRead };
+  useEffect(() => {
+    if (status === "succeeded") {
+      key.current = newKey();
       setText("");
-      onSent();
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setBusy(false);
+      tell.current.onHold(false);
+      tell.current.onRead();
+    } else if (clash) {
+      key.current = newKey();
+      tell.current.onRead(); // the case moved on, or an earlier reply from this box landed
     }
+  }, [status, clash]);
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    if (sending.busy) return;
+    if (unknown) return void sending.recheck();
+    if (!text.trim()) return;
+    sending.reset();
+    onHold(true);
+    void sending.start(text.trim());
   }
+
+  const shut = !open && !sending.busy && !unknown && sending.message
+    ? `${clash ? sending.message : "Your reply has not gone through, and this case is no longer waiting for one."} Your words are still here to copy.`
+    : null;
 
   return (
     <Card className="p-4 sm:p-6">
@@ -98,51 +126,95 @@ function ReplyBox({ caseId, onSent }: { caseId: string; onSent: () => void }) {
         <label htmlFor="reply" className="block text-sm font-semibold text-foreground">
           Your reply
         </label>
-        <textarea id="reply" rows={4} maxLength={2000} className={inputClass} value={text} onChange={(e) => setText(e.target.value)} />
-        {error && <Alert>{error}</Alert>}
-        <Button type="submit" disabled={busy || !text.trim()}>
-          {busy ? "Sending…" : "Send reply"}
-        </Button>
+        <textarea id="reply" rows={4} maxLength={2000} className={inputClass} value={text} readOnly={!open || sending.busy || unknown}
+          onChange={(e) => setText(e.target.value)} />
+        <ActionNote action={sending} text={shut} />
+        {(open || unknown || sending.busy) && (
+          <Button type="submit" loading={sending.busy} busyLabel={busyWords(status)} disabled={!text.trim()}>
+            {unknown ? "Check again" : "Send reply"}
+          </Button>
+        )}
       </form>
     </Card>
   );
 }
 
-function RerunAi({ caseId, onStarted }: { caseId: string; onStarted: () => void }) {
-  const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+const RAN_OR_NOT = "We got no answer. The AI is not running on this case now, so you can run it again.";
 
-  async function run() {
-    if (busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await api.rerunAi(caseId);
-      setDone(true);
-      onStarted();
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setBusy(false);
-    }
-  }
+async function findRun(caseId: string): Promise<CheckResult<unknown>> {
+  const c = await api.caseStatus(caseId);
+  if (c.stage === "investigating") return { outcome: "done", result: c };
+  // Not "it did not start": a run may have started and ended before this read.
+  return { outcome: "refused", error: new ApiError(409, c.can_rerun_ai ? RAN_OR_NOT : MOVED_ON) };
+}
+
+function RerunAi({ caseId, onStarted }: { caseId: string; onStarted: () => void }) {
+  const rerun = useAction<[], unknown>({
+    run: () => api.rerunAi(caseId),
+    check: () => findRun(caseId),
+    guarded: true, // the server starts one run at a time
+  });
+  const { status } = rerun;
+  const started = useRef<HTMLParagraphElement>(null);
+  useFocusWhenLost(started, status === "succeeded");
+  useEffect(() => {
+    if (status === "succeeded" || status === "refused") onStarted();
+    // Once per answer; `onStarted` is a new function on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status]);
 
   return (
     <Card className="p-4">
       <h2 className="font-montserrat text-sm font-semibold text-foreground">The AI was unavailable</h2>
       <p className="mt-2 text-xs text-muted-foreground">This case came to you because the AI could not run. Run it again to get a category and a suggested remedy.</p>
-      {error && <Alert>{error}</Alert>}
-      {done ? (
-        <p className="mt-3 text-sm text-foreground" role="status">
+      {status === "succeeded" ? (
+        <p ref={started} tabIndex={-1} className="mt-3 text-sm text-foreground" role="status">
           The AI is running again. This page updates by itself.
         </p>
       ) : (
-        <Button variant="outline" className="mt-3" onClick={() => void run()} disabled={busy}>
-          {busy ? "Starting…" : "Run the AI again"}
-        </Button>
+        <div className="mt-3 space-y-3">
+          <ActionNote action={rerun} />
+          <Button variant="outline" loading={rerun.busy} busyLabel={status === "checking" ? "Checking…" : "Starting…"} onClick={() => void (status === "unknown" ? rerun.recheck() : rerun.start())}>
+            {status === "unknown" ? "Check again" : "Run the AI again"}
+          </Button>
+        </div>
       )}
     </Card>
+  );
+}
+
+/** Staff only: the case in the shape and size it will have. */
+function CaseSkeleton({ conversation }: { conversation: boolean }) {
+  return (
+    <SkeletonGroup label="Loading case…">
+      <Skeleton className="mb-4 h-5 w-24" />
+      <div className="mb-6 space-y-2">
+        <Skeleton className="h-9 w-64" />
+        <Skeleton className="h-6 w-80" />
+      </div>
+      <div className="h-6" />
+      {conversation ? (
+        <div className="mt-5 space-y-5">
+          <SkeletonCard lines={2} className="h-32" />
+          <SkeletonCard lines={6} className="h-96" />
+        </div>
+      ) : (
+        <div className="space-y-6">
+          <SkeletonCard lines={4} className="h-80 sm:h-48" />
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+            <div className="space-y-6 lg:col-span-2">
+              <SkeletonCard lines={5} className="h-64" />
+              <SkeletonCard lines={2} className="h-32" />
+              <SkeletonCard lines={6} className="h-96" />
+            </div>
+            <div className="space-y-6">
+              <SkeletonCard lines={3} className="h-40" />
+              <SkeletonCard lines={3} className="h-72" />
+            </div>
+          </div>
+        </div>
+      )}
+    </SkeletonGroup>
   );
 }
 
@@ -193,7 +265,9 @@ function AuditTrail({ caseId }: { caseId: string }) {
                       </span>
                     </div>
                     {ev.payload && Object.keys(ev.payload).length > 0 && (
-                      <pre className="mt-2 max-h-60 overflow-auto rounded-md bg-muted p-2 font-mono text-xs text-foreground">{JSON.stringify(ev.payload, null, 2)}</pre>
+                      <ScrollRegion label={`Details of ${ev.event}`} className="mt-2 max-h-60 overflow-y-auto">
+                        <pre className="w-max min-w-full bg-muted p-2 font-mono text-xs text-foreground">{JSON.stringify(ev.payload, null, 2)}</pre>
+                      </ScrollRegion>
                     )}
                   </li>
                 ))}
@@ -218,6 +292,10 @@ function CaseDetail({ caseId }: { caseId: string }) {
   const { me } = useAuth();
   const staff = isStaff(me?.role);
   const kase = useApi(() => api.case(caseId), [caseId]);
+  // Set from Send until the outcome is on screen: a refresh may move the case on meanwhile.
+  const [holdReply, setHoldReply] = useState(false);
+  const [holdChoice, setHoldChoice] = useState(false);
+  const [holdOffer, setHoldOffer] = useState(false);
   const timeline = useApi(() => loadTimeline(caseId), [caseId]);
   const prefs = useApi(() => (staff ? Promise.resolve(null) : api.preferences()), [staff]);
 
@@ -231,6 +309,7 @@ function CaseDetail({ caseId }: { caseId: string }) {
 
   // A published passage can be withdrawn even after a case settles. useApi keeps
   // its last response during reload, so hide that passage until a fresh read wins.
+  // Staff see its place kept empty meanwhile, so nothing below jumps while they type.
   const [asked, setRechecking] = useState(false);
   const rechecking = asked || kase.refreshError != null;
   const reloadCase = kase.reload;
@@ -255,6 +334,9 @@ function CaseDetail({ caseId }: { caseId: string }) {
     };
   }, [reloadCase, reloadTimeline, monitor]);
 
+  // The first load only. The history comes at the same time, so staff see both arrive at once.
+  const historyLate = useDelayed(staff && !kase.loading && timeline.loading, 2000);
+  if (staff && (kase.loading || (kase.data && timeline.loading && !historyLate))) return <CaseSkeleton conversation={conversation} />;
   if (kase.loading) return <Loading label="Loading case…" />;
   if (kase.error || !kase.data) return <ErrorState error={kase.error} onRetry={kase.reload} />;
   const c = kase.data;
@@ -321,18 +403,20 @@ function CaseDetail({ caseId }: { caseId: string }) {
           </div>
         </Card>
 
-        {staff && !rechecking && c.id === caseId && c.stage === "awaiting_approval" && c.proposal_id && c.staff_review && (
-          <Card className="space-y-3 p-4 sm:p-6">
-            <PendingReview review={c.staff_review} action={c.action} amount={c.amount_paise} />
-            <Link to={`/approvals/${c.proposal_id}`} className="inline-block text-sm font-semibold text-foreground underline underline-offset-2">
-              {c.staff_review.proposed_by_me ? "View pending proposal" : "Review decision"} →
-            </Link>
-          </Card>
+        {staff && kase.refreshError == null && c.id === caseId && c.stage === "awaiting_approval" && c.proposal_id && c.staff_review && (
+          <div className={cx(asked && "invisible")}>
+            <Card className="space-y-3 p-4 sm:p-6">
+              <PendingReview review={c.staff_review} action={c.action} amount={c.amount_paise} />
+              <Link to={`/approvals/${c.proposal_id}`} className="inline-block text-sm font-semibold text-foreground underline underline-offset-2">
+                {c.staff_review.proposed_by_me ? "View pending proposal" : "Review decision"} →
+              </Link>
+            </Card>
+          </div>
         )}
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           <div className="min-w-0 space-y-6 lg:col-span-2">
-            {!staff && c.stage === "awaiting_approval" && (
-              <CustomerOffer key={JSON.stringify([c.proposal_id, c.message])} caseId={c.id}
+            {!staff && (c.stage === "awaiting_approval" || holdOffer) && (
+              <CustomerOffer caseId={c.id} version={JSON.stringify([c.stage, c.proposal_id, c.message])} onHold={setHoldOffer}
                 onChanged={() => { void kase.reload(); void timeline.reload(); }} />
             )}
             <CaseHistory timeline={timeline} />
@@ -344,15 +428,19 @@ function CaseDetail({ caseId }: { caseId: string }) {
                 onAnswer={setHasAnswer} evidence={c.policy_evidence}
               />
             )}
-            {!rechecking && c.id === caseId && c.policy_evidence && (
-              <CasePolicyGuidance evidence={c.policy_evidence} staff={staff} language={prefs.data?.language} />
+            {(staff ? kase.refreshError == null : !rechecking) && c.id === caseId && c.policy_evidence && (
+              <div className={cx(asked && "invisible")}>
+                <CasePolicyGuidance evidence={c.policy_evidence} staff={staff} language={prefs.data?.language} />
+              </div>
             )}
             <CustomerMessages messages={c.customer_messages ?? []} own={!staff} />
             {c.transaction_id && <OrderCard orderId={c.transaction_id} language={staff ? "en" : prefs.data?.language} />}
-            {c.stage === "awaiting_info" && !staff && (
+            {(c.stage === "awaiting_info" || holdReply) && !staff && (
               <ReplyBox
                 caseId={c.id}
-                onSent={() => {
+                open={c.stage === "awaiting_info"}
+                onHold={setHoldReply}
+                onRead={() => {
                   void kase.reload();
                   void timeline.reload();
                 }}
@@ -384,7 +472,9 @@ function CaseDetail({ caseId }: { caseId: string }) {
               </Card>
             )}
             <Remedy c={c} staff={staff} />
-            {!staff && PRE_DECISION.includes(c.stage) && <CaseRemedyChoice caseId={c.id} />}
+            {!staff && (PRE_DECISION.includes(c.stage) || holdChoice) && (
+              <CaseRemedyChoice caseId={c.id} open={PRE_DECISION.includes(c.stage)} onHold={setHoldChoice} />
+            )}
             {staff && (<DecideCase caseId={c.id} stage={c.stage} onChanged={() => { void kase.reload(); void timeline.reload(); }} />)}
             {staff && c.can_rerun_ai && (
               <RerunAi

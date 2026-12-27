@@ -10,7 +10,7 @@ from types import SimpleNamespace
 from uuid import UUID
 
 import pytest
-from fastapi import BackgroundTasks, HTTPException
+from fastapi import BackgroundTasks, HTTPException, Response
 
 from app.api import routes_case_questions as questions
 from app.api import routes_cases as cases
@@ -197,6 +197,9 @@ def test_capture_never_changes_answers(s):
 
 def test_concurrent_requests_keep_their_own_events():
     gate = threading.Barrier(2)
+    # The adapter patches module attributes, which is process-wide, so the asks take turns. Both
+    # captures stay open the whole time, and that is what must not mix.
+    turn = threading.Lock()
     seen = {}
 
     def run(name, key, shape_):
@@ -204,7 +207,8 @@ def test_concurrent_requests_keep_their_own_events():
         with diagnostics.capture() as collector:
             gate.wait()
             for _ in range(5):
-                ask(s)
+                with turn:
+                    ask(s)
         seen[name] = collector.events
 
     threads = [
@@ -277,7 +281,7 @@ def test_create_case_schedules_detached_agent_run(shape_, monkeypatch):
     db = SimpleNamespace(flush=lambda: None)
     body = cases.CaseIn(transaction_id=UUID(int=7), message="Late order", category=None)
     with diagnostics.capture() as collector, diagnostics.segment():
-        assert cases.create_case(body, background, ctx, db, object()) == "out"
+        assert cases.create_case(body, background, Response(), ctx, db, object()) == "out"
         for task in background.tasks:
             task.func(*task.args, **task.kwargs)
     classify, workflow, request = collector.events

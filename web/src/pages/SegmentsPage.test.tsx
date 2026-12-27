@@ -1,6 +1,6 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { CohortsResponse, Role, SegmentCell, SegmentsResponse } from "../api/types";
 import { makeMe, mockFetch, renderApp, seedSession } from "../test/utils";
 
@@ -166,5 +166,52 @@ describe("segments page", () => {
     mockFetch({ "GET /me": { body: makeMe("customer") }, "GET /orders": { body: [] } });
     renderApp("/segments");
     expect(await screen.findByText("Page not found")).toBeInTheDocument();
+  });
+});
+
+describe("segments page sections (S26.2)", () => {
+  const user = userEvent.setup();
+  function serve(state: { segs: boolean; cohorts: boolean }, path = "/segments") {
+    seedSession();
+    mockFetch({
+      "GET /me": { body: makeMe("hq_owner") },
+      "GET /insights/segments": () => (state.segs ? { body: segmentsBody() } : { status: 500 }),
+      "GET /insights/cohorts": () => (state.cohorts ? { body: cohortsBody() } : { status: 500 }),
+    });
+    renderApp(path);
+  }
+
+  it("reads the brand from the address", async () => {
+    serve({ segs: true, cohorts: true }, "/segments?brand=b1");
+    expect(await screen.findByLabelText("Brand")).toHaveValue("b1");
+    expect(screen.getByTestId("segments-meta")).toHaveTextContent("90 customers");
+  });
+
+  it("falls back to all brands when the address names an unknown one", async () => {
+    serve({ segs: true, cohorts: true }, "/segments?brand=nope");
+    expect(await screen.findByLabelText("Brand")).toHaveValue("all");
+  });
+
+  it("keeps the segments when the cohorts fail, and loads them on Try again", async () => {
+    const state = { segs: true, cohorts: false };
+    serve(state);
+    expect(await screen.findByText("We couldn't load the cohorts.")).toBeInTheDocument();
+    expect(screen.getByTestId("segments-table")).toBeInTheDocument();
+    state.cohorts = true;
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByTestId("cohort-table")).toBeInTheDocument();
+  });
+
+  it("keeps the cohorts when the segments fail", async () => {
+    serve({ segs: false, cohorts: true });
+    expect(await screen.findByText("We couldn't load the segments.")).toBeInTheDocument();
+    expect(await screen.findByTestId("cohort-table")).toBeInTheDocument();
+  });
+
+  it("makes a table that scrolls a named keyboard stop", async () => {
+    vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(900);
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(300);
+    serve({ segs: true, cohorts: true });
+    expect(await screen.findByRole("region", { name: "Segment figures for All brands" })).toHaveAttribute("tabindex", "0");
   });
 });

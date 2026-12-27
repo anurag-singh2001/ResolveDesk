@@ -91,6 +91,8 @@ If the proposed remedy is not the fair one (say a voucher where a partial refund
 
 ## Asking the customer first
 
+**Working on a case without a mistake.** Picking a category changes nothing until you press **Save category**. Proposing a remedy and closing a case each ask you to confirm. If a message, proposal or close gets no answer, the page reads the case first and tells you what it found; **Check again** only looks, it never sends. A message sent again from the same box reaches the customer once.
+
 When you want the customer's view before anything is decided, click **Ask the customer** (outline button, under your decision). Read the policy cited above first. Review the voucher and refund amounts allowed for this order. You can lower either amount. A refund may cover the whole order if the rules allow it. Click **Review question** and confirm with **Yes, ask the customer** (**Cancel** is selected first).
 
 - The proposal stays as it is and shows **Waiting for the customer**. It can't be approved until the customer answers or the time runs out (3 days by default). You can still reject it. Nothing is paid.
@@ -281,7 +283,7 @@ Only HQ owners can manage **Business PDF policies**. Staff can read the full doc
 
 **Policy guidance on a case.** Check the title, version and document key. When you approved a customer passage, the reference also shows its page. If a policy changes during drafting, a paused approval or dispatch, check your queue for escalations. Use the verified case status above the guidance for the decision and payment progress. The policy must apply both on the order date and today. A matching location takes priority over a brand, then the whole business. Keep one applicable policy per rule at each scope. If guidance is blocked, check for overlapping versions, withdrawn documents, changed approvals and incorrect dates. Ask the responsible HQ owner to resolve any conflict before relying on a passage.
 
-**Corrections and withdrawal.** Choose **Cancel review** to leave a draft unchanged. If a review becomes invalid, choose **Refresh documents** and check the current draft again. If an older draft cannot be verified, revoke it and upload the original again. Choose **Revoke** to withdraw a draft or published PDF. Staff lose access immediately. The record stays in **Uploaded documents** until cleanup.
+**Corrections and withdrawal.** Choose **Cancel review** to leave a draft unchanged. If a review becomes invalid, choose **Refresh documents** and check the current draft again. If an older draft cannot be verified, revoke it and upload the original again. Choose **Revoke** to withdraw a draft or published PDF, then confirm with **Revoke document**; it cannot be undone. Staff lose access immediately. If an upload gets no clear answer, the page checks whether it was saved, and sending the same form again never makes a second draft. The record stays in **Uploaded documents** until cleanup.
 
 **Replacing a version.** Review a higher version with the same scope, topic and category. Choose the exact older version under **Replace published PDF (optional)** and confirm the original again. Both versions must be in force today. Publishing retires the selected version immediately. Leaving **No replacement** keeps the older version in place. Overlapping case rules can block guidance.
 

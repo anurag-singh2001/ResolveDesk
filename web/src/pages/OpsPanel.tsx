@@ -1,5 +1,5 @@
 import type { GroupSummary, MetricGroup, SampleMetric } from "../api/types";
-import { Card, cx, numClass, tableClass, tableWrapClass, tdClass, thClass } from "../components/ui";
+import { Button, Card, ScrollRegion, cx, numClass, tableClass, tdClass, thClass, useRetry } from "../components/ui";
 import { NO_ORDERS, sampleMetricText } from "../lib/dashboard";
 import { categoryLabel } from "../lib/format";
 import { formatPaise } from "../lib/money";
@@ -26,7 +26,17 @@ function shareText(s: GroupSummary): string {
  * plus the headline rates with their sample sizes. Every figure comes from the server's integer
  * window totals; the browser only lays them out.
  */
-export function OpsPanel({ total, rows, days, slaMinutes, rowsNote }: { total: GroupSummary; rows: MetricGroup[]; days: number; slaMinutes: number; rowsNote?: string | null }) {
+export function OpsPanel({ total, rows, days, slaMinutes, rowsNote, onRetryRows }: {
+  total: GroupSummary;
+  rows: MetricGroup[];
+  days: number;
+  slaMinutes: number;
+  /** Shown in place of the table when there are no rows to show, and why. */
+  rowsNote?: string | null;
+  /** Reads the rows again, when they failed to load. */
+  onRetryRows?: () => unknown;
+}) {
+  const [retrying, retry] = useRetry(onRetryRows);
   const categories = [...new Set(rows.flatMap((g) => Object.keys(g.summary.cases_by_category)))].sort();
   return (
     <section aria-label="Ops view" data-testid="ops-panel">
@@ -54,9 +64,12 @@ export function OpsPanel({ total, rows, days, slaMinutes, rowsNote }: { total: G
               <RateTile label="Repeat rate" hint="Orders from returning customers." metric={total.repeat_rate} />
             </div>
             {rowsNote ? (
-              <p className="mt-4 text-sm text-muted-foreground" data-testid="ops-rows-note">{rowsNote}</p>
+              <div className="mt-4 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
+                <p data-testid="ops-rows-note">{rowsNote}</p>
+                {onRetryRows && <Button variant="outline" loading={retrying} busyLabel="Trying again…" onClick={retry}>Try again</Button>}
+              </div>
             ) : (
-            <div className={tableWrapClass}>
+            <ScrollRegion label="Complaints and remedies by location table">
               <table className={tableClass}>
                 <caption className="sr-only">Complaint categories and remedy share by location</caption>
                 <thead>
@@ -84,7 +97,7 @@ export function OpsPanel({ total, rows, days, slaMinutes, rowsNote }: { total: G
                   ))}
                 </tbody>
               </table>
-            </div>
+            </ScrollRegion>
             )}
           </div>
         )}

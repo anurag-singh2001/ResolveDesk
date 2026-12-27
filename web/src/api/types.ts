@@ -781,6 +781,8 @@ export interface RemedyOption {
 export interface RemedyOptions {
   options: RemedyOption[];
   choice_required: boolean;
+  /** What is saved on the case; null before the customer has saved a choice. */
+  chosen?: string | null;
 }
 
 export interface StaffRemedyOption {

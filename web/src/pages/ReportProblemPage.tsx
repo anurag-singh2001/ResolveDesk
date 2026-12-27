@@ -1,17 +1,23 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { errorMessage } from "../api/client";
+import { ApiError } from "../api/client";
 import { api } from "../api/endpoints";
-import { Alert, Button, Card, ErrorState, Field, Loading, PageHeader, inputClass } from "../components/ui";
+import { busyWords } from "../components/ActionNote";
+import { Skeleton, SkeletonCard, SkeletonGroup } from "../components/states";
+import { Alert, Button, Card, ErrorState, Field, PageHeader, inputClass, useInvalidFocus } from "../components/ui";
 import { RemedyChoice } from "../components/RemedyChoice";
-import type { RemedyOption } from "../api/types";
 import { categoryLabel } from "../lib/format";
 import { formatPaise } from "../lib/money";
+import { arrived } from "../lib/arrived";
+import { newKey } from "../lib/newKey";
+import { useAction } from "../lib/useAction";
 import { useApi } from "../lib/useApi";
 
 const FREE_TEXT = "__free_text__";
 const MAX_LEN = 2000;
+
+type Report = Parameters<typeof api.createCase>[0];
 
 export function ReportProblemPage() {
   const { orderId = "" } = useParams();
@@ -20,55 +26,83 @@ export function ReportProblemPage() {
   const cats = useApi(() => api.categories(), []);
   const [category, setCategory] = useState("");
   const [message, setMessage] = useState("");
-  const [options, setOptions] = useState<RemedyOption[]>([]);
   const [remedy, setRemedy] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
+  const [errors, setErrors] = useState<{ category?: string; message?: string }>({});
+  const { formRef, focusInvalid } = useInvalidFocus();
   // Options depend on the order and the category; the server computes amounts and timing.
+  const asks = Boolean(category && category !== FREE_TEXT && orderId);
+  const choices = useApi(() => (asks ? api.orderRemedyOptions(orderId, category) : Promise.resolve(null)), [orderId, category]);
+  const options = choices.data?.choice_required ? choices.data.options : [];
+  useEffect(() => setRemedy(choices.data?.choice_required ? (choices.data.options[0]?.code ?? "") : ""), [choices.data]);
+
+  // Kept until the server has answered, even if the words change: the first send may still land.
+  const key = useRef(newKey());
+  const sending = useAction<[Report], { case_id: string }>({
+    run: async (report) => ({ case_id: (await api.createCase(report)).id }),
+    check: (report) => arrived(api.customerSent(report.idempotency_key)),
+    guarded: true,
+  });
+  const { status, result } = sending;
+  const unknown = status === "unknown";
+  const locked = sending.busy || unknown;
+  const clash = status === "refused" && sending.error instanceof ApiError && sending.error.status === 409;
+  const [earlier, setEarlier] = useState<string | null>(null);
   useEffect(() => {
-    setOptions([]);
-    setRemedy("");
-    if (!category || category === FREE_TEXT || !orderId) return;
+    if (status === "succeeded" && result) navigate(`/cases/${result.case_id}`, { replace: true });
+  }, [status, result, navigate]);
+  useEffect(() => {
+    if (!clash) return;
     let live = true;
-    api
-      .orderRemedyOptions(orderId, category)
-      .then((r) => {
-        if (!live || !r.choice_required) return;
-        setOptions(r.options);
-        setRemedy(r.options[0]?.code ?? "");
-      })
-      .catch(() => undefined); // no choice shown; the normal flow still works
+    const used = key.current;
+    key.current = newKey();
+    api.customerSent(used).then((sent) => live && setEarlier(sent.case_id)).catch(() => undefined);
     return () => {
       live = false;
     };
-  }, [orderId, category]);
+  }, [clash]);
 
-  if (order.loading || cats.loading) return <Loading />;
+  if (order.loading || cats.loading) {
+    return (
+      <SkeletonGroup label="Loading the form…">
+        <Skeleton className="mb-4 h-5 w-32" />
+        <Skeleton className="h-9 w-64" />
+        <Skeleton className="mb-6 mt-2 h-6 w-48" />
+        <SkeletonCard lines={4} className="h-[26rem] max-w-2xl" />
+      </SkeletonGroup>
+    );
+  }
   if (order.error || !order.data) return <ErrorState error={order.error} onRetry={order.reload} />;
   if (cats.error || !cats.data) return <ErrorState error={cats.error} onRetry={cats.reload} />;
   const o = order.data;
   const { categories, free_text } = cats.data;
 
-  async function onSubmit(e: FormEvent) {
+  function onSubmit(e: FormEvent) {
     e.preventDefault();
-    setError(null);
-    if (!category) return setError("Choose what went wrong.");
-    if (!message.trim()) return setError("Tell us what happened.");
-    setSubmitting(true);
-    try {
-      const created = await api.createCase({
-        transaction_id: o.id,
-        category: category === FREE_TEXT ? null : category,
-        message: message.trim(),
-        remedy_choice: options.length > 1 ? remedy : null,
-      });
-      navigate(`/cases/${created.id}`, { replace: true });
-    } catch (err) {
-      setError(errorMessage(err));
-      setSubmitting(false);
+    if (sending.busy) return;
+    if (unknown) {
+      void sending.recheck();
+      return;
     }
+    const wrong = {
+      category: category ? undefined : "Choose what went wrong.",
+      message: message.trim() ? undefined : "Tell us what happened.",
+    };
+    setErrors(wrong);
+    if (wrong.category || wrong.message) return focusInvalid();
+    sending.reset();
+    setEarlier(null);
+    void sending.start({
+      transaction_id: o.id,
+      category: category === FREE_TEXT ? null : category,
+      message: message.trim(),
+      remedy_choice: options.length > 1 ? remedy : null,
+      idempotency_key: key.current,
+    });
   }
+
+  const problem = clash
+    ? "Your earlier report from this form was already sent, with different details. Send this one only if you want to add it."
+    : status === "sending" ? null : sending.message;
 
   return (
     <>
@@ -77,10 +111,13 @@ export function ReportProblemPage() {
       </Link>
       <PageHeader title="Report a problem" subtitle={`Order ${o.external_ref} · ${formatPaise(o.total_paise)}`} />
       <Card className="max-w-2xl p-5 sm:p-6">
-        <form onSubmit={onSubmit} className="space-y-5" noValidate aria-label="Report a problem">
-          {error && <Alert>{error}</Alert>}
-          <Field label="What went wrong?" htmlFor="category">
-            <select id="category" className={inputClass} value={category} onChange={(e) => setCategory(e.target.value)}>
+        <form ref={formRef} onSubmit={onSubmit} className="space-y-5" noValidate aria-label="Report a problem">
+          <Field label="What went wrong?" htmlFor="category" error={errors.category}>
+            <select id="category" className={inputClass} value={category} disabled={locked}
+              onChange={(e) => {
+                setCategory(e.target.value);
+                setErrors((was) => ({ ...was, category: undefined }));
+              }}>
               <option value="">Choose one</option>
               {categories.map((c) => (
                 <option key={c} value={c}>
@@ -90,15 +127,22 @@ export function ReportProblemPage() {
               {free_text && <option value={FREE_TEXT}>Not sure, just describe it</option>}
             </select>
           </Field>
-          <RemedyChoice options={options} value={remedy} onChange={setRemedy} />
-          <Field label="Tell us what happened" htmlFor="message" hint={`${message.length}/${MAX_LEN}`}>
+          {choices.error != null && (
+            <ErrorState error={choices.error} title="We couldn't load your choices for this problem. You can still send the report." onRetry={choices.reload} />
+          )}
+          <RemedyChoice options={options} value={remedy} onChange={setRemedy} disabled={locked} />
+          <Field label="Tell us what happened" htmlFor="message" error={errors.message} hint={`${message.length}/${MAX_LEN}`}>
             <textarea
               id="message"
               rows={5}
               maxLength={MAX_LEN}
               className={inputClass}
               value={message}
-              onChange={(e) => setMessage(e.target.value)}
+              readOnly={locked}
+              onChange={(e) => {
+                setMessage(e.target.value);
+                setErrors((was) => ({ ...was, message: undefined }));
+              }}
               placeholder="For example: the order arrived 40 minutes late and the fries were missing."
             />
           </Field>
@@ -106,12 +150,22 @@ export function ReportProblemPage() {
             We check your report against the order's records. A refund is always approved by a person, and we
             only tell you it's done once the payment is confirmed.
           </p>
+          {problem && (
+            <Alert tone={status === "refused" ? "danger" : "warning"}>
+              <p>{problem}</p>
+              {earlier && (
+                <Link to={`/cases/${earlier}`} className="mt-2 inline-flex min-h-6 items-center font-medium underline underline-offset-2 hover:text-brand">
+                  Open the earlier report
+                </Link>
+              )}
+            </Alert>
+          )}
           <div className="flex justify-end gap-2">
             <Link to={`/orders/${o.id}`} className="inline-flex h-8 items-center rounded-md px-2.5 text-sm font-medium text-muted-foreground transition-colors duration-200 hover:bg-muted hover:text-foreground">
               Cancel
             </Link>
-            <Button type="submit" loading={submitting}>
-              Submit report
+            <Button type="submit" loading={sending.busy} busyLabel={busyWords(status)}>
+              {unknown ? "Check again" : "Submit report"}
             </Button>
           </div>
         </form>

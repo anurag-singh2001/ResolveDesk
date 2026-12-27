@@ -3,10 +3,13 @@ import { api } from "../api/endpoints";
 import { useAuth } from "../auth/session";
 import { OrderStatusBadge } from "../components/badges";
 import { OrderCaseUpdates, OrderUpdatesNotice } from "../components/OrderCaseUpdates";
-import { Card, Dl, ErrorState, Loading, PageHeader, cx, numClass, tableClass, tdClass, thClass } from "../components/ui";
+import { useCustomerUpdates } from "../components/CustomerUpdates";
+import { Skeleton, SkeletonCard, SkeletonGroup } from "../components/states";
+import { Card, Dl, ErrorState, PageHeader, ScrollRegion, cx, numClass, tableClass, tdClass, thClass } from "../components/ui";
 import { formatDateTime } from "../lib/format";
 import { formatPaise } from "../lib/money";
 import { useApi } from "../lib/useApi";
+import { useHeadingAfterRetry } from "../lib/usePageArrival";
 import { placeLine } from "./OrdersPage";
 
 export function OrderDetailPage() {
@@ -14,7 +17,23 @@ export function OrderDetailPage() {
   const { me } = useAuth();
   const { data: o, error, loading, reload } = useApi(() => api.order(orderId), [orderId]);
 
-  if (loading) return <Loading label="Loading order…" />;
+  // The order waits for its case updates, which sit above the items and would push them down.
+  const { loading: updatesLoading } = useCustomerUpdates();
+  useHeadingAfterRetry({ loading: loading || updatesLoading, error });
+
+  if (loading || (updatesLoading && !error)) {
+    return (
+      <SkeletonGroup label="Loading order…">
+        <Skeleton className="mb-4 h-5 w-24" />
+        <Skeleton className="h-9 w-64" />
+        <Skeleton className="mb-8 mt-2 h-6 w-48" />
+        <div className="grid gap-6 lg:grid-cols-3">
+          <SkeletonCard lines={4} className="h-60 lg:col-span-2" />
+          <SkeletonCard lines={4} className="h-60" />
+        </div>
+      </SkeletonGroup>
+    );
+  }
   if (error || !o) return <ErrorState error={error} onRetry={reload} />;
 
   return (
@@ -47,7 +66,7 @@ export function OrderDetailPage() {
           {o.items.length === 0 ? (
             <p className="px-4 py-6 text-sm text-muted-foreground">No items on this order.</p>
           ) : (
-            <div className="overflow-x-auto">
+            <ScrollRegion bare label="Items on this order">
               <table className={tableClass}>
                 <thead>
                   <tr>
@@ -80,7 +99,7 @@ export function OrderDetailPage() {
                   </tr>
                 </tfoot>
               </table>
-            </div>
+            </ScrollRegion>
           )}
         </Card>
 
