@@ -359,4 +359,4 @@ The owner confirmed PDF scope and own-case customer access on 2026-12-13. The in
 - [~] S25.6 Filters in the address (3 SP, ui-builder) — Done-when: survive Back and refresh, Clear filters
 - [~] S25.7 Approval queue polish (3 SP, ui-builder) — Done-when: all queue states, filters survive Back, refresh keeps the list
 - [~] S25.8 Approval page polish (5 SP, ui-builder, safety review) — Done-when: queued is not sent, waiting for the customer is not already decided, owner reviews screenshots
-- [ ] S25.10 Manual spend saved once, was S27.3 (3 SP, builder, safety review) — Done-when: a repeated save returns the first entry; any migration and rollback tested on a copy first
+- [~] S25.10 Manual spend saved once, was S27.3 (3 SP, builder, safety review) — Done-when: a repeated save returns the first entry; any migration and rollback tested on a copy first

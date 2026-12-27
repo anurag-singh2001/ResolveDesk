@@ -2,6 +2,13 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-27 · S25.10 Manual spend saved once (branch feature/S25-ui-polish)
+
+- **Change** — `POST /growth/spend` takes an `idempotency_key`; migration 0043 adds the column and unique index. The form checks the list after a lost answer. Also: the approval page drops "No expiry yet" once decided, and empty states show a document icon. Affected: HQ owners, approvers.
+- **Why** — a second click or a retry added the same money twice, and entries cannot be deleted.
+- **Verification** — see `docs/sprints/sprint-25.md`. Migration, rollback and API tests ran on a temporary copy of the database, not on the demo or test database.
+- **Next** — run `make migrate` on the demo database before this version starts. Browser checks of the form at real 200% zoom and with reduced motion on.
+
 ## 2026-12-27 · S25.0 to S25.8 UI foundation, approval queue and approval page (branch feature/S25-ui-polish)
 
 - **Change** — shared loading, empty, error, offline and unknown states; page titles, heading focus and scroll restore; filters in the address; contrast tokens; confirm steps; axe in development. The approval queue and approval page use all of it. Pages that reload after a write now say when a refresh failed. Affected: every role.

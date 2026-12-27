@@ -232,7 +232,7 @@ export function GrowthPage() {
       ) : error ? (
         <ErrorState error={error} onRetry={reload} />
       ) : !list || list.length === 0 ? (
-        <EmptyState title="No signals right now">When an outlet's repeat-customer rate drops meaningfully, it shows up here.</EmptyState>
+        <EmptyState level={2} title="No signals right now">When an outlet's repeat-customer rate drops meaningfully, it shows up here.</EmptyState>
       ) : (
         <ul className="space-y-4">
           {list.map((s) => (

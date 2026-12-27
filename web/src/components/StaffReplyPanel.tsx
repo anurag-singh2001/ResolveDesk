@@ -3,17 +3,10 @@ import type { FormEvent } from "react";
 import { errorMessage } from "../api/client";
 import { api } from "../api/endpoints";
 import type { Case } from "../api/types";
+import { newKey } from "../lib/newKey";
 import { useApi } from "../lib/useApi";
 import { formatDateTime, humanize } from "../lib/format";
 import { Alert, Button, Card, ErrorState, Field, Loading, inputClass } from "./ui";
-
-function newKey(): string {
-  try {
-    return crypto.randomUUID();
-  } catch {
-    return `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
-  }
-}
 
 /** Staff: reply to the customer from a template (+ optional note) and close the case. */
 export function StaffReplyPanel({ kase, onChanged }: { kase: Case; onChanged: () => void }) {

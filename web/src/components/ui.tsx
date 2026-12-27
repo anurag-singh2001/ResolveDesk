@@ -1,4 +1,4 @@
-import { Children, cloneElement, forwardRef, isValidElement, useCallback, useEffect, useRef, useState } from "react";
+import { Children, cloneElement, forwardRef, isValidElement, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type { ButtonHTMLAttributes, ReactElement, ReactNode } from "react";
 import { errorMessage } from "../api/client";
 import type { Tone } from "../lib/stages";
@@ -39,7 +39,9 @@ function ArrowUpRight() {
 
 /** While `loading` the button is disabled and keeps its width: the busy label and spinner share the
  * idle label's grid cell, so the cell is always as wide as the wider of the two. Without a
- * `busyLabel` the spinner covers the label, which stays the button's name. */
+ * `busyLabel` the spinner covers the label, which stays the button's name.
+ * A browser drops focus from a button that becomes disabled, so it is put back afterwards, unless
+ * the person or the page has moved it elsewhere. */
 export const Button = forwardRef<
   HTMLButtonElement,
   ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; loading?: boolean; busyLabel?: string }
@@ -53,10 +55,23 @@ export const Button = forwardRef<
   ...rest
 }, ref) {
   const solid = variant === "solid" || variant === "primary";
+  const own = useRef<HTMLButtonElement>(null);
+  const hadFocus = useRef(false);
+  useImperativeHandle(ref, () => own.current as HTMLButtonElement, []);
+  // Before paint: the browser has not taken the focus away yet when `loading` starts.
+  useLayoutEffect(() => {
+    if (loading) {
+      hadFocus.current = document.activeElement === own.current;
+      return;
+    }
+    const nowhere = !document.activeElement || document.activeElement === document.body;
+    if (hadFocus.current && nowhere) own.current?.focus({ preventScroll: true });
+    hadFocus.current = false;
+  }, [loading]);
   return (
     <button
       {...rest}
-      ref={ref}
+      ref={own}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       className={cx(
@@ -161,7 +176,7 @@ export function EmptyState({
     <div className="card-chai flex flex-col items-center justify-center border-dashed px-6 py-14 text-center">
       <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full border border-border text-muted-foreground" aria-hidden="true">
         <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8">
-          <path d="M3 7h18M5 7l1 13h12l1-13M9 7V4h6v3" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </div>
       <Heading className="font-montserrat text-sm font-semibold text-foreground">{title}</Heading>

@@ -82,3 +82,123 @@ it("says the list is not updated when the re-read after saving fails", async () 
   expect(await screen.findByText(/Couldn't update/)).toBeInTheDocument();
   expect(screen.getByText(/on leaflets/)).toBeInTheDocument();
 });
+
+describe("one form is one entry", () => {
+  type Row = Record<string, unknown>;
+  const posts = (calls: { method: string; path: string; body?: unknown }[]) =>
+    calls.filter((c) => c.method === "POST" && c.path === "/growth/spend").map((c) => c.body as Row);
+
+  /** A server that keeps one entry per key. `answer` decides what the page gets to hear. */
+  function server(answer: (n: number) => "ok" | "saved_but_lost" | "lost" | "conflict") {
+    const saved: Row[] = [];
+    let n = 0;
+    let listDown = false;
+    seedSession();
+    const { calls } = mockFetch({
+      "GET /me": { body: makeMe("hq_owner", { growth_enabled: true }) },
+      "GET /growth/signals": { body: [] },
+      "GET /locations": { body: [] },
+      "GET /growth/channel-mix": () => (listDown ? { status: 503 } : { body: { ...mix, manual_spend: [...saved] } }),
+      "POST /growth/spend": () => {
+        const how = answer(++n);
+        const body = posts(calls).at(-1)!;
+        if (how === "conflict") return { status: 409, body: { detail: "x" } };
+        if (how !== "lost") saved.push({ ...body, id: `m-${n}`, verification: "x" });
+        return how === "ok" ? { status: 201, body: saved.at(-1) } : { status: 503 };
+      },
+    });
+    return { calls, listFails: (down: boolean) => (listDown = down) };
+  }
+  const save = () => screen.getByRole("button", { name: "Save spend" });
+
+  it("finds its own entry after a lost answer and does not send twice", async () => {
+    const { calls } = server(() => "saved_but_lost");
+    renderApp("/growth");
+    await fill(userEvent.setup(), "1500");
+    expect(await screen.findByText(/^Saved\./)).toBeInTheDocument();
+    expect(posts(calls)).toHaveLength(1);
+    expect(screen.getByLabelText("Amount (₹)")).toHaveValue("");
+  });
+
+  it("keeps the same key when the entry has to be sent again", async () => {
+    const { calls } = server((n) => (n === 1 ? "lost" : "ok"));
+    renderApp("/growth");
+    const user = userEvent.setup();
+    await fill(user, "1500");
+    expect(await screen.findByText(/it will count only once/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Amount (₹)")).toHaveValue("1500");
+    await user.click(save());
+    expect(await screen.findByText(/^Saved\./)).toBeInTheDocument();
+    const [first, second] = posts(calls);
+    expect(second.idempotency_key).toBe(first.idempotency_key);
+  });
+
+  it("only checks, never sends, while the outcome is unknown", async () => {
+    const { calls, listFails } = server(() => {
+      listFails(true);
+      return "saved_but_lost";
+    });
+    renderApp("/growth");
+    const user = userEvent.setup();
+    await fill(user, "1500");
+    const check = await screen.findByRole("button", { name: "Check again" });
+    expect(check).toHaveFocus();
+    expect(screen.getByLabelText("Amount (₹)")).toHaveAttribute("readonly");
+    listFails(false);
+    await user.click(check);
+    expect(await screen.findByText(/^Saved\./)).toBeInTheDocument();
+    expect(posts(calls)).toHaveLength(1);
+  });
+
+  it("never says saved when an earlier send landed with another amount", async () => {
+    const saved: Row[] = [];
+    seedSession();
+    const { calls } = mockFetch({
+      "GET /me": { body: makeMe("hq_owner", { growth_enabled: true }) },
+      "GET /growth/signals": { body: [] },
+      "GET /locations": { body: [] },
+      "GET /growth/channel-mix": () => ({ body: { ...mix, manual_spend: [...saved] } }),
+      "POST /growth/spend": () => {
+        // The first send lands only once the second is on its way; both answers are lost.
+        if (posts(calls).length === 2) saved.push({ ...posts(calls)[0], id: "m-1", verification: "x" });
+        return { status: 503 };
+      },
+    });
+    renderApp("/growth");
+    const user = userEvent.setup();
+    await fill(user, "1500");
+    await screen.findByText(/it will count only once/);
+    const amount = screen.getByLabelText("Amount (₹)");
+    await user.clear(amount);
+    await user.type(amount, "2000");
+    await user.click(save());
+    expect(await screen.findByText(/already saved with other details/)).toBeInTheDocument();
+    expect(screen.queryByText(/^Saved\./)).not.toBeInTheDocument();
+    expect(amount).toHaveValue("2000");
+  });
+
+  it("uses a new key for the next entry", async () => {
+    const { calls } = server(() => "ok");
+    renderApp("/growth");
+    const user = userEvent.setup();
+    await fill(user, "1500");
+    await screen.findByText(/^Saved\./);
+    await user.type(screen.getByLabelText("Amount (₹)"), "20");
+    await user.click(save());
+    await waitFor(() => expect(posts(calls)).toHaveLength(2));
+    const [first, second] = posts(calls);
+    expect(second.idempotency_key).not.toBe(first.idempotency_key);
+  });
+
+  it("explains a conflict and lets a separate entry through", async () => {
+    const { calls } = server((n) => (n === 1 ? "conflict" : "ok"));
+    renderApp("/growth");
+    const user = userEvent.setup();
+    await fill(user, "1500");
+    expect(await screen.findByText(/already saved with other details/)).toBeInTheDocument();
+    await user.click(save());
+    expect(await screen.findByText(/^Saved\./)).toBeInTheDocument();
+    const [first, second] = posts(calls);
+    expect(second.idempotency_key).not.toBe(first.idempotency_key);
+  });
+});

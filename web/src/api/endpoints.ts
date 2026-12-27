@@ -235,7 +235,7 @@ export const api = {
   decideCampaign: (id: string, decision: "approved" | "rejected") =>
     request<Campaign>(`/growth/campaigns/${enc(id)}/approve`, { method: "POST", body: { decision } }),
   channelMix: () => request<ChannelMix>("/growth/channel-mix"),
-  enterSpend: (body: { channel: string; amount_paise: number; period_start: string; period_end: string }) =>
+  enterSpend: (body: { channel: string; amount_paise: number; period_start: string; period_end: string; idempotency_key: string }) =>
     request<ManualSpend>("/growth/spend", { method: "POST", body }),
   campaignRoi: (id: string) => request<RoiReport>(`/growth/campaigns/${enc(id)}/roi`),
   campaignVerdict: (id: string) => request<Campaign>(`/growth/campaigns/${enc(id)}/verdict`, { method: "POST" }),

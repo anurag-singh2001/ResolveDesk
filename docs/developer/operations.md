@@ -48,6 +48,10 @@ Vertical-pack settings are read from the `vertical_packs` table, so a new pack s
 
 A "we use this" channel request (`channel_requests`, S23.C2) keeps a foreign key to the HQ user who sent it, and the app role cannot delete requests. A user who sent one therefore cannot be removed from the tenant folder (the loader's delete fails on the key) until the maintenance role clears that user's request rows for the tenant. The audit events stay. Clear only rows the platform owner has already handled.
 
+### Manual spend key
+
+Migration 0043 adds `growth_manual_spend.idempotency_key` and a unique index. Run `make migrate` before starting this version: the app reads the new column. The downgrade drops the keys and keeps every entry.
+
 ### Simulated partner webhooks
 
 Migration 0042 adds `partner_endpoints`, `partner_events` and the `partner_endpoint_lookup` function. Apply it and run `make partner-endpoints` before the demo. The receiver and the admin simulator are mounted only when `APP_ENV` is dev or test, so every path returns 404 anywhere else. Signing secrets are derived from `JWT_SECRET`. Changing that secret changes every endpoint secret, so a terminal demo must read the endpoints again. The `replay_last` scenario remembers the last body in process memory only. After an API restart it answers 409 until another event is sent. To stop an endpoint, the maintenance role sets `disabled_at`. A disabled endpoint is treated as unknown and gets the uniform 401.

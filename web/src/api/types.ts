@@ -1080,6 +1080,8 @@ export interface ManualSpend {
   amount_paise: number;
   period_start: string;
   period_end: string;
+  /** The key the form sent; null on entries made without one. */
+  idempotency_key?: string | null;
   verification: string;
 }
 

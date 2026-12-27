@@ -26,6 +26,34 @@ describe("<Button>", () => {
     expect(onClick).not.toHaveBeenCalled();
   });
 
+  // A browser blurs a button that becomes disabled; jsdom does not, so the test does it.
+  it("takes keyboard focus back when it is no longer busy", () => {
+    const { rerender } = render(<Button>Save</Button>);
+    const button = screen.getByRole("button");
+    button.focus();
+    rerender(<Button loading>Save</Button>);
+    button.blur();
+    rerender(<Button>Check again</Button>);
+    expect(button).toHaveFocus();
+  });
+
+  it("does not take focus it did not have, or that has moved on", () => {
+    const view = (loading: boolean) => (
+      <>
+        <Button loading={loading}>Save</Button>
+        <input aria-label="Note" />
+      </>
+    );
+    const { rerender } = render(view(true));
+    rerender(view(false));
+    expect(document.body).toHaveFocus();
+    screen.getByRole("button").focus();
+    rerender(view(true));
+    screen.getByLabelText("Note").focus();
+    rerender(view(false));
+    expect(screen.getByLabelText("Note")).toHaveFocus();
+  });
+
   it.each(["solid", "outline", "soft", "quiet", "danger"] as const)("%s keeps its name and size without a busy label", (variant) => {
     const { rerender } = render(<Button variant={variant}>Save</Button>);
     expect(screen.getByRole("button").className).toMatch(/enabled:active:bg-/);

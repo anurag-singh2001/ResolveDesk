@@ -52,10 +52,17 @@ Neither lane edits other pages. Existing names and props keep working.
 - axe: no serious or critical issue on login, queue, approval, cases, customer orders, customer case, privacy, export and dashboard, in both themes.
 - Safety review: clean for S25.5 and S25.8 after one fix round. A later note on uploads with an out-of-date list is fixed with a test.
 
+### S25.10, 27 December
+- Migration 0043 on a temporary copy: upgrade, rollback, upgrade. Every entry was unchanged by hash each time; RLS and the append-only rights were unchanged.
+- The copy held no manual spend entries, so one test entry per business was added there first.
+- API tests on the copy, for both businesses: the whole file passed (32), then the 26 spend tests passed again after two race tests were added.
+- Isolation tests on the copy: the five files that touch migrations, RLS and this table: 264 passed, 1 skipped. Unit tests: 2,890 passed. Web: 62 files, 661 passed; production build passes.
+- Safety review: no blockers. One should-fix (the form could say "Saved" for an earlier amount) is fixed with a test.
+- Browser, on the copy: with the answer lost, one send, "Check again" and one entry, by keyboard only. This found that a busy button lost keyboard focus; fixed in the shared button. No hidden controls or sideways scroll at 320, 390 and 640 px. axe clean in both themes. Not checked: real 200% zoom, the reduced-motion setting.
+
 ## Carried to later stories
 - S26.2: the Segments table cannot be scrolled by keyboard. Go through the dashboard's axe "needs review" items.
 - S27.2: campaign calendar bars are under 3:1 in light.
 - S27.4: "Review again" on a privacy request does not turn Approve back on.
 - S27.5: the platform portal needs the time limit and unknown-outcome handling.
 - S27.6: names are cut in the header between 640 and 768 px; real 200% zoom, reduced motion and screen readers.
-- Approval page: after approving, the details still say "No expiry yet", and empty states show a bin icon. Owner to decide at the review.

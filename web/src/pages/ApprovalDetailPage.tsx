@@ -547,7 +547,7 @@ function Approval({ proposalId }: { proposalId: string }) {
                 ["Order total", <span key="t" className="font-mono tabular-nums">{formatPaise(p.order_total_paise)}</span>],
                 ["Proposed", formatDateTime(p.created_at)],
                 ...(orderSourceLabel(p.order_source) ? [["Order channel", orderSourceLabel(p.order_source)] as [string, string]] : []),
-                ...(typeof p.approval_valid_minutes === "number"
+                ...(settled === null && typeof p.approval_valid_minutes === "number" // once decided, the result says it
                   ? [["Approval expiry", `No expiry yet: an approval is valid for ${durationLabel(p.approval_valid_minutes)} once given`] as [string, string]]
                   : []),
               ]}

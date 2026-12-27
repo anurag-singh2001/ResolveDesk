@@ -9,6 +9,11 @@ Format:
 - Why:
 - Alternative rejected:
 
+## 2026-12-27 · S25.10: a manual spend form saves once
+- Decision: the page sends one key per form, and migration 0043 makes (tenant, person, key) unique. A repeat returns the first entry (200); the same key with other details is a 409. The page keeps its key until the server has answered, even if the form is edited. The key is optional in the API, so older open pages still work.
+- Why: entries are append-only, so a duplicate would stay in the spend totals for good.
+- Alternative rejected: refusing two entries with the same channel, amount and dates (both can be real); keeping the key in browser storage (a reload during an unanswered save can still make a second entry, but the list shows it, and stored keys bring their own stale-form problems).
+
 ## 2026-12-27 · Sprint 25: one shared foundation for honest screens
 - Decision: (1) A write with no answer, a timeout or a 5xx is `UnknownOutcomeError`, never a plain failure. `useAction` then reads the status and offers another try only if nothing happened; it never resends by itself. "It will count only once" is opt-in (`guarded`) and allowed only where the server has a duplicate guard. (2) `useOptimistic` is for low-risk choices only. (3) `useApi` keeps loaded data when a reload fails and reports `refreshError`; a 401, 403 or 404 clears it. Approve, reject, switch and ask are off until a fresh read succeeds. (4) Only a 401 from `/me` ends a session. (5) Scroll restore, page titles and heading focus are our own hook, because `BrowserRouter` has no scroll restoration. (6) The sticky header is measured for `scroll-padding-top`, and does not stick in windows under 480 px tall. (7) `--input` is a separate token from `--border`, so fields meet 3:1 while dividers stay quiet. (8) axe-core is a development-only dependency, loaded behind `import.meta.env.DEV`.
 - Why: hard rule 7. The approval page said a refund "has been sent" when it was only queued, and a lost response read as a failure, which invites a second send.

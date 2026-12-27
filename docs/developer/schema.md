@@ -358,6 +358,7 @@ All 49 mapped tables from `app/core/models.py`. This describes the ORM. Read the
 | `period_start` | `DATE` | Yes | — |
 | `period_end` | `DATE` | Yes | — |
 | `entered_by` | `UUID` | Yes | `users.id` |
+| `idempotency_key` | `VARCHAR(64)` | No | — |
 | `id` | `UUID` | Primary key | — |
 | `tenant_id` | `UUID` | Yes | `users.tenant_id` |
 | `created_at` | `TIMESTAMP WITH TIME ZONE` | Yes | — |

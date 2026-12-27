@@ -1231,6 +1231,15 @@ class ManualSpend(TenantOwned, Base):
         _fk("entered_by", "users"),
         CheckConstraint("amount_paise > 0", name="ck_growth_manual_spend_amount"),
         CheckConstraint("period_end >= period_start", name="ck_growth_manual_spend_period"),
+        # S25.10: one saved form is one entry. Entries without a key are not limited.
+        Index(
+            "uq_growth_manual_spend_key",
+            "tenant_id",
+            "entered_by",
+            "idempotency_key",
+            unique=True,
+            postgresql_where=text("idempotency_key IS NOT NULL"),
+        ),
     )
 
     channel: Mapped[str] = mapped_column(String(32), nullable=False)
@@ -1238,6 +1247,7 @@ class ManualSpend(TenantOwned, Base):
     period_start: Mapped[date] = mapped_column(Date, nullable=False)
     period_end: Mapped[date] = mapped_column(Date, nullable=False)
     entered_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    idempotency_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
 class ChannelRequest(TenantOwned, Base):

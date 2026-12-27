@@ -1,10 +1,32 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ApiError } from "../api/client";
 import { api } from "../api/endpoints";
-import { errorMessage } from "../api/client";
+import type { ManualSpend } from "../api/types";
 import { Alert, Button, Card, Field, inputClass } from "../components/ui";
 import { formatPaise, parseRupeesToPaise } from "../lib/money";
 import { Updating } from "../components/states";
+import { newKey } from "../lib/newKey";
+import { useAction, type CheckResult } from "../lib/useAction";
 import { useApi } from "../lib/useApi";
+
+type Entry = Parameters<typeof api.enterSpend>[0];
+
+const OTHER_DETAILS =
+  "An entry from this form was already saved with other details. Check the list below. Save again only if this is a separate entry.";
+
+/** The saved entry with this key, if the server has it. Read only. An earlier send of the same form
+ * may have landed with other details: that is a conflict, as the server would say, not "saved". */
+async function findSaved(entry: Entry): Promise<CheckResult<ManualSpend>> {
+  const mix = await api.channelMix();
+  const row = mix.manual_spend.find((r) => r.idempotency_key === entry.idempotency_key);
+  if (!row) return { outcome: "not_done" };
+  const same =
+    row.amount_paise === entry.amount_paise &&
+    row.channel === entry.channel.toLowerCase() && // the server stores it in lowercase
+    row.period_start === entry.period_start &&
+    row.period_end === entry.period_end;
+  return same ? { outcome: "done", result: row } : { outcome: "refused", error: new ApiError(409, OTHER_DETAILS) };
+}
 
 /** S12.7: HQ enters offline spend (e.g. aggregator ads) in rupees. The amount is turned into
  * integer paise with digit maths here and checked again by POST /growth/spend. */
@@ -14,13 +36,31 @@ export function ManualSpendPanel() {
   const [rupees, setRupees] = useState("");
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
+  // One key until this form is saved, even if it is edited after a lost answer: the first send may
+  // still land, and entries cannot be deleted. The server then refuses the edited one (409).
+  const key = useRef(newKey());
+  const saving = useAction<[Entry], ManualSpend>({ run: api.enterSpend, check: findSaved, guarded: true });
+  const { status } = saving;
+  const conflict = status === "refused" && saving.error instanceof ApiError && saving.error.status === 409;
+  const unknown = status === "unknown";
+  const locked = saving.busy || unknown;
 
-  async function submit(e: FormEvent) {
+  useEffect(() => {
+    if (status !== "succeeded" && !conflict) return;
+    key.current = newKey();
+    if (status === "succeeded") setRupees("");
+    reload();
+  }, [status, conflict, reload]);
+
+  function submit(e: FormEvent) {
     e.preventDefault();
-    setSaved(false);
+    if (saving.busy) return;
+    if (unknown) {
+      void saving.recheck();
+      return;
+    }
+    saving.reset();
     const paise = parseRupeesToPaise(rupees);
     if (paise === null || paise <= 0) {
       setError("Enter an amount in rupees above zero, with at most two decimals, for example 1500 or 1500.50.");
@@ -34,52 +74,44 @@ export function ManualSpendPanel() {
       setError("The last day cannot be before the first day.");
       return;
     }
-    setBusy(true);
     setError(null);
-    try {
-      await api.enterSpend({ channel: channel.trim(), amount_paise: paise, period_start: start, period_end: end });
-      setRupees("");
-      setSaved(true);
-      reload();
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setBusy(false);
-    }
+    void saving.start({ channel: channel.trim(), amount_paise: paise, period_start: start, period_end: end, idempotency_key: key.current });
   }
 
   const rows = data?.manual_spend ?? [];
+  const problem = error ?? (status === "sending" ? null : conflict ? OTHER_DETAILS : saving.message);
   return (
     <Card className="mt-6 p-4">
       <h2 className="font-montserrat text-sm font-semibold text-foreground">Add spend by hand</h2>
       <p className="mt-0.5 text-sm text-muted-foreground">
         For spend that happens outside the app, such as aggregator ads. It is kept as you type it and is not verified.
       </p>
-      <form className="mt-3 grid gap-3 sm:grid-cols-2" onSubmit={(e) => void submit(e)} noValidate>
+      <form className="mt-3 grid gap-3 sm:grid-cols-2" onSubmit={submit} noValidate>
         <Field label="Channel" htmlFor="spend-channel" hint="A short lowercase name, for example aggregator_ads.">
-          <input id="spend-channel" className={inputClass} value={channel} onChange={(e) => setChannel(e.target.value)} />
+          <input id="spend-channel" className={inputClass} value={channel} readOnly={locked} onChange={(e) => setChannel(e.target.value)} />
         </Field>
         <Field label="Amount (₹)" htmlFor="spend-amount">
-          <input id="spend-amount" className={inputClass} inputMode="decimal" value={rupees} onChange={(e) => setRupees(e.target.value)} />
+          <input id="spend-amount" className={inputClass} inputMode="decimal" value={rupees} readOnly={locked} onChange={(e) => setRupees(e.target.value)} />
         </Field>
         <Field label="From" htmlFor="spend-start">
-          <input id="spend-start" type="date" className={inputClass} value={start} onChange={(e) => setStart(e.target.value)} />
+          <input id="spend-start" type="date" className={inputClass} value={start} readOnly={locked} onChange={(e) => setStart(e.target.value)} />
         </Field>
         <Field label="To" htmlFor="spend-end">
-          <input id="spend-end" type="date" className={inputClass} value={end} onChange={(e) => setEnd(e.target.value)} />
+          <input id="spend-end" type="date" className={inputClass} value={end} readOnly={locked} onChange={(e) => setEnd(e.target.value)} />
         </Field>
         <div className="sm:col-span-2">
-          <Button type="submit" variant="soft" loading={busy}>
-            Save spend
+          <Button type="submit" variant="soft" loading={saving.busy}>
+            {/* The same button, so focus stays put when the outcome is unknown. */}
+            {unknown ? "Check again" : "Save spend"}
           </Button>
         </div>
       </form>
-      {error && (
+      {problem && (
         <div className="mt-3">
-          <Alert tone="danger">{error}</Alert>
+          <Alert tone={error || status === "refused" ? "danger" : "warning"}>{problem}</Alert>
         </div>
       )}
-      {saved && (
+      {status === "succeeded" && !error && (
         <div className="mt-3">
           <Alert tone="info">Saved. It now counts in the channel totals.</Alert>
         </div>
