@@ -370,11 +370,12 @@ The owner confirmed PDF scope and own-case customer access on 2026-12-13. The in
 - [~] S26.6 Privacy, export, policies, help (5 SP, ui-builder, safety review) — Done-when: busy state on consent, no jumps, no overflow at 320 px
 - [~] S26.7 Audit of the franchisee view and platform portal (2 SP, ui-reviewer) — Done-when: findings listed before Sprint 27 starts
 
-### Sprint 27 — owner modules, platform portal and final check (25 SP, from 27 December 2026)
+### Sprint 27 — owner modules, platform portal and final check (27 SP, from 27 December 2026)
 - [~] S27.1 Home, Insights, Channels (3 SP, ui-builder) — Done-when: skeletons, busy refresh, tables scroll by keyboard
 - [~] S27.2 Growth, calendar, brand signals (5 SP, safety review) — Done-when: confirm before a decision, a lost answer is checked and never resent
 - [~] S27.8 Show who decided, was S25.9 (3 SP, server, safety review) — Done-when: staff see who decided and when, in scope only
 - [~] S27.4 Privacy requests and Demo controls (3 SP, server, safety review) — Done-when: Review again works, a repeated clock step moves once
 - [~] S27.5 Platform portal (3 SP, ui-builder) — Done-when: no second paid run after a lost answer, tables scroll by keyboard
+- [~] S27.9 One paid lab run per request (2 SP, server, safety review) — Done-when: a repeated request, also after a restart, starts no second run; migration and rollback tested
 - [ ] S27.6 Final full check (5 SP, ui-reviewer) — Done-when: every screen and role passes
 - [ ] S27.7 Docs and close (3 SP) — Done-when: docs check passes and the release notes are written

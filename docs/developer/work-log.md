@@ -6,7 +6,7 @@ Developers record decisions, verification and follow-up here. Expand recent Git 
 
 - **Change** — staff see who decided a proposal or campaign and when; a demo clock step states where it starts and a repeat is refused; Growth, calendar, brand signals, Privacy requests and Demo controls use the shared states, confirm steps and a read-only check after a lost answer. Affected: staff roles.
 - **Why** — a lost answer to a campaign or erasure decision looked like a failure, and "Review again" left Approve switched off.
-- **Verification** — see `docs/sprints/sprint-27.md`. No migration.
+- **Verification** — see `docs/sprints/sprint-27.md`. Migration 0044 (scenario lab request keys, S27.9); run `make migrate` before this version starts.
 - **Next** — integration tests on the test database, reviews, the final full check, then merge.
 
 ## 2026-12-27 · Sprint 26 staff and customer screens (branch feature/S26-ui-screens, in progress)

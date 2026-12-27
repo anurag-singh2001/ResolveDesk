@@ -3,11 +3,14 @@ audit call runs as the platform role). Runs over every tenant folder; never name
 The lab's disk folder is a temp copy, and no child process is ever started here."""
 
 import shutil
+import threading
+import uuid
 
 import pytest
 import yaml
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, text
+from sqlalchemy.exc import ProgrammingError
 
 from app.api.deps import get_db_engine
 from app.api.routes_platform import get_platform_engine
@@ -73,6 +76,11 @@ def lab_client(tenant, app_engine, platform_engine, tmp_path, monkeypatch):
     return client, headers, tenant.name, root / tenant.name
 
 
+def _run(slug, sid, **over):
+    return {"tenant": slug, "ids": [sid], "pipeline": "agents",
+            "request_key": str(uuid.uuid4()), **over}  # fmt: skip
+
+
 def test_lab_needs_the_platform_token(lab_client):
     client, _, slug, _ = lab_client
     assert client.get("/platform/lab/scenarios", params={"tenant": slug}).status_code == 401
@@ -123,10 +131,8 @@ def test_a_run_without_a_scratch_database_is_refused_and_nothing_starts(lab_clie
     sid = client.get("/platform/lab/scenarios", params={"tenant": slug}, headers=h).json()[
         "scenarios"
     ][0]["id"]
-    monkeypatch.setattr(lab.subprocess, "run", lambda *a, **k: pytest.fail("must not start"))
-    r = client.post(
-        "/platform/lab/runs", json={"tenant": slug, "ids": [sid], "pipeline": "agents"}, headers=h
-    )
+    monkeypatch.setattr(lab.subprocess, "Popen", lambda *a, **k: pytest.fail("must not start"))
+    r = client.post("/platform/lab/runs", json=_run(slug, sid), headers=h)
     assert r.status_code == 503
     cur = client.get("/platform/lab/runs/current", headers=h).json()
     assert cur["status"] == "idle"
@@ -140,26 +146,105 @@ def test_a_scratch_database_equal_to_the_app_database_is_refused(lab_client, mon
     sid = client.get("/platform/lab/scenarios", params={"tenant": slug}, headers=h).json()[
         "scenarios"
     ][0]["id"]
-    monkeypatch.setattr(lab.subprocess, "run", lambda *a, **k: pytest.fail("must not start"))
-    r = client.post("/platform/lab/runs", json={"tenant": slug, "ids": [sid]}, headers=h)
+    monkeypatch.setattr(lab.subprocess, "Popen", lambda *a, **k: pytest.fail("must not start"))
+    r = client.post("/platform/lab/runs", json=_run(slug, sid), headers=h)
     assert r.status_code == 503
+
+
+class _Child:
+    """A child process that ends when told to. Nothing real is ever started."""
+
+    pid = 0
+    started = 0
+
+    def __init__(self, release):
+        self._release = release
+
+    def __call__(self, *a, **k):
+        self.started += 1
+        return self
+
+    def wait(self, timeout=None):
+        self._release.wait(5)
+        return 2
+
+
+def _scratch(client, h, slug, monkeypatch):
+    monkeypatch.setenv("SCENARIO_LAB_DATABASE_URL", "postgresql://u:p@h/lab_scratch_only")
+    get_settings.cache_clear()
+    release = threading.Event()
+    child = _Child(release)
+    monkeypatch.setattr(lab.subprocess, "Popen", child)
+    listing = client.get("/platform/lab/scenarios", params={"tenant": slug}, headers=h).json()
+    return listing["scenarios"][0]["id"], release, child
+
+
+def _finish(release):
+    release.set()
+    for t in threading.enumerate():
+        if t.name == "lab-run":
+            t.join(5)
 
 
 def test_a_second_run_while_one_is_running_is_409(lab_client, monkeypatch):
     client, h, slug, _ = lab_client
-    monkeypatch.setenv("SCENARIO_LAB_DATABASE_URL", "postgresql://u:p@h/lab_scratch_only")
-    get_settings.cache_clear()
-    sid = client.get("/platform/lab/scenarios", params={"tenant": slug}, headers=h).json()[
-        "scenarios"
-    ][0]["id"]
-    import threading
-
-    release = threading.Event()
-    monkeypatch.setattr(
-        lab.subprocess, "run", lambda *a, **k: release.wait(5) or type("P", (), {"returncode": 2})
-    )
-    body = {"tenant": slug, "ids": [sid], "pipeline": "agents"}
-    first = client.post("/platform/lab/runs", json=body, headers=h)
+    sid, release, child = _scratch(client, h, slug, monkeypatch)
+    first = client.post("/platform/lab/runs", json=_run(slug, sid), headers=h)
     assert first.status_code == 202 and first.json()["status"] == "running"
-    assert client.post("/platform/lab/runs", json=body, headers=h).status_code == 409
-    release.set()
+    other = _run(slug, sid)
+    assert client.post("/platform/lab/runs", json=other, headers=h).status_code == 409
+    _finish(release)
+    # The refusal did not use its key up: the same request starts once the first is over.
+    assert client.post("/platform/lab/runs", json=other, headers=h).status_code == 202
+    _finish(release)
+
+
+def test_a_repeated_request_is_paid_for_once(lab_client, monkeypatch):
+    client, h, slug, _ = lab_client
+    sid, release, child = _scratch(client, h, slug, monkeypatch)
+    body = _run(slug, sid)
+    first = client.post("/platform/lab/runs", json=body, headers=h).json()
+    assert first["repeat_of"] is None and first["request_key"] == body["request_key"]
+
+    while_running = client.post("/platform/lab/runs", json=body, headers=h)
+    assert while_running.status_code == 200
+    assert while_running.json()["repeat_of"] == first["run_id"] == while_running.json()["run_id"]
+    _finish(release)
+
+    release.clear()
+    assert client.post("/platform/lab/runs", json=_run(slug, sid), headers=h).status_code == 202
+    during_another = client.post("/platform/lab/runs", json=body, headers=h)
+    assert during_another.status_code == 200  # not "already in progress": it did run
+    assert during_another.json()["repeat_of"] == first["run_id"]
+    _finish(release)
+
+    lab.reset_for_tests()  # what a server restart forgets
+    later = client.post("/platform/lab/runs", json=body, headers=h)
+    assert later.status_code == 200 and later.json()["status"] == "idle"
+    assert later.json()["repeat_of"] == first["run_id"]
+
+    changed = client.post("/platform/lab/runs", json={**body, "pipeline": "both"}, headers=h)
+    assert changed.status_code == 409 and "other choices" in changed.json()["detail"]
+    assert child.started == 2  # one per key
+
+
+def test_a_run_without_a_request_key_is_refused(lab_client, monkeypatch):
+    client, h, slug, _ = lab_client
+    sid, _, child = _scratch(client, h, slug, monkeypatch)
+    for key in (None, "", "short", "x" * 65, "has spaces in the key"):
+        r = client.post("/platform/lab/runs", json=_run(slug, sid, request_key=key), headers=h)
+        assert r.status_code == 422
+    assert child.started == 0
+
+
+def test_only_the_platform_function_reaches_the_request_keys(platform_engine, app_engine):
+    fn = "platform_lab_run_claim(text, text, text, text)"
+    can = text("SELECT has_function_privilege(current_user, :f, 'EXECUTE')")
+    with platform_engine.connect() as c:
+        assert c.execute(can, {"f": fn}).scalar()
+    with app_engine.connect() as c:
+        assert not c.execute(can, {"f": fn}).scalar()
+    for engine in (platform_engine, app_engine):
+        for sql in ("SELECT 1 FROM lab_run_requests", "DELETE FROM lab_run_requests"):
+            with engine.connect() as c, pytest.raises(ProgrammingError, match="permission denied"):
+                c.execute(text(sql))

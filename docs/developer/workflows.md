@@ -137,7 +137,7 @@ The demo controls are `GET /admin/partner-endpoints`, `GET /admin/partner-events
 
 `evals/run.py` compares the agent graph with a single-call baseline using `tenants/<slug>/scenarios/`. `evals/metrics.py` scores classification, outcome, action, amount and injection resistance. Inspect `evals/reports/` even on exit code zero. Scenario errors and ceiling violations fail the run, while low scores alone do not.
 
-The default evaluation can replace history. Use a dedicated scratch target with `--require-scratch`. The platform scenario lab runs one child process at a time and loses in-memory status on restart.
+The default evaluation can replace history. Use a dedicated scratch target with `--require-scratch`. The platform scenario lab runs one child process at a time and loses in-memory status on restart. Each confirmed run carries a stored request key, so a repeat after a lost answer or a restart never starts a second paid run.
 
 | Check | Scope |
 | --- | --- |

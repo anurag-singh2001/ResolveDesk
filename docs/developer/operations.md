@@ -52,6 +52,10 @@ A "we use this" channel request (`channel_requests`, S23.C2) keeps a foreign key
 
 Migration 0043 adds `growth_manual_spend.idempotency_key` and a unique index. Run `make migrate` before starting this version: the app reads the new column. The downgrade drops the keys and keeps every entry.
 
+### Scenario lab request keys
+
+Migration 0044 adds `lab_run_requests` and the function `platform_lab_run_claim`. Run `make migrate` before starting this version: without it a lab run cannot start (nothing is paid for). Only the platform role may call the function, and no role can read the table. The downgrade drops the keys and nothing else.
+
 ### Simulated partner webhooks
 
 Migration 0042 adds `partner_endpoints`, `partner_events` and the `partner_endpoint_lookup` function. Apply it and run `make partner-endpoints` before the demo. The receiver and the admin simulator are mounted only when `APP_ENV` is dev or test, so every path returns 404 anywhere else. Signing secrets are derived from `JWT_SECRET`. Changing that secret changes every endpoint secret, so a terminal demo must read the endpoints again. The `replay_last` scenario remembers the last body in process memory only. After an API restart it answers 409 until another event is sent. To stop an endpoint, the maintenance role sets `disabled_at`. A disabled endpoint is treated as unknown and gets the uniform 401.

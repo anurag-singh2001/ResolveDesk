@@ -172,7 +172,7 @@ Ground rules that apply to every scenario (CLAUDE.md hard rules):
 | Situation | What happens | Proof |
 | --- | --- | --- |
 | Operator opens Scheduled jobs, Logs and alerts, AI performance | Counts only, no customer data; demo rows are labelled `demo` | `tests/integration/test_seed_portal_demo.py`, `web/src/platform/PlatformApp.test.tsx` |
-| Operator edits and runs scenarios in the Scenario lab | Files are validated; held-out files are read-only; runs go to a scratch database, one at a time. A real run is not yet proven | `tests/unit/test_scenario_lab.py`, `web/src/platform/LabPage.test.tsx` |
+| Operator edits and runs scenarios in the Scenario lab | Files are validated; held-out files are read-only; runs go to a scratch database, one at a time; a repeated request never starts a second paid run. A real run is not yet proven | `tests/unit/test_scenario_lab.py`, `web/src/platform/LabPage.test.tsx` |
 
 ---
 

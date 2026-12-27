@@ -17,6 +17,24 @@ from app.core import scenario_lab as lab
 from evals.scenarios import ScenarioError, scenario_file
 
 
+class Keys:
+    """The stored request keys, without a database."""
+
+    def __init__(self):
+        self.rows: dict[str, lab.Claim] = {}
+
+    def start(self, s, slug, ids, pipeline, key="key-1", wait=False):
+        def claim(run_id, chosen):
+            if key in self.rows:
+                return self.rows[key]
+            if run_id is None:
+                return None
+            self.rows[key] = lab.Claim(False, run_id, chosen)
+            return lab.Claim(True, run_id, chosen)
+
+        return lab.start_run(s, slug, ids, pipeline, request_key=key, claim=claim, wait=wait)
+
+
 def _first_text(folder: Path) -> str:
     return sorted((folder / "scenarios").glob("*.yaml"))[0].read_text(encoding="utf-8")
 
@@ -118,7 +136,7 @@ def test_an_unknown_tenant_is_refused(lab_tenants):
 def test_no_scratch_database_means_no_run(lab_tenants):
     slug, _ = lab_tenants
     with pytest.raises(lab.LabRefused):
-        lab.start_run(_settings(None), slug, ["x"], "agents")
+        Keys().start(_settings(None), slug, ["x"], "agents")
     assert lab.current().status == "idle"
     assert not lab.scratch_configured(_settings(None))
 
@@ -128,9 +146,9 @@ def test_selection_is_checked_against_the_files(lab_tenants):
     s = _settings(SCRATCH)
     for ids in ([], ["no-such-scenario"], ["a", "a"]):
         with pytest.raises(ScenarioError):
-            lab.start_run(s, slug, ids, "agents")
+            Keys().start(s, slug, ids, "agents")
     with pytest.raises(ScenarioError):
-        lab.start_run(s, slug, [lab.list_scenarios(slug)[0].id], "bogus")
+        Keys().start(s, slug, [lab.list_scenarios(slug)[0].id], "bogus")
     assert lab.current().status == "idle"
 
 
@@ -286,9 +304,13 @@ def test_one_run_at_a_time_and_status_is_clear(lab_tenants, monkeypatch):
 
     monkeypatch.setattr(subprocess, "Popen", fake_popen)
     s = _settings(SCRATCH)
-    assert lab.start_run(s, slug, [sid], "agents").status == "running" and started.wait(5)
+    keys = Keys()
+    first, repeat_of = keys.start(s, slug, [sid], "agents")
+    assert first.status == "running" and repeat_of is None and started.wait(5)
     with pytest.raises(lab.LabRefused, match="already"):
-        lab.start_run(s, slug, [sid], "agents")
+        keys.start(s, slug, [sid], "agents", key="key-2")
+    assert "key-2" not in keys.rows  # refused as busy, so the key is still free
+    assert keys.start(s, slug, [sid], "agents")[1] == first.run_id  # the same request, again
     assert lab.current().status == "running"
     release.set()
     for t in threading.enumerate():
@@ -299,12 +321,98 @@ def test_one_run_at_a_time_and_status_is_clear(lab_tenants, monkeypatch):
     assert lab.run_result(done)["scenarios"][0]["now"] == "passed"
 
 
+def test_a_repeated_request_never_starts_a_second_run(lab_tenants, monkeypatch):
+    slug, _ = lab_tenants
+    chosen = [sc.id for sc in lab.list_scenarios(slug)[:2]]
+    s, keys, children = _settings(SCRATCH), Keys(), []
+
+    def popen(*a, **k):
+        children.append(a)
+        return FakeProc(lambda t: 2)
+
+    monkeypatch.setattr(subprocess, "Popen", popen)
+    first, _ = keys.start(s, slug, chosen, "agents", wait=True)
+    state, repeat_of = keys.start(s, slug, chosen[::-1], "agents", wait=True)
+    assert repeat_of == first.run_id == state.run_id and len(children) == 1
+
+    lab.reset_for_tests()  # a restart forgets the status, not the key
+    state, repeat_of = keys.start(s, slug, chosen, "agents", wait=True)
+    assert repeat_of == first.run_id and state.status == "idle" and len(children) == 1
+
+    with pytest.raises(lab.LabKeyReused):
+        keys.start(s, slug, chosen, "baseline", wait=True)
+    assert len(children) == 1
+    assert keys.start(s, slug, chosen, "agents", key="key-2", wait=True)[1] is None
+    assert len(children) == 2  # a new request is a new run
+
+
+def test_a_used_key_is_found_before_any_refusal(lab_tenants, monkeypatch):
+    """A refusal says "not started", which would be false for a request that already ran."""
+    slug, _ = lab_tenants
+    sid = lab.list_scenarios(slug)[0].id
+    s, keys, release = _settings(SCRATCH), Keys(), threading.Event()
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: FakeProc(lambda t: 2))
+    first, _ = keys.start(s, slug, [sid], "agents", wait=True)
+
+    monkeypatch.setattr(
+        subprocess, "Popen", lambda *a, **k: FakeProc(lambda t: release.wait(5) and 2)
+    )
+    other, _ = keys.start(s, slug, [sid], "agents", key="key-2")
+    state, repeat_of = keys.start(s, slug, [sid], "agents")  # while another run is going
+    assert repeat_of == first.run_id and state.run_id == other.run_id
+    release.set()
+    for t in threading.enumerate():
+        if t.name == "lab-run":
+            t.join(5)
+
+    assert keys.start(_settings(None), slug, [sid], "agents")[1] == first.run_id  # no scratch now
+    monkeypatch.setattr(lab, "list_scenarios", lambda _: [])
+    assert keys.start(s, slug, [sid], "agents")[1] == first.run_id  # the scenario is gone
+
+
+def test_two_copies_of_one_request_at_once_start_one_run(lab_tenants, monkeypatch):
+    slug, _ = lab_tenants
+    sid = lab.list_scenarios(slug)[0].id
+    s, keys, children, got = _settings(SCRATCH), Keys(), [], []
+
+    def popen(*a, **k):
+        children.append(a)
+        return FakeProc(lambda t: 2)
+
+    monkeypatch.setattr(subprocess, "Popen", popen)
+    threads = [
+        threading.Thread(target=lambda: got.append(keys.start(s, slug, [sid], "agents", wait=True)))
+        for _ in range(8)
+    ]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(10)
+    assert len(children) == 1 and len(got) == 8
+    assert sorted(r is None for _, r in got) == [False] * 7 + [True]
+
+
+def test_nothing_starts_when_the_key_cannot_be_stored(lab_tenants, monkeypatch):
+    slug, _ = lab_tenants
+    sid = lab.list_scenarios(slug)[0].id
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: pytest.fail("must not start"))
+
+    def down(run_id, chosen):
+        raise OSError("database is down")
+
+    with pytest.raises(OSError):
+        lab.start_run(
+            _settings(SCRATCH), slug, [sid], "agents", request_key="k", claim=down, wait=True
+        )
+    assert lab.current().status == "idle"
+
+
 def test_a_refused_or_timed_out_child_ends_as_failed_and_is_killed(lab_tenants, monkeypatch):
     slug, _ = lab_tenants
     sid = lab.list_scenarios(slug)[0].id
     s = _settings(SCRATCH)
     monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: FakeProc(lambda t: 2))
-    lab.start_run(s, slug, [sid], "agents", wait=True)
+    Keys().start(s, slug, [sid], "agents", wait=True)
     assert lab.current().status == "failed" and "refused" in lab.current().message
 
     def slow(t):
@@ -313,7 +421,7 @@ def test_a_refused_or_timed_out_child_ends_as_failed_and_is_killed(lab_tenants, 
     proc, killed = FakeProc(slow), []
     monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: proc)
     monkeypatch.setattr(lab, "kill_tree", killed.append)
-    lab.start_run(s, slug, [sid], "agents", wait=True)  # not stuck in 'running'
+    Keys().start(s, slug, [sid], "agents", wait=True)  # not stuck in 'running'
     assert lab.current().status == "failed" and "timed out" in lab.current().message
     assert killed == [proc]  # the whole tree is stopped, not just waited on
 
@@ -328,7 +436,7 @@ def test_child_output_goes_to_a_file_not_memory(lab_tenants, monkeypatch):
         return FakeProc(lambda t: 2)
 
     monkeypatch.setattr(subprocess, "Popen", popen)
-    lab.start_run(_settings(SCRATCH), slug, [sid], "agents", wait=True)
+    Keys().start(_settings(SCRATCH), slug, [sid], "agents", wait=True)
     assert seen["stdout"].name.endswith("child.log") and seen["stderr"] == subprocess.STDOUT
     assert seen["stdin"] == subprocess.DEVNULL
 

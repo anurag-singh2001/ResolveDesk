@@ -10,7 +10,7 @@ raw table, no tenant setting, no customer row. Every read writes a platform audi
 import re
 from datetime import date, datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
 from sqlalchemy import Engine, text
@@ -371,6 +371,8 @@ class LabRunIn(BaseModel):
     tenant: str = Field(max_length=64)
     ids: list[str] = Field(max_length=lab.MAX_IDS, min_length=1)
     pipeline: str = Field(default="agents", max_length=16)
+    # One per request the operator confirms. Required: a run costs money (S27.9).
+    request_key: str = Field(min_length=16, max_length=64, pattern=r"^[A-Za-z0-9-]+$")
 
 
 def _tag(value: str, limit: int = 64) -> str:
@@ -388,9 +390,29 @@ def _bad(exc: ScenarioError) -> HTTPException:
     return HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, {"problems": exc.problems})
 
 
-def _run_out() -> dict:
-    st = lab.current()
+def _run_out(st: lab.RunState | None = None) -> dict:
+    st = st or lab.current()
     return {**st.__dict__, "comparison": lab.run_result(st)}
+
+
+def _claim_run(
+    engine: Engine, actor: str, key: str, run_id: str | None, choices: str
+) -> lab.Claim | None:
+    """Store the key, or find the run it was first used for; with no run id, only look it up.
+    One short transaction, committed before a run starts."""
+    with engine.begin() as conn:
+        if conn.execute(text("SELECT current_user")).scalar() != PLATFORM_ROLE:
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "platform data unavailable")
+        row = conn.execute(
+            text(
+                "SELECT is_new, run_id, choices_hash "
+                "FROM platform_lab_run_claim(:key, :actor, :choices, :run_id)"
+            ),
+            {"key": key, "actor": actor, "choices": choices, "run_id": run_id},
+        ).one_or_none()
+    if row is None:
+        return None
+    return lab.Claim(is_new=row.is_new, run_id=row.run_id, choices_hash=row.choices_hash)
 
 
 @router.get("/lab/scenarios")
@@ -467,16 +489,29 @@ def lab_save(
 @router.post("/lab/runs", status_code=status.HTTP_202_ACCEPTED)
 def lab_start(
     body: LabRunIn,
+    response: Response,
     actor: str = Depends(require_platform),
     engine: Engine = Depends(get_platform_engine),
 ) -> dict:
-    """Starts a background run and returns at once; poll GET /lab/runs/current."""
+    """Starts a background run and returns at once; poll GET /lab/runs/current.
+
+    A `request_key` that was used before starts nothing: 200, with `repeat_of` naming the run it
+    was first used for. The rest of the body is the current run, which may be another one."""
     _audit(
         engine, actor, "POST /platform/lab/runs",
         tenant=body.tenant, pipeline=body.pipeline, ids=",".join(body.ids),
     )  # fmt: skip
     try:
-        lab.start_run(get_settings(), body.tenant, body.ids, body.pipeline)
+        state, repeat_of = lab.start_run(
+            get_settings(), body.tenant, body.ids, body.pipeline, request_key=body.request_key,
+            claim=lambda run_id, choices: _claim_run(
+                engine, actor, body.request_key, run_id, choices
+            ),
+        )  # fmt: skip
+    except lab.LabKeyReused:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "this request was already sent with other choices"
+        ) from None
     except lab.LabRefused as exc:
         busy = "already" in str(exc)
         code = status.HTTP_409_CONFLICT if busy else status.HTTP_503_SERVICE_UNAVAILABLE
@@ -485,7 +520,9 @@ def lab_start(
         if exc.problems == ["unknown tenant"]:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "unknown tenant") from None
         raise _bad(exc) from None
-    return _run_out()
+    if repeat_of is not None:
+        response.status_code = status.HTTP_200_OK
+    return {**_run_out(state), "repeat_of": repeat_of}
 
 
 @router.get("/lab/runs/current")

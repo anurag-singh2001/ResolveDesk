@@ -5,28 +5,34 @@ import { ConfirmPanel } from "../components/ConfirmPanel";
 import { CheckingNote } from "../components/ProposalOutcome";
 import { Section as Loaded, Skeleton, SkeletonGroup } from "../components/states";
 import { Alert, Badge, Button, ErrorState, Field, inputClass, tdClass, useRetry } from "../components/ui";
+import { newKey } from "../lib/newKey";
 import { useAction } from "../lib/useAction";
 import { useApi } from "../lib/useApi";
 import { useFocusWhenLost } from "../lib/useFocusWhenLost";
 import { usePolling } from "../lib/usePolling";
-import { problemsOf, readSent, whatHappened, writeSent } from "./labState";
+import { problemsOf, readSent, sameChoices, whatHappened, writeSent } from "./labState";
 import type { RunRequest, SentRun } from "./labState";
 import { DataTable, Section, Th } from "./parts";
 import { usePlatform } from "./session";
 import type { LabComparison, LabRun } from "./types";
 
 export const NOT_SEEN =
-  "We got no answer, and the server shows no new run so far. It may still start. Check again before you run it: a second run would cost money again.";
+  "We got no answer, and the server shows no new run so far. It may have started or may still start. You can check again, or send the same run again: the server starts it only once.";
 export const UNCLEAR =
-  "We got no answer, and the server no longer shows whether your run started. It may have run and cost money. Nothing was sent again.";
+  "We got no answer, and the server no longer shows whether your run started. It may have run and cost money. Sending the same run again will not start it twice.";
 export const NOT_READ = "We got no answer to your last run request, and the latest run can't be read right now. It may have started.";
 export const ALREADY_RUNNING = "A run is already in progress, so yours was not started.";
-export const EARLIER_STARTED = "A run matching your earlier request has started, so nothing more was sent.";
+export const EARLIER_STARTED = "Your earlier request has started, so nothing more was sent.";
+export const ALREADY_SENT =
+  "The server already had this request, so it did not start a second run. It no longer shows the first one, so we can't say whether it ran or how it ended.";
 export const NO_SCRATCH = "The server has no usable scratch database for the lab, so this run did not start.";
 
 /** Why the server refused to start it. A refusal is definite: nothing started. */
 function refusal(err: unknown): string {
-  if (err instanceof ApiError && err.status === 409) return err.detail === NO_SCRATCH ? NO_SCRATCH : ALREADY_RUNNING;
+  if (err instanceof ApiError && err.status === 409) {
+    if (err.detail === NO_SCRATCH) return NO_SCRATCH;
+    if (String(err.detail).includes("in progress")) return ALREADY_RUNNING;
+  }
   return `Your run was not started: ${problemsOf(err).join("; ")}`;
 }
 
@@ -73,9 +79,9 @@ function Comparison({ c }: { c: LabComparison }) {
   );
 }
 
-/** Starts a paid run and follows it. The server refuses a second run only while one is running, so
- * a repeat after that would cost money again: this never sends twice by itself, and never says a
- * second send is safe. */
+/** Starts a paid run and follows it. One confirmed request carries one key, and the server starts one
+ * run per key. The key is kept until the server has answered, so sending the same choices again after
+ * a lost answer cannot be paid for twice. This never sends again by itself. */
 export function LabRunPanel({ tenant, ids, scratch }: { tenant: string; ids: string[]; /** Undefined while nobody could say. */ scratch: boolean | undefined }) {
   const { get, send } = usePlatform();
   const [pipeline, setPipeline] = useState("agents");
@@ -84,7 +90,9 @@ export function LabRunPanel({ tenant, ids, scratch }: { tenant: string; ids: str
   const [notSent, setNotSent] = useState<unknown>(null);
   /** Why a confirmed run was not sent after all. */
   const [blocked, setBlocked] = useState<string | null>(null);
-  const [sent, setSent] = useState<SentRun | null>(readSent);
+  const [unanswered, setUnanswered] = useState<SentRun[]>(readSent);
+  /** The one the messages are about: the latest that has not been hidden. */
+  const sent = unanswered.filter((s) => !s.hidden).at(-1) ?? null;
   /** A newer answer than `current`: read just before a start, or the answer to it. Until the next read. */
   const [posted, setPosted] = useState<LabRun | null>(null);
   const runButton = useRef<HTMLButtonElement>(null);
@@ -108,27 +116,36 @@ export function LabRunPanel({ tenant, ids, scratch }: { tenant: string; ids: str
   // One read at a time: a newer read would throw a slow one's answer away.
   usePolling(running, () => (current.refreshing ? undefined : reload()), POLL_MS, Infinity);
 
-  const keep = (value: SentRun | null) => {
-    writeSent(value);
-    setSent(value);
+  // Also written to storage from there, because an answer can come after the person has left the page.
+  const change = (edit: (list: SentRun[]) => SentRun[]) => {
+    writeSent(edit(readSent()));
+    setUnanswered(edit);
   };
+  const forget = (key: string) => change((list) => list.filter((s) => s.key !== key));
 
   const starting = useAction<[SentRun], LabRun>({
-    run: async ({ tenant: t, ids: chosen, pipeline: p }) => {
+    run: async ({ tenant: t, ids: chosen, pipeline: p, key, resent }) => {
       try {
-        return await send<LabRun>("POST", "/lab/runs", { tenant: t, ids: chosen, pipeline: p }, { timeoutMs: TIME_LIMIT_MS.slow });
+        const answer = await send<LabRun>("POST", "/lab/runs", { tenant: t, ids: chosen, pipeline: p, request_key: key }, { timeoutMs: TIME_LIMIT_MS.slow });
+        forget(key);
+        return answer;
       } catch (err) {
         // The server checks this before it starts anything, so this 503 is a definite "no".
-        if (err instanceof UnknownOutcomeError && err.status === 503 && String(err.serverDetail).includes("scratch database")) throw new ApiError(409, NO_SCRATCH);
-        // Refused for certain: nothing to remember, even if the person has left this page.
-        if (err instanceof ApiError && !(err instanceof UnknownOutcomeError) && err.status >= 400 && err.status < 500) writeSent(null);
-        throw err;
+        const noScratch = err instanceof UnknownOutcomeError && err.status === 503 && String(err.serverDetail).includes("scratch database");
+        const refused = noScratch || (err instanceof ApiError && !(err instanceof UnknownOutcomeError) && err.status >= 400 && err.status < 500);
+        // Refused for certain, so there is nothing to remember. After an earlier send without an
+        // answer the key stays: this refusal does not say what happened to that one.
+        if (refused && !resent) forget(key);
+        throw noScratch ? new ApiError(409, NO_SCRATCH) : err;
       }
     },
     check: async (request) => {
       const now = await get<LabRun>(CURRENT);
       const found = whatHappened(now, request);
-      if (found === "started") return { outcome: "done", result: now };
+      if (found === "started") {
+        forget(request.key);
+        return { outcome: "done", result: now };
+      }
       return found === "not_seen" ? { outcome: "not_done" } : { outcome: "refused", error: unclearError };
     },
   });
@@ -137,8 +154,11 @@ export function LabRunPanel({ tenant, ids, scratch }: { tenant: string; ids: str
   const unknown = status === "unknown";
 
   useEffect(() => {
-    if (status === "succeeded" && result) setPosted(result);
-    if (status === "succeeded" || (status === "refused" && error !== unclearError)) keep(null);
+    if (status === "succeeded" && result) {
+      setPosted(result);
+      // A repeat whose run is no longer the one the server shows.
+      if (result.repeat_of && result.repeat_of !== result.run_id) setBlocked(ALREADY_SENT);
+    }
     // After a success the answer itself is on screen, and polling follows it.
     if (status === "refused" || (status === "idle" && starting.message)) void reload();
   }, [status, result, error, starting.message, reload]);
@@ -149,14 +169,15 @@ export function LabRunPanel({ tenant, ids, scratch }: { tenant: string; ids: str
   // What a later read says about a request that is still unanswered, also after coming back here.
   const waiting = sent !== null && !preparing && (status === "idle" || unclear);
   const seen = waiting && run ? whatHappened(run, sent) : null;
-  const startedLate = seen === "started";
+  const settled = !preparing && (status === "idle" || unclear);
+  const startedKey = settled && run ? (unanswered.find((s) => whatHappened(run, s) === "started")?.key ?? null) : null;
   const { reset } = starting;
   useEffect(() => {
-    if (!startedLate) return;
-    keep(null);
+    if (startedKey === null) return;
+    forget(startedKey);
     reset();
-  }, [startedLate, reset]);
-  const lost = startedLate ? null : unclear ? "unclear" : (seen ?? (waiting && current.error != null ? "not_read" : null));
+  }, [startedKey, reset]);
+  const lost = startedKey !== null ? null : unclear ? "unclear" : (seen ?? (waiting && current.error != null ? "not_read" : null));
   const [rereading, reread] = useRetry(reload);
 
   async function confirm(request: RunRequest) {
@@ -179,14 +200,18 @@ export function LabRunPanel({ tenant, ids, scratch }: { tenant: string; ids: str
     if (!alive.current) return;
     setPreparing(false);
     setPosted(now);
-    const earlier = sent !== null && whatHappened(now, sent) === "started";
+    const earlier = unanswered.some((s) => whatHappened(now, s) === "started");
     if (earlier || now.status === "running") {
       setBlocked(earlier ? EARLIER_STARTED : ALREADY_RUNNING);
+      // Said once: it is answered now, so it must not stop the next run too.
+      if (earlier) change((list) => list.filter((s) => whatHappened(now, s) !== "started"));
       setAsking(null);
       return;
     }
-    const next = { ...request, before: now.run_id };
-    keep(next);
+    // The same choices, still unanswered: the same request, so the same key.
+    const first = unanswered.find((s) => sameChoices(request, s));
+    const next: SentRun = { ...request, key: first?.key ?? newKey(), before: now.run_id, resent: first !== undefined };
+    change((list) => [...list.filter((s) => s.key !== next.key), next]);
     starting.reset();
     await starting.start(next);
     setAsking(null);
@@ -244,8 +269,12 @@ export function LabRunPanel({ tenant, ids, scratch }: { tenant: string; ids: str
               It uses the real models with the {asking.pipeline === "both" ? "agents and baseline pipelines" : `${asking.pipeline} pipeline`}, which can cost money. You can't stop it from
               this page.
             </p>
-            {sent && !starting.busy && (
-              <p className="mt-2 text-foreground">An earlier run request got no answer. If it started too, this would be a second run and could cost money again.</p>
+            {unanswered.length > 0 && !starting.busy && (
+              <p className="mt-2 text-foreground">
+                {unanswered.some((s) => sameChoices(asking, s))
+                  ? "This sends your earlier request again. If it did start, the server will not start it twice."
+                  : "An earlier run request got no answer. This is a different run, so if the earlier one started too, both cost money."}
+              </p>
             )}
             <CheckingNote status={status} />
           </ConfirmPanel>
@@ -269,7 +298,7 @@ export function LabRunPanel({ tenant, ids, scratch }: { tenant: string; ids: str
             <Button
               variant="outline"
               onClick={() => {
-                keep(null);
+                if (sent) change((list) => list.map((s) => (s.key === sent.key ? { ...s, hidden: true } : s)));
                 starting.reset();
                 runButton.current?.focus();
               }}

@@ -9,6 +9,12 @@ Format:
 - Why:
 - Alternative rejected:
 
+## 2026-12-27 · S27.9: one paid scenario lab request starts one run
+- Decision (owner approved): `POST /platform/lab/runs` needs a `request_key`. Migration 0044 stores it in `lab_run_requests` before anything starts. A repeat answers 200 with `repeat_of` and starts nothing; the same key with other choices is a 409. The key is looked up before anything can refuse the request, so "not started" is never said about a run that did start; a refusal does not use the key up. The page keeps every unanswered key in the tab until that request is answered.
+- Why stored first: if the server stops between storing and starting, the run is lost, but it can never be paid for twice. A key in memory would be forgotten on restart.
+- Why a database function: the platform role has no right on any table. It may call `platform_lab_run_claim` only, like `platform_audit_record`. The table holds no tenant data, so it has no `tenant_id`.
+- Alternative rejected: matching on the same tenant, scenarios and pipeline (a person may want the same run twice on purpose).
+
 ## 2026-12-27 · S25.9 and S27.4: who decided; clock steps state where they start
 - Decision: `GET /approvals/{proposal_id}/decision` and `decided` on the staff case page give the decision, the time, the person's name and whether it was the reader. Same scope check as deciding; not decided, out of scope and unknown are all 404. An erased account has no name. The approver's note stays in the audit trail.
 - Why: after a lost answer the page could not say whose decision was saved, and staff asked who approved.

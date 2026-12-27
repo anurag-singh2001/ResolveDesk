@@ -5,10 +5,12 @@ role needs no new grant. A run is `python -m evals.run` in a child process, star
 background thread: never on a request thread, and no DB transaction is open anywhere here.
 The child gets the SCRATCH url as DATABASE_URL (and none of the other DB urls); if no scratch
 database is configured, or it is the same database as the app's own, nothing starts.
-One run at a time, in this process. Status is held in memory (lost on restart, by design).
+One run at a time, in this process. Status is held in memory (lost on restart, by design); the
+request keys are not (S27.9): the caller's `claim` stores them, so a repeat never starts again.
 """
 
 import contextlib
+import hashlib
 import json
 import os
 import signal
@@ -16,6 +18,7 @@ import subprocess
 import sys
 import threading
 import uuid
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -176,9 +179,29 @@ class RunState:
     finished_at: str | None = None
     message: str = ""
     report: str | None = None  # "<run id>/<file>.json", inside LAB_REPORTS
+    request_key: str = ""
+
+
+@dataclass(frozen=True)
+class Claim:
+    """What the store says about a request key: `run_id` is the run the key was first used for."""
+
+    is_new: bool
+    run_id: str
+    choices_hash: str
+
+
+class LabKeyReused(Exception):
+    """The key was already used for other choices. Nothing started."""
+
+
+def choices_hash(slug: str, ids: list[str], pipeline: str) -> str:
+    raw = json.dumps([slug, sorted(ids), pipeline], separators=(",", ":"))
+    return hashlib.sha256(raw.encode()).hexdigest()
 
 
 _lock = threading.Lock()
+_starting = threading.Lock()  # one start at a time; never held by a status read
 _state = RunState()
 
 
@@ -194,35 +217,59 @@ def reset_for_tests() -> None:
 
 
 def start_run(
-    s: Settings, slug: str, ids: list[str], pipeline: str, *, wait: bool = False
-) -> RunState:
-    """Validate the request, then launch the child in a background thread. Raises LabRefused
-    (no scratch / already running) or ScenarioError (bad selection)."""
+    s: Settings, slug: str, ids: list[str], pipeline: str, *, request_key: str,
+    claim: Callable[[str | None, str], Claim | None], wait: bool = False,
+) -> tuple[RunState, str | None]:  # fmt: skip
+    """Validate the request, claim its key, then launch the child in a background thread.
+
+    `claim(run_id, choices)` stores the key for a run; with no run id it only looks the key up.
+    Returns the state and None for a new run. For a key that was used before, nothing starts: the
+    current state and the id of the run the key belongs to. Raises LabRefused (no scratch / already
+    running), LabKeyReused, or ScenarioError (bad selection); none of them starts or claims."""
     global _state
-    url = scratch_url(s)
-    if pipeline not in PIPELINES:
-        raise ScenarioError(["pipeline: choose agents, baseline or both"])
-    if not ids or len(ids) > MAX_IDS or len(set(ids)) != len(ids):
-        raise ScenarioError([f"choose between 1 and {MAX_IDS} different scenarios"])
-    known = {sc.id for sc in list_scenarios(slug)}
-    if any(i not in known for i in ids):
-        raise ScenarioError(["unknown scenario in the selection"])
-    with _lock:
-        if _state.status == "running":
+    chosen = choices_hash(slug, ids, pipeline)
+
+    def repeat(found: Claim) -> tuple[RunState, str]:
+        if found.choices_hash != chosen:
+            raise LabKeyReused
+        return current(), found.run_id
+
+    with _starting:
+        # First of all: a refusal means "not started", which would be false for a used key.
+        known = claim(None, chosen)
+        if known is not None:
+            return repeat(known)
+        url = scratch_url(s)
+        if pipeline not in PIPELINES:
+            raise ScenarioError(["pipeline: choose agents, baseline or both"])
+        if not ids or len(ids) > MAX_IDS or len(set(ids)) != len(ids):
+            raise ScenarioError([f"choose between 1 and {MAX_IDS} different scenarios"])
+        files = {sc.id for sc in list_scenarios(slug)}
+        if any(i not in files for i in ids):
+            raise ScenarioError(["unknown scenario in the selection"])
+        if current().status == "running":
             raise LabRefused("a run is already in progress")
         run_id = uuid.uuid4().hex[:12]
-        _state = RunState(
-            run_id=run_id, status="running", tenant=slug, ids=list(ids), pipeline=pipeline,
-            started_at=datetime.now(UTC).isoformat(),
-        )  # fmt: skip
-        snapshot = RunState(**asdict(_state))
+        # Stored before anything starts: if the server stops in between, the run is lost, but it
+        # can never be paid for twice.
+        claimed = claim(run_id, chosen)
+        if claimed is None:
+            raise RuntimeError("the request key was not stored")
+        if not claimed.is_new:  # another server process was first
+            return repeat(claimed)
+        with _lock:
+            _state = RunState(
+                run_id=run_id, status="running", tenant=slug, ids=list(ids), pipeline=pipeline,
+                started_at=datetime.now(UTC).isoformat(), request_key=request_key,
+            )  # fmt: skip
+            snapshot = RunState(**asdict(_state))
     t = threading.Thread(
         target=_execute, args=(s, url, run_id, slug, ids, pipeline), daemon=True, name="lab-run"
     )
     t.start()
     if wait:
         t.join()
-    return snapshot
+    return snapshot, None
 
 
 # The child gets an allowlist, never a copy of the parent's environment: no JWT or platform

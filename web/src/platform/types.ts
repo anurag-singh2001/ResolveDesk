@@ -40,6 +40,10 @@ export interface LabRun {
   run_id: string; status: "idle" | "running" | "succeeded" | "failed"; tenant: string; ids: string[];
   pipeline: string; started_at: string | null; finished_at: string | null; message: string;
   comparison: LabComparison | null;
+  /** The request that started it. "" when no run is known. */
+  request_key: string;
+  /** Only on the answer to a start: the run this request was first used for, so nothing new started. */
+  repeat_of?: string | null;
 }
 
 // GET /platform/channel-requests (S23.C2): the one list here that is not an aggregate. It holds
