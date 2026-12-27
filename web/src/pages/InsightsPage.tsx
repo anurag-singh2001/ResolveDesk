@@ -1,8 +1,8 @@
 import { api } from "../api/endpoints";
-import { Button, EmptyState, ErrorState, Loading, PageHeader, numClass, tableClass, tableWrapClass, tdClass, thClass } from "../components/ui";
+import { Button, EmptyState, PageHeader, ScrollRegion, numClass, tableClass, tdClass, thClass, useRetry } from "../components/ui";
 import { DEFAULT_MIN_SAMPLE, tooFewText } from "../lib/dashboard";
 import { formatPaise } from "../lib/money";
-import { Updating } from "../components/states";
+import { Section, SkeletonRows } from "../components/states";
 import { useApi } from "../lib/useApi";
 
 /** Basis points → "12.5%" with integer maths. */
@@ -16,7 +16,8 @@ function minutes(m: number | null): string {
 }
 
 export function InsightsPage() {
-  const { data, error, loading, refreshing, refreshError, reload } = useApi(() => api.outletInsights(), []);
+  const insights = useApi(() => api.outletInsights(), []);
+  const [refreshing, refresh] = useRetry(insights.reload);
 
   return (
     <>
@@ -24,20 +25,19 @@ export function InsightsPage() {
         title="Insights"
         subtitle="How each outlet in your scope did over the last 30 days. Read-only."
         actions={
-          <Button type="button" variant="quiet" onClick={() => void reload()}>
+          <Button type="button" variant="quiet" className="min-h-11 sm:min-h-8" loading={refreshing} busyLabel="Refreshing…" onClick={refresh}>
             Refresh
           </Button>
         }
       />
-      {data && <Updating active={refreshing} error={refreshError} onRetry={reload} />}
-      {loading ? (
-        <Loading label="Loading insights…" />
-      ) : error ? (
-        <ErrorState error={error} onRetry={reload} />
-      ) : !data || data.length === 0 ? (
-        <EmptyState title="No outlets in your scope">Outlets you are responsible for appear here.</EmptyState>
-      ) : (
-        <div className={tableWrapClass}>
+      <Section
+        state={insights}
+        what="the outlet figures"
+        skeleton={<div className="pt-6"><SkeletonRows rows={6} rowClassName="h-16" label="Loading insights…" /></div>}
+        empty={<EmptyState level={2} title="No outlets in your scope">Outlets you are responsible for appear here.</EmptyState>}
+      >
+        {(data) => (
+        <ScrollRegion label="Outlet metrics, last 30 days">
           <table className={tableClass}>
             <caption className="sr-only">Outlet metrics, last 30 days</caption>
             <thead>
@@ -78,8 +78,9 @@ export function InsightsPage() {
               ))}
             </tbody>
           </table>
-        </div>
-      )}
+        </ScrollRegion>
+        )}
+      </Section>
     </>
   );
 }

@@ -1,8 +1,10 @@
-import { screen, within } from "@testing-library/react";
+import { act, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it } from "vitest";
+import type { ReactNode } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError, UnknownOutcomeError } from "../api/client";
 import { makeMe, mockFetch, renderApp, seedSession } from "../test/utils";
-import { PLATFORM_KEY } from "./session";
+import { PLATFORM_KEY, PlatformProvider, usePlatform } from "./session";
 
 const tenants = [
   { tenant_slug: "alpha", vertical_pack: "cloud_kitchen" },
@@ -197,5 +199,147 @@ describe("platform portal", () => {
     renderApp("/cases");
     expect(await screen.findByRole("button", { name: /Sign in/ })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Platform sign in" })).not.toBeInTheDocument();
+  });
+});
+
+describe("the portal's own requests", () => {
+  const client = () => {
+    sessionStorage.setItem(PLATFORM_KEY, JSON.stringify({ token: "plat-tok", expiresAt: null }));
+    return renderHook(() => usePlatform(), { wrapper: ({ children }: { children: ReactNode }) => <PlatformProvider>{children}</PlatformProvider> }).result.current;
+  };
+  const failure = (p: Promise<unknown>) => p.then(() => { throw new Error("should fail"); }, (e: unknown) => e);
+
+  it("calls a write with no answer or a 5xx unknown, and a refusal a refusal", async () => {
+    const { send, get } = client();
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("offline")));
+    expect(await failure(send("PUT", "/x", {}))).toBeInstanceOf(UnknownOutcomeError);
+    const read = await failure(get("/x"));
+    expect(read).toBeInstanceOf(ApiError);
+    expect(read).not.toBeInstanceOf(UnknownOutcomeError);
+    mockFetch({ "PUT /platform/x": { status: 503, body: { detail: "down" } }, "PUT /platform/y": { status: 422, body: { detail: "no" } } });
+    expect(await failure(send("PUT", "/x", {}))).toMatchObject({ name: "UnknownOutcomeError", status: 503, serverDetail: "down" });
+    const refused = await failure(send("PUT", "/y", {}));
+    expect(refused).toMatchObject({ status: 422, detail: "no" });
+    expect(refused).not.toBeInstanceOf(UnknownOutcomeError);
+  });
+
+  it("gives up on a read after 30 seconds and on a write after 60, once each", async () => {
+    const { send, get } = client();
+    vi.useFakeTimers();
+    try {
+      const fetch = vi.fn((_url: string, init: RequestInit) => new Promise((_, no) => init.signal!.addEventListener("abort", () => no(new Error("aborted")))));
+      vi.stubGlobal("fetch", fetch);
+      const settled: string[] = [];
+      const read = failure(get("/x")).then(() => settled.push("read"));
+      const write = failure(send("POST", "/x", {})).then((e) => settled.push((e as Error).name));
+      await act(() => vi.advanceTimersByTimeAsync(30_000));
+      expect(settled).toEqual(["read"]);
+      await act(() => vi.advanceTimersByTimeAsync(30_000));
+      expect(settled).toEqual(["read", "UnknownOutcomeError"]);
+      await Promise.all([read, write]);
+      expect(fetch).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("portal pages: one failed read", () => {
+  beforeEach(() => sessionStorage.setItem(PLATFORM_KEY, JSON.stringify({ token: "plat-tok", expiresAt: null })));
+
+  it("Health keeps the businesses, says the cases are missing and never shows them as 0", async () => {
+    let down = true;
+    mockFetch({ ...data, "GET /platform/cases": () => (down ? { status: 503 } : { body: cases }) });
+    renderApp("/platform");
+    const row = (await screen.findByText("alpha", { selector: "td" })).closest("tr")!;
+    const problem = (await screen.findByText("We couldn't load the case counts.")).closest<HTMLElement>("[role=alert]")!;
+    expect(within(row).getByText("Not loaded")).toBeInTheDocument();
+    expect(screen.getByText("Cases, all time").parentElement).toHaveTextContent("Not loaded");
+    expect(within(row).getByText("2")).toBeInTheDocument();
+    down = false;
+    await userEvent.click(within(problem).getByRole("button", { name: "Try again" }));
+    expect(await within(row).findByText("7")).toBeInTheDocument();
+  });
+
+  it("Logs keeps the alerts when the error counts fail", async () => {
+    mockFetch({ ...data, "GET /platform/logs": { status: 503 } });
+    renderApp("/platform/logs");
+    expect(await screen.findByText("Job failed", { selector: "td" })).toBeInTheDocument();
+    expect(await screen.findByText("We couldn't load the error counts.")).toBeInTheDocument();
+  });
+
+  it("Jobs gives no total when half of it is missing", async () => {
+    mockFetch({ ...data, "GET /platform/scheduler-runs": { status: 503 } });
+    renderApp("/platform/jobs");
+    expect(await screen.findByText("Sweep", { selector: "td" })).toBeInTheDocument();
+    expect(await screen.findByText("We couldn't load the platform runs.")).toBeInTheDocument();
+    expect(screen.getByText("Runs").parentElement).toHaveTextContent("Not loaded");
+  });
+
+  it.each([
+    ["/platform", "alpha", 4],
+    ["/platform/jobs", "Sweep", 2],
+    ["/platform/logs", "ValueError", 2],
+    ["/platform/channel-requests", "Alpha Foods", 1],
+  ])("%s keeps its data when Refresh fails, and says so", async (path, text, reads) => {
+    let down = false;
+    const requests = [{ tenant_slug: "alpha", tenant_name: "Alpha Foods", channel_key: "x", contact_name: "P", contact_email: null, contact_phone: null, requested_at: "2026-12-25T09:00:00Z" }];
+    const routes = Object.fromEntries(
+      Object.entries({ ...data, "GET /platform/channel-requests": { body: requests } }).map(([k, v]) => [k, () => (down ? { status: 503 } : v)]),
+    );
+    mockFetch(routes);
+    renderApp(path);
+    await screen.findByText(text, { selector: "td" });
+    down = true;
+    await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await waitFor(() => expect(screen.getAllByText(/Couldn't update/)).toHaveLength(reads));
+    expect(screen.getByText(text, { selector: "td" })).toBeInTheDocument();
+  });
+});
+
+describe("portal shell", () => {
+  it("has a skip link, tab titles and a heading on an unknown page", async () => {
+    sessionStorage.setItem(PLATFORM_KEY, JSON.stringify({ token: "plat-tok", expiresAt: null }));
+    mockFetch(data);
+    renderApp("/platform/nothing");
+    expect(await screen.findByRole("heading", { name: "Page not found", level: 1 })).toBeInTheDocument();
+    expect(document.title).toBe("Page not found · ResolveDesk");
+    expect(screen.getByRole("link", { name: "Skip to content" })).toHaveAttribute("href", "#main");
+    await userEvent.click(screen.getByRole("link", { name: "Go to Health" }));
+    expect(await screen.findByRole("heading", { name: "Health", level: 1 })).toBeInTheDocument();
+    expect(document.title).toBe("Health · Platform · ResolveDesk");
+  });
+
+  it("titles the sign-in page, then moves focus to the page that opens", async () => {
+    mockFetch({ ...login, ...data });
+    renderApp("/platform");
+    await screen.findByRole("heading", { name: "Platform sign in", level: 1 });
+    expect(document.title).toBe("Sign in · Platform · ResolveDesk");
+    await signIn();
+    const heading = await screen.findByRole("heading", { name: "Health", level: 1 });
+    await waitFor(() => expect(heading).toHaveFocus());
+    expect(document.title).toBe("Health · Platform · ResolveDesk");
+  });
+
+  it("links sign-in errors to their fields", async () => {
+    const { calls } = mockFetch({ "POST /platform/auth/login": { status: 401, body: { detail: "invalid credentials" } } });
+    renderApp("/platform");
+    await userEvent.click(await screen.findByRole("button", { name: /Sign in/ }));
+    const email = screen.getByLabelText("Email");
+    expect(email).toHaveFocus();
+    expect(email).toHaveAccessibleDescription("Enter your email.");
+    expect(screen.getByLabelText("Password")).toHaveAccessibleDescription("Enter your password.");
+    expect(calls).toHaveLength(0);
+    await signIn();
+    await waitFor(() => expect(email).toHaveAccessibleDescription("Wrong email or password."));
+    expect(screen.getByLabelText("Password")).toHaveAttribute("aria-invalid", "true");
+    expect(email).toHaveValue("ops@example.test");
+  });
+
+  it("says when the browser is offline", async () => {
+    mockFetch({ ...login, ...data });
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    renderApp("/platform");
+    expect(await screen.findByText(/You're offline/)).toBeInTheDocument();
   });
 });

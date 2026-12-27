@@ -1,12 +1,14 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { errorMessage } from "../api/client";
 import { api } from "../api/endpoints";
-import type { Channel, ChannelStatus } from "../api/types";
+import type { Channel, ChannelRequestBody, ChannelStatus } from "../api/types";
 import { useAuth } from "../auth/session";
-import { Alert, Badge, Button, Card, EmptyState, ErrorState, Field, Loading, PageHeader, inputClass } from "../components/ui";
+import { ActionNote, busyWords } from "../components/ActionNote";
+import { Section, SkeletonCard, SkeletonGroup } from "../components/states";
+import { Alert, Badge, Button, Card, EmptyState, Field, PageHeader, inputClass, useInvalidFocus } from "../components/ui";
 import { formatDateTime } from "../lib/format";
-import { Updating } from "../components/states";
+import { useAction } from "../lib/useAction";
+import type { ActionState } from "../lib/useAction";
 import { useApi } from "../lib/useApi";
 
 // Plain words for each status. The server decides the status; this page only names it.
@@ -50,63 +52,102 @@ function List({ title, items }: { title: string; items: string[] }) {
   );
 }
 
-function RequestForm({ channel, onSent }: { channel: Channel; onSent: () => void }) {
+type Saved = { requested_at: string };
+type RequestErrors = { name?: string; email?: string; phone?: string };
+
+// The same shapes the server accepts, so a slip shows next to its field.
+const EMAIL = /^[^@\s]{1,64}@[^@\s]+\.[^@\s]+$/;
+const PHONE = /^\+?[0-9][0-9 ()-]{6,18}$/;
+
+function RequestForm({ channel, action }: { channel: Channel; action: ActionState<[ChannelRequestBody], Saved> }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [note, setNote] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errors, setErrors] = useState<RequestErrors>({});
+  const { formRef, focusInvalid } = useInvalidFocus();
+  const first = useRef<HTMLInputElement>(null);
   const id = (f: string) => `req-${channel.key}-${f}`;
+  const unknown = action.status === "unknown";
+  const locked = action.busy || unknown;
 
-  async function onSubmit(e: FormEvent) {
+  // "We use this" went away when it opened this form.
+  useEffect(() => first.current?.focus(), []);
+
+  function onSubmit(e: FormEvent) {
     e.preventDefault();
-    setError(null);
-    if (!email.trim() && !phone.trim()) {
-      setError("Give an email or a phone number so we can reach you.");
+    if (action.busy) return;
+    if (unknown) {
+      void action.recheck();
       return;
     }
-    setBusy(true);
-    try {
-      await api.requestChannel(channel.key, {
-        contact_name: name.trim(),
-        ...(email.trim() ? { contact_email: email.trim() } : {}),
-        ...(phone.trim() ? { contact_phone: phone.trim() } : {}),
-        note: note.trim(),
-      });
-      onSent();
-    } catch (err) {
-      setError(errorMessage(err));
-      setBusy(false);
+    const to = { name: name.trim(), email: email.trim(), phone: phone.trim() };
+    const found: RequestErrors = {};
+    if (!to.name) found.name = "Enter a contact name.";
+    if (!to.email && !to.phone) found.email = "Give an email or a phone number so we can reach you.";
+    if (to.email && !EMAIL.test(to.email)) found.email = "Enter an email address, like name@example.com.";
+    if (to.phone && !PHONE.test(to.phone)) found.phone = "Enter a phone number, like +91 98765 43210.";
+    setErrors(found);
+    if (Object.keys(found).length > 0) {
+      focusInvalid();
+      return;
     }
+    action.reset();
+    void action.start({
+      contact_name: to.name,
+      ...(to.email ? { contact_email: to.email } : {}),
+      ...(to.phone ? { contact_phone: to.phone } : {}),
+      note: note.trim(),
+    });
   }
 
   return (
-    <form onSubmit={onSubmit} className="mt-3 space-y-3 border-t border-border pt-3" aria-label={`We use ${channel.name}`}>
+    <form ref={formRef} onSubmit={onSubmit} noValidate className="mt-3 space-y-3 border-t border-border pt-3" aria-label={`We use ${channel.name}`}>
       <p className="text-xs text-muted-foreground">
         This saves your request for the ResolveDesk team. Nothing is sent to {channel.name}, and we never ask for a password.
       </p>
-      {error && <Alert>{error}</Alert>}
-      <Field label="Contact name" htmlFor={id("name")}>
-        <input id={id("name")} type="text" required maxLength={120} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} className={inputClass} />
+      <Field label="Contact name" htmlFor={id("name")} error={errors.name}>
+        <input ref={first} id={id("name")} type="text" required maxLength={120} autoComplete="name" readOnly={locked} value={name} onChange={(e) => setName(e.target.value)} className={inputClass} />
       </Field>
-      <Field label="Email" htmlFor={id("email")}>
-        <input id={id("email")} type="email" maxLength={254} autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} />
+      <Field label="Email" htmlFor={id("email")} error={errors.email}>
+        <input id={id("email")} type="email" maxLength={254} autoComplete="email" readOnly={locked} value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} />
       </Field>
-      <Field label="Phone" htmlFor={id("phone")} hint="An email or a phone number is enough.">
-        <input id={id("phone")} type="tel" maxLength={20} autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} className={inputClass} />
+      <Field label="Phone" htmlFor={id("phone")} hint="An email or a phone number is enough." error={errors.phone}>
+        <input id={id("phone")} type="tel" maxLength={20} autoComplete="tel" readOnly={locked} value={phone} onChange={(e) => setPhone(e.target.value)} className={inputClass} />
       </Field>
       <Field label="Note (optional)" htmlFor={id("note")}>
-        <textarea id={id("note")} rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} className={inputClass} />
+        <textarea id={id("note")} rows={2} maxLength={500} readOnly={locked} value={note} onChange={(e) => setNote(e.target.value)} className={inputClass} />
       </Field>
-      <Button type="submit" loading={busy}>Send request</Button>
+      <ActionNote action={action} />
+      <Button type="submit" loading={action.busy} busyLabel={busyWords(action.status)}>
+        {unknown ? "Check again" : "Send request"}
+      </Button>
     </form>
   );
 }
 
 function ChannelCard({ c, demo, canRequest, onSent }: { c: Channel; demo: boolean; canRequest: boolean; onSent: () => void }) {
   const [open, setOpen] = useState(false);
-  const [sent, setSent] = useState(false);
+  const result = useRef<HTMLParagraphElement>(null);
+  const request = useAction<[ChannelRequestBody], Saved>({
+    run: async (body) => ({ requested_at: (await api.requestChannel(c.key, body)).requested_at }),
+    // Read only. The form is offered only where nothing was requested yet, so a date means one is saved.
+    check: async () => {
+      const now = (await api.channels()).channels.find((x) => x.key === c.key);
+      if (!now) throw new Error("the channel is not listed, so nobody can tell");
+      return now.requested_at ? { outcome: "done", result: { requested_at: now.requested_at } } : { outcome: "not_done" };
+    },
+    guarded: true, // the server keeps one request per channel and business day
+  });
+  const { status } = request;
+  const saved = status === "succeeded" ? request.result : undefined;
+  useEffect(() => {
+    if (status !== "succeeded") return;
+    result.current?.focus();
+    onSent();
+    // Once per answer; `onSent` is a new function on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status]);
   return (
     <Card className="min-w-0 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -135,12 +176,14 @@ function ChannelCard({ c, demo, canRequest, onSent }: { c: Channel; demo: boolea
       </div>
       {canRequest && (
         <div className="mt-3">
-          {sent || c.requested_at ? (
-            <p className="text-sm text-muted-foreground" data-testid="requested">
-              {sent ? "Request saved." : `Requested on ${formatDateTime(c.requested_at)}`}
+          {saved || c.requested_at ? (
+            <p ref={result} tabIndex={-1} className="text-sm text-muted-foreground" data-testid="requested">
+              {`Requested on ${formatDateTime(saved?.requested_at ?? c.requested_at)}.`}
+              {/* A repeat gets the earlier request back, so never say that these details were stored. */}
+              {saved && " Only the first request of the day is kept."}
             </p>
           ) : open ? (
-            <RequestForm channel={c} onSent={() => { setSent(true); setOpen(false); onSent(); }} />
+            <RequestForm channel={c} action={request} />
           ) : (
             <Button variant="outline" onClick={() => setOpen(true)}>We use this</Button>
           )}
@@ -150,9 +193,21 @@ function ChannelCard({ c, demo, canRequest, onSent }: { c: Channel; demo: boolea
   );
 }
 
+function ChannelsSkeleton() {
+  return (
+    <SkeletonGroup label="Loading channels…" className="pt-6">
+      <div className="grid gap-4 md:grid-cols-2">
+        {[0, 1, 2, 3].map((i) => (
+          <SkeletonCard key={i} lines={9} className="min-h-96" />
+        ))}
+      </div>
+    </SkeletonGroup>
+  );
+}
+
 export function ChannelsPage() {
   const { me } = useAuth();
-  const { data, error, loading, refreshing, refreshError, reload } = useApi(() => api.channels(), []);
+  const channels = useApi(() => api.channels(), []);
   const canRequest = me?.role === "hq_owner";
   return (
     <div>
@@ -160,25 +215,24 @@ export function ChannelsPage() {
         title="Channels"
         subtitle="Will ResolveDesk work with the systems you already use? Each card says what it would read, what it could do, and its honest status."
       />
-      {loading && <Loading />}
-      {error != null && <ErrorState error={error} onRetry={reload} />}
-      {data && (
+      <Section state={channels} what="the channels" skeleton={<ChannelsSkeleton />}>
+        {(data) => (
         <div className="space-y-4">
-          <Updating active={refreshing} error={refreshError} onRetry={reload} />
           {data.demo && (
             <Alert tone="info">Demo data: no system is connected. Orders and messages here come from sample data.</Alert>
           )}
           {data.channels.length === 0 ? (
-            <EmptyState title="No channels to show" />
+            <EmptyState level={2} title="No channels to show">The systems your kind of business can ask for appear here.</EmptyState>
           ) : (
             <div className="grid gap-4 md:grid-cols-2">
               {data.channels.map((c) => (
-                <ChannelCard key={c.key} c={c} demo={data.demo} canRequest={canRequest} onSent={() => void reload()} />
+                <ChannelCard key={c.key} c={c} demo={data.demo} canRequest={canRequest} onSent={() => void channels.reload()} />
               ))}
             </div>
           )}
         </div>
-      )}
+        )}
+      </Section>
     </div>
   );
 }

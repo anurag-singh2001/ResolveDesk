@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import type { Channel, ChannelStatus, ChannelsResponse, Role } from "../api/types";
@@ -111,7 +111,7 @@ describe("channels page", () => {
     await userEvent.type(within(form).getByLabelText("Contact name"), "Made-up Person");
     await userEvent.type(within(form).getByLabelText("Email"), "person@example.test");
     await userEvent.click(within(form).getByRole("button", { name: /Send request/ }));
-    expect(await screen.findByText("Request saved.")).toBeInTheDocument();
+    expect(await screen.findByText(/^Requested on .*Only the first request of the day is kept/)).toBeInTheDocument();
     const post = calls.find((c) => c.method === "POST");
     expect(post?.path).toBe("/channels/chat_x/requests");
     expect(post?.body).toEqual({ contact_name: "Made-up Person", contact_email: "person@example.test", note: "" });
@@ -174,5 +174,76 @@ it("says the cards are not updated when the re-read after a request fails", asyn
   await userEvent.type(within(form).getByLabelText("Email"), "person@example.test");
   await userEvent.click(within(form).getByRole("button", { name: /Send request/ }));
   expect(await screen.findByText(/Couldn't update/)).toBeInTheDocument();
-  expect(screen.getByText("Request saved.")).toBeInTheDocument();
+  expect(screen.getByText(/^Requested on .*Only the first request of the day is kept/)).toBeInTheDocument();
+});
+
+describe("we use this: a lost answer", () => {
+  async function send(extra: Record<string, unknown>) {
+    const mock = open("hq_owner", res([chat]), extra);
+    await userEvent.click(await screen.findByRole("button", { name: "We use this" }));
+    expect(screen.getByLabelText("Contact name")).toHaveFocus();
+    await userEvent.type(screen.getByLabelText("Contact name"), "Made-up Person");
+    await userEvent.type(screen.getByLabelText("Email"), "person@example.test");
+    await userEvent.click(screen.getByRole("button", { name: "Send request" }));
+    return { ...mock, posts: () => mock.calls.filter((c) => c.method === "POST") };
+  }
+  const saved = () => ({ body: res([{ ...chat, requested_at: "2026-12-25T09:00:00Z" }]) });
+
+  it("reads the list again and shows the request that did arrive", async () => {
+    let there = false;
+    const { posts } = await send({
+      "GET /channels": () => (there ? saved() : { body: res([chat]) }),
+      "POST /channels/chat_x/requests": () => {
+        there = true;
+        return { status: 502 };
+      },
+    });
+    const line = await screen.findByTestId("requested");
+    expect(line).toHaveTextContent("Requested on");
+    expect(line).toHaveFocus();
+    expect(posts()).toHaveLength(1);
+  });
+
+  it("says it has not gone through so far, and keeps what was typed", async () => {
+    const { posts } = await send({ "POST /channels/chat_x/requests": { status: 500 } });
+    expect(await screen.findByText(/This has not gone through so far/)).toBeInTheDocument();
+    expect(screen.queryByText(/^Requested on .*Only the first request of the day is kept/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Contact name")).toHaveValue("Made-up Person");
+    expect(posts()).toHaveLength(1);
+  });
+
+  it("locks the form while unknown, and Check again only reads", async () => {
+    let state: "fine" | "down" | "saved" = "fine";
+    const { posts } = await send({
+      "GET /channels": () => (state === "down" ? { status: 503 } : state === "saved" ? saved() : { body: res([chat]) }),
+      "POST /channels/chat_x/requests": () => {
+        state = "down";
+        return { status: 500 };
+      },
+    });
+    const again = await screen.findByRole("button", { name: "Check again" });
+    expect(screen.getByText(/We couldn't confirm what happened/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Email")).toHaveAttribute("readonly");
+    state = "saved";
+    await userEvent.click(again);
+    expect(await screen.findByTestId("requested")).toHaveTextContent("Requested on");
+    expect(posts()).toHaveLength(1);
+  });
+
+  it("shows a refusal and lets the person correct it", async () => {
+    await send({ "POST /channels/chat_x/requests": { status: 422, body: { detail: [{ msg: "Value error, email does not look right" }] } } });
+    expect(await screen.findByText("email does not look right")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Send request" })).toBeEnabled();
+  });
+});
+
+it("links each mistake to its field and focuses the first", async () => {
+  const { calls } = open("hq_owner", res([chat]));
+  await userEvent.click(await screen.findByRole("button", { name: "We use this" }));
+  await userEvent.type(screen.getByLabelText("Phone"), "12");
+  await userEvent.click(screen.getByRole("button", { name: "Send request" }));
+  await waitFor(() => expect(screen.getByLabelText("Contact name")).toHaveFocus());
+  expect(screen.getByLabelText("Contact name")).toHaveAccessibleDescription("Enter a contact name.");
+  expect(screen.getByLabelText("Phone")).toHaveAccessibleDescription(/Enter a phone number/);
+  expect(calls.some((c) => c.method === "POST")).toBe(false);
 });

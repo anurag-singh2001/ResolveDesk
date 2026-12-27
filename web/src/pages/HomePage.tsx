@@ -1,15 +1,16 @@
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api/endpoints";
 import type { HomeDayCount, HomeMoneyWindow, HomeResponse, HomeYesterdayGroup, NeedsItem } from "../api/types";
-import { Badge, Button, Card, ErrorState, Loading, PageHeader, cx, inputClass, numClass } from "../components/ui";
+import { Badge, Button, Card, PageHeader, cx, inputClass, numClass, useRetry } from "../components/ui";
 import { age, channelLabel, formatDateTime } from "../lib/format";
 import { dayLabel, lateShareText, needsLink, needsTitle, points, privacyDueText } from "../lib/home";
 import { formatPaise } from "../lib/money";
-import { Updating } from "../components/states";
+import { Section, Skeleton, SkeletonGroup } from "../components/states";
 import { useApi } from "../lib/useApi";
+import { useFilters } from "../lib/useFilters";
 
-function Section({ id, title, note, children }: { id: string; title: string; note?: string; children: ReactNode }) {
+function HomeCard({ id, title, note, children }: { id: string; title: string; note?: string; children: ReactNode }) {
   return (
     <section aria-labelledby={`${id}-title`} data-testid={`home-${id}`}>
       <Card className="p-4">
@@ -115,16 +116,18 @@ function GroupRow({ group, testId }: { group: HomeYesterdayGroup; testId: string
 
 function Yesterday({ data, channel, onChannel }: { data: HomeResponse["yesterday"]; channel: string; onChannel: (c: string) => void }) {
   const per = data.group_by === "brand" ? "brand" : "outlet";
+  // The chosen one stays in the list even when a refresh no longer sees orders from it.
+  const channels = channel && !data.channels.includes(channel) ? [channel, ...data.channels] : data.channels;
   return (
     <>
       <div className="flex flex-wrap items-end justify-between gap-2">
         <p className="text-sm text-foreground">{dayLabel(data.date)}</p>
-        {data.channels.length > 1 && (
+        {(channels.length > 1 || channel) && (
           <label className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
             Channel
             <select className={cx(inputClass, "w-auto py-1")} value={channel} onChange={(e) => onChannel(e.target.value)} data-testid="channel-filter">
               <option value="">All channels</option>
-              {data.channels.map((c) => (
+              {channels.map((c) => (
                 <option key={c} value={c}>
                   {channelLabel(c)}
                 </option>
@@ -208,11 +211,61 @@ function FixThisWeek({ data }: { data: HomeResponse["fix_this_week"] }) {
   );
 }
 
+function SkeletonTiles() {
+  return (
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      {[0, 1, 2, 3].map((i) => (
+        <Skeleton key={i} className="h-24" />
+      ))}
+    </div>
+  );
+}
+
+function HomeSkeleton() {
+  return (
+    <SkeletonGroup label="Loading your home page…" className="pt-6">
+      <div className="space-y-4">
+        <Card className="space-y-row p-4">
+          <Skeleton className="h-5 w-32" />
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-10" />
+          ))}
+        </Card>
+        <Card className="space-y-4 p-4">
+          <Skeleton className="h-5 w-24" />
+          <SkeletonTiles />
+          <SkeletonTiles />
+          <SkeletonTiles />
+        </Card>
+        <Card className="space-y-row p-4">
+          <Skeleton className="h-5 w-24" />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Skeleton className="h-40" />
+            <Skeleton className="h-40" />
+          </div>
+        </Card>
+      </div>
+    </SkeletonGroup>
+  );
+}
+
+const isChannel = (v: string) => /^[a-z0-9_]{1,32}$/.test(v);
+
 /** HQ home (S23.H4): the landing page for HQ and franchisee owners. Four sections from GET /home;
  * every figure is the server's, in the caller's scope. */
 export function HomePage() {
-  const [channel, setChannel] = useState("");
-  const { data, error, loading, refreshing, refreshError, reload } = useApi(() => api.home(channel || null), [channel]);
+  const { values, set } = useFilters({ channel: "" }, { channel: isChannel });
+  const { channel } = values;
+  const home = useApi(() => api.home(channel || null), [channel], { keepPrevious: true });
+  const [refreshing, refresh] = useRetry(home.reload);
+
+  // All four come from one read, so they load and fail together. Each is still drawn on its own: one
+  // the page cannot draw does not take the others down.
+  const part = (what: string, draw: (d: HomeResponse) => ReactNode) => (
+    <Section state={{ ...home, refreshError: null }} sign={false} what={what} skeleton={null}>
+      {draw}
+    </Section>
+  );
 
   return (
     <>
@@ -221,42 +274,46 @@ export function HomePage() {
         subtitle="What needs you today, and how yesterday went."
         actions={
           <>
-            {data?.demo_data && (
+            {home.data?.demo_data && (
               <Badge tone="warning" className="self-center">
                 Demo data
               </Badge>
             )}
-            <Button type="button" variant="quiet" onClick={() => void reload()}>
+            <Button type="button" variant="quiet" className="min-h-11 sm:min-h-8" loading={refreshing} busyLabel="Refreshing…" onClick={refresh}>
               Refresh
             </Button>
           </>
         }
       />
-      {data && <Updating active={refreshing} error={refreshError} onRetry={reload} />}
-      {loading && !data ? (
-        <Loading label="Loading your home page…" />
-      ) : error ? (
-        <ErrorState error={error} onRetry={reload} />
-      ) : !data ? null : (
-        <div className="space-y-4">
-          <Section id="needs" title="Needs you now" note="Most urgent first.">
-            <NeedsYou data={data.needs_you} />
-          </Section>
-          <Section id="yesterday" title="Yesterday">
-            <Yesterday data={data.yesterday} channel={channel} onChannel={setChannel} />
-          </Section>
-          <Section id="money" title="Money lost" note={data.money_lost.channel ? `${channelLabel(data.money_lost.channel)} orders only.` : "Confirmed refunds and issued vouchers."}>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <MoneyColumn title="Yesterday" w={data.money_lost.yesterday} testId="money-yesterday" />
-              <MoneyColumn title="Last 7 days" w={data.money_lost.last_7_days} testId="money-week" />
-            </div>
-          </Section>
-          {data.fix_this_week.state !== "module_off" && (
-            <Section id="fix" title="Fix this week" note="The biggest open signal, with the evidence behind it.">
-              <FixThisWeek data={data.fix_this_week} />
-            </Section>
-          )}
-        </div>
+      <Section state={home} what="your home page" skeleton={<HomeSkeleton />}>
+        {(data) => (
+          <div className="space-y-4">
+            <HomeCard id="needs" title="Needs you now" note="Most urgent first.">
+              {part("what needs you", (d) => <NeedsYou data={d.needs_you} />)}
+            </HomeCard>
+            <HomeCard id="yesterday" title="Yesterday">
+              {part("yesterday's figures", (d) => <Yesterday data={d.yesterday} channel={channel} onChannel={(c) => set({ channel: c })} />)}
+            </HomeCard>
+            <HomeCard id="money" title="Money lost" note={data.money_lost?.channel ? `${channelLabel(data.money_lost.channel)} orders only.` : "Confirmed refunds and issued vouchers."}>
+              {part("the money figures", (d) => (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <MoneyColumn title="Yesterday" w={d.money_lost.yesterday} testId="money-yesterday" />
+                  <MoneyColumn title="Last 7 days" w={d.money_lost.last_7_days} testId="money-week" />
+                </div>
+              ))}
+            </HomeCard>
+            {data.fix_this_week?.state !== "module_off" && (
+              <HomeCard id="fix" title="Fix this week" note="The biggest open signal, with the evidence behind it.">
+                {part("this week's signal", (d) => <FixThisWeek data={d.fix_this_week} />)}
+              </HomeCard>
+            )}
+          </div>
+        )}
+      </Section>
+      {home.error != null && channel && (
+        <Button variant="outline" className="mt-4" onClick={() => set({ channel: "" })}>
+          Show all channels
+        </Button>
       )}
     </>
   );

@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
-import { ErrorState, Field, EmptyState, Loading, cx, inputClass, numClass, tableClass, tableWrapClass, tdClass, thClass } from "../components/ui";
-import { useApi } from "../lib/useApi";
+import { Section as Loaded, Skeleton, SkeletonGroup, SkeletonRows } from "../components/states";
+import { EmptyState, Field, cx, inputClass, numClass, tdClass } from "../components/ui";
+import { useFilters } from "../lib/useFilters";
 import { LoadMore, usePaged } from "./EvalRuns";
-import { microToRupees } from "./parts";
+import type { Paged } from "./EvalRuns";
+import { DataTable, Th, microToRupees, useRead } from "./parts";
 import { usePlatform } from "./session";
 import type { ProvenanceItem, ProvenancePage } from "./evalTypes";
 import type { TenantRow } from "./types";
@@ -18,13 +19,20 @@ function Rows({ tenant }: { tenant: string }) {
       ),
     [get, tenant],
   );
+  return (
+    <Loaded
+      state={paged}
+      skeleton={<div className="pt-6"><SkeletonRows rows={5} rowClassName="h-16" label="Loading cost and timing…" /></div>}
+    >
+      {() => <CostTable paged={paged} />}
+    </Loaded>
+  );
+}
+
+function CostTable({ paged }: { paged: Paged<ProvenancePage, ProvenanceItem> }) {
   const right = cx(tdClass, numClass, "text-right");
-  const page = paged.first;
-
-  if (paged.loading) return <Loading label="Loading cost and timing…" />;
-  if (paged.error) return <ErrorState error={paged.error} onRetry={paged.reload} />;
-  if (!page) return null;
-
+  if (!paged.data) return null;
+  const { first: page, items } = paged.data;
   return (
     <>
       <p className="mb-3 text-sm text-muted-foreground">
@@ -36,23 +44,23 @@ function Rows({ tenant }: { tenant: string }) {
         )}
         . Price history is not versioned, so older rows use today's prices. Tokens and times are measured.
       </p>
-      {paged.items.length === 0 ? (
+      {items.length === 0 ? (
         <EmptyState title="No model calls recorded">Nothing has been recorded for this business yet.</EmptyState>
       ) : (
-        <div className={tableWrapClass}>
-          <table className={tableClass}>
-            <thead>
-              <tr>
-                <th className={thClass}>Day</th>
-                <th className={thClass}>Provider</th>
-                <th className={thClass}>Model</th>
-                {["Calls", "Failed", "Tokens in", "Tokens out", "Cost", "Average time"].map((h) => (
-                  <th key={h} className={cx(thClass, "text-right")}>{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {paged.items.map((r, i) => (
+        <DataTable
+          caption="Cost and timing by day, provider and model"
+          head={
+            <>
+              <Th>Day</Th>
+              <Th>Provider</Th>
+              <Th>Model</Th>
+              {["Calls", "Failed", "Tokens in", "Tokens out", "Cost", "Average time"].map((h) => (
+                <Th key={h} right>{h}</Th>
+              ))}
+            </>
+          }
+        >
+              {items.map((r, i) => (
                 <tr key={`${r.day}|${r.provider}|${r.model}|${i}`}>
                   <td className={cx(tdClass, "font-mono whitespace-nowrap")}>{r.day}</td>
                   <td className={tdClass}>{r.provider}</td>
@@ -89,9 +97,7 @@ function Rows({ tenant }: { tenant: string }) {
                   </td>
                 </tr>
               ))}
-            </tbody>
-          </table>
-        </div>
+        </DataTable>
       )}
       <LoadMore paged={paged} label="Load more cost and timing rows" />
     </>
@@ -100,29 +106,39 @@ function Rows({ tenant }: { tenant: string }) {
 
 export function ProvenanceTable() {
   const { get } = usePlatform();
-  const tenants = useApi(() => get<TenantRow[]>("/tenants"), [get]);
-  const [tenant, setTenant] = useState<string>("");
-
-  useEffect(() => {
-    if (!tenant && tenants.data && tenants.data.length > 0) setTenant(tenants.data[0].tenant_slug);
-  }, [tenant, tenants.data]);
-
-  if (tenants.loading) return <Loading label="Loading businesses…" />;
-  if (tenants.error) return <ErrorState error={tenants.error} onRetry={() => void tenants.reload()} />;
-  if (!tenants.data || tenants.data.length === 0) return <EmptyState title="No businesses yet" />;
+  const tenants = useRead(() => get<TenantRow[]>("/tenants"), [get]);
+  const slugs = tenants.data?.map((t) => t.tenant_slug);
+  const { values, set } = useFilters({ business: "" }, { business: slugs });
 
   return (
-    <>
-      <div className="mb-3 max-w-xs">
-        <Field label="Business" htmlFor="provenance-tenant">
-          <select id="provenance-tenant" className={inputClass} value={tenant} onChange={(e) => setTenant(e.target.value)}>
-            {tenants.data.map((t) => (
-              <option key={t.tenant_slug} value={t.tenant_slug}>{t.tenant_slug}</option>
-            ))}
-          </select>
-        </Field>
-      </div>
-      {tenant && <Rows key={tenant} tenant={tenant} />}
-    </>
+    <Loaded
+      state={tenants}
+      what="the businesses"
+      skeleton={
+        <SkeletonGroup label="Loading businesses…" className="space-y-3 pt-6">
+          <Skeleton className="mb-3 h-16 max-w-xs" />
+          <SkeletonRows rows={5} rowClassName="h-16" />
+        </SkeletonGroup>
+      }
+      empty={<EmptyState title="No businesses yet">Nothing is set up on this platform.</EmptyState>}
+    >
+      {(rows) => {
+        const tenant = values.business || rows[0].tenant_slug;
+        return (
+          <>
+            <div className="mb-3 max-w-xs">
+              <Field label="Business" htmlFor="provenance-tenant">
+                <select id="provenance-tenant" className={inputClass} value={tenant} onChange={(e) => set({ business: e.target.value })}>
+                  {rows.map((t) => (
+                    <option key={t.tenant_slug} value={t.tenant_slug}>{t.tenant_slug}</option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+            <Rows key={tenant} tenant={tenant} />
+          </>
+        );
+      }}
+    </Loaded>
   );
 }

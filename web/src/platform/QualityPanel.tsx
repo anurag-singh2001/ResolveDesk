@@ -1,6 +1,8 @@
-import { Badge, Card, ErrorState, Loading, cx, numClass, tableClass, tableWrapClass, tdClass, thClass } from "../components/ui";
-import { useApi } from "../lib/useApi";
+import { useId } from "react";
+import { Section as Loaded, SkeletonCard, SkeletonGroup } from "../components/states";
+import { Badge, Card, cx, numClass, tdClass } from "../components/ui";
 import { MetricCell } from "./MetricCell";
+import { DataTable, Th, useRead } from "./parts";
 import { usePlatform } from "./session";
 import { CHECK_KEYS, METRIC_KEYS } from "./evalTypes";
 import type { CheckKey, EvalQuality, MetricKey, Shape } from "./evalTypes";
@@ -43,31 +45,31 @@ function CardHead({ title, sub }: { title: string; sub?: string }) {
   );
 }
 
+/** Native radios: one Tab stop, and the arrow keys move the choice. */
 export function ShapePicker({ value, onChange }: { value: Shape; onChange: (s: Shape) => void }) {
+  const name = useId();
   return (
-    <div role="radiogroup" aria-label="Business type" className="inline-flex flex-wrap gap-1 rounded-md border border-border p-1">
+    <fieldset className="inline-flex flex-wrap gap-1 rounded-md border border-border p-1">
+      <legend className="sr-only">Business type</legend>
       {(Object.keys(SHAPE_LABEL) as Shape[]).map((s) => (
-        <button
+        <label
           key={s}
-          type="button"
-          role="radio"
-          aria-checked={value === s}
-          onClick={() => onChange(s)}
           className={cx(
-            "rounded px-3 py-1.5 text-sm transition-colors",
+            "flex min-h-8 cursor-pointer items-center gap-2 rounded px-3 py-1.5 text-sm transition-colors",
             value === s ? "bg-muted font-medium text-foreground" : "text-muted-foreground hover:text-foreground",
           )}
         >
+          <input type="radio" name={name} value={s} checked={value === s} onChange={() => onChange(s)} className="h-4 w-4 accent-current" />
           {SHAPE_LABEL[s]}
-        </button>
+        </label>
       ))}
-    </div>
+    </fieldset>
   );
 }
 
 export function QualityPanel({ runId, shape, onShapeChange }: { runId: string; shape: Shape; onShapeChange: (s: Shape) => void }) {
   const { get } = usePlatform();
-  const { data, error, loading, reload } = useApi(
+  const quality = useRead(
     () => get<EvalQuality>(`/eval-runs/${encodeURIComponent(runId)}/quality?shape=${shape}`),
     [get, runId, shape],
   );
@@ -79,10 +81,9 @@ export function QualityPanel({ runId, shape, onShapeChange }: { runId: string; s
         <ShapePicker value={shape} onChange={onShapeChange} />
         <p className="text-sm text-muted-foreground">{VARIANT_NOTE}.</p>
       </div>
-      {loading && <Loading label="Loading quality…" />}
-      {!loading && error ? <ErrorState error={error} onRetry={() => void reload()} /> : null}
-      {!loading && data && (
-        <div className="grid gap-3">
+      <Loaded state={quality} what="the answer quality" skeleton={<QualitySkeleton />}>
+        {(data) => (
+        <div className="grid grid-cols-1 gap-3">
           {data.families.length === 0 && (
             <Card className="p-4">
               <CardHead title="No question families" sub={`Nothing was measured for a ${SHAPE_LABEL[shape].toLowerCase()} in this run.`} />
@@ -100,17 +101,17 @@ export function QualityPanel({ runId, shape, onShapeChange }: { runId: string; s
           ))}
           <Card className="p-4">
             <CardHead title="Checks" sub="Counts per check. Not applicable and Unknown are left out of every percentage." />
-            <div className={tableWrapClass}>
-              <table className={tableClass}>
-                <thead>
-                  <tr>
-                    <th className={thClass}>Check</th>
+              <DataTable
+                caption="Counts per check"
+                head={
+                  <>
+                    <Th>Check</Th>
                     {["Passed", "Failed", "Unknown", "N/A"].map((h) => (
-                      <th key={h} className={cx(thClass, "text-right")}>{h}</th>
+                      <Th key={h} right>{h}</Th>
                     ))}
-                  </tr>
-                </thead>
-                <tbody>
+                  </>
+                }
+              >
                   {CHECK_KEYS.map((k) => {
                     const c = data.checks[k];
                     return (
@@ -123,9 +124,7 @@ export function QualityPanel({ runId, shape, onShapeChange }: { runId: string; s
                       </tr>
                     );
                   })}
-                </tbody>
-              </table>
-            </div>
+              </DataTable>
           </Card>
           <Card className="p-4">
             <CardHead title="Human review" sub="Test results from made-up questions. This is not customer satisfaction." />
@@ -154,7 +153,19 @@ export function QualityPanel({ runId, shape, onShapeChange }: { runId: string; s
             )}
           </Card>
         </div>
-      )}
+        )}
+      </Loaded>
     </div>
+  );
+}
+
+function QualitySkeleton() {
+  return (
+    <SkeletonGroup label="Loading quality…" className="pt-6">
+      <div className="grid grid-cols-1 gap-3">
+        <SkeletonCard lines={3} className="h-44" />
+        <SkeletonCard lines={5} className="h-64" />
+      </div>
+    </SkeletonGroup>
   );
 }

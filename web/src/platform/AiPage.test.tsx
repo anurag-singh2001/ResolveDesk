@@ -45,9 +45,9 @@ function section(name: string): HTMLElement {
   return screen.getByRole("heading", { name, level: 2 }).closest("section")!;
 }
 
-async function openPage(routes: Record<string, Route> = {}) {
+async function openPage(routes: Record<string, Route> = {}, query = "") {
   const urls = stub({ ...base, ...routes });
-  renderApp("/platform/ai");
+  renderApp(`/platform/ai${query}`);
   await screen.findByRole("heading", { name: "AI performance" });
   return urls;
 }
@@ -174,7 +174,7 @@ describe("AI performance: answer quality", () => {
   it("switches business type and asks for that shape only", async () => {
     const urls = await openQuality();
     const q = section("Answer quality");
-    expect(within(q).getByRole("radio", { name: "Multi-outlet franchise" })).toHaveAttribute("aria-checked", "true");
+    expect(within(q).getByRole("radio", { name: "Multi-outlet franchise" })).toBeChecked();
     expect(within(q).getByText("DQA-01")).toBeInTheDocument();
     await userEvent.click(within(q).getByRole("radio", { name: "Multi-brand kitchen" }));
     expect(await within(q).findByText("DQA-02")).toBeInTheDocument();
@@ -246,5 +246,61 @@ describe("AI performance: cost and timing provenance", () => {
   it("shows an error when provenance fails", async () => {
     await openPage({ "/platform/ai-provenance": { status: 500, body: { detail: "x" } } });
     expect(await within(section("Cost and timing by business")).findByRole("alert")).toBeInTheDocument();
+  });
+});
+
+describe("AI performance: address, keyboard and refresh", () => {
+  it("opens the run, business type and business named in the address", async () => {
+    const urls = await openPage({}, `?run=${RUN_A}&shape=brands&business=beta`);
+    const q = await screen.findByRole("heading", { name: "Answer quality", level: 2 });
+    expect(await within(q.closest("section")!).findByText("DQA-02")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Multi-brand kitchen" })).toBeChecked();
+    expect(await screen.findByLabelText("Business")).toHaveValue("beta");
+    await waitFor(() => expect(urls.filter((u) => u.pathname === "/platform/ai-provenance").map((u) => u.searchParams.get("tenant"))).toEqual(["beta"]));
+  });
+
+  it("ignores a run in the address that is not a run id", async () => {
+    const urls = await openPage({}, "?run=../tenants&shape=other");
+    await screen.findByText("rev-1111");
+    expect(screen.queryByRole("heading", { name: "Answer quality" })).not.toBeInTheDocument();
+    expect(urls.some((u) => u.pathname.includes("quality"))).toBe(false);
+  });
+
+  it("changes the business type with the arrow keys", async () => {
+    await openPage({}, `?run=${RUN_A}`);
+    const first = await screen.findByRole("radio", { name: "Multi-outlet franchise" });
+    first.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    const second = screen.getByRole("radio", { name: "Multi-brand kitchen" });
+    expect(second).toBeChecked();
+    expect(second).toHaveFocus();
+    expect(await screen.findByText("DQA-02")).toBeInTheDocument();
+  });
+
+  it("keeps every loaded row when a refresh fails, and re-reads them all when it works", async () => {
+    let down = false;
+    await openPage({
+      "/platform/eval-runs": (u) => (down ? { status: 503 } : { body: u.searchParams.get("cursor") === "cur-2" ? runsPage2 : runsPage1 }),
+    });
+    await screen.findByText("rev-aaaa");
+    await userEvent.click(screen.getByRole("button", { name: "Load more evaluation runs" }));
+    await screen.findByText("rev-cccc");
+    down = true;
+    await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    const runs = section("Evaluation runs");
+    expect(await within(runs).findByText(/Couldn't update/)).toBeInTheDocument();
+    expect(within(runs).getByText("rev-aaaa")).toBeInTheDocument();
+    expect(within(runs).getByText("rev-cccc")).toBeInTheDocument();
+    down = false;
+    await userEvent.click(within(runs).getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(within(runs).queryByText(/Couldn't update/)).not.toBeInTheDocument());
+    expect(within(runs).getByText("rev-cccc")).toBeInTheDocument();
+  });
+
+  it("names its tables and their column headers", async () => {
+    await openPage();
+    const table = await screen.findByRole("table", { name: "Evaluation runs" });
+    for (const th of table.querySelectorAll("th")) expect(th).toHaveAttribute("scope", "col");
+    expect(await screen.findByRole("table", { name: "Cost and timing by day, provider and model" })).toBeInTheDocument();
   });
 });

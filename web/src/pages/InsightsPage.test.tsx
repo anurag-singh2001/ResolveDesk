@@ -95,3 +95,21 @@ it("marks the figures as not updated when a refresh fails", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   await waitFor(() => expect(screen.queryByText(/Couldn't update/)).not.toBeInTheDocument());
 });
+
+it("says so when there is no outlet, one heading level below the page title", async () => {
+  seedSession();
+  mockFetch({ "GET /me": { body: makeMe("hq_owner") }, "GET /insights/outlets": { body: [] } });
+  renderApp("/insights");
+  expect(await screen.findByRole("heading", { name: "No outlets in your scope", level: 2 })).toBeInTheDocument();
+});
+
+it("offers Try again when the first load fails, and re-reads", async () => {
+  let down = true;
+  seedSession();
+  mockFetch({ "GET /me": { body: makeMe("hq_owner") }, "GET /insights/outlets": () => (down ? { status: 503 } : { body: [row] }) });
+  renderApp("/insights");
+  expect(await screen.findByText("We couldn't load the outlet figures.")).toBeInTheDocument();
+  down = false;
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByRole("table", { name: "Outlet metrics, last 30 days" })).toBeInTheDocument();
+});

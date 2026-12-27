@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { HomeDayCount, HomeResponse, HomeYesterdayGroup, NeedsItem, Role } from "../api/types";
 import { makeMe, mockFetch, renderApp, seedSession } from "../test/utils";
 
@@ -231,4 +231,36 @@ it("marks the page as not updated when a refresh fails", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
   expect(await screen.findByText(/Couldn't update/)).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "Money lost", level: 2 })).toBeInTheDocument();
+});
+
+it("keeps the other sections when one can't be drawn", async () => {
+  setup("hq_owner", { ...home(), money_lost: null as unknown as HomeResponse["money_lost"] });
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  renderApp("/home");
+  expect(await screen.findByText("We couldn't load the money figures.")).toBeInTheDocument();
+  expect(screen.getAllByTestId("needs-item")).toHaveLength(4);
+  expect(screen.getByTestId("yesterday-total")).toBeInTheDocument();
+});
+
+it("takes the channel from the address, keeps the page while another loads, and offers a way back if it fails", async () => {
+  const urls: string[] = [];
+  let down = false;
+  seedSession();
+  const { fn } = mockFetch({
+    "GET /me": { body: makeMe("hq_owner", { growth_enabled: true }) },
+    "GET /cases/queue": { body: [] },
+    "GET /home": () => (down ? { status: 503 } : { body: home() }),
+  });
+  renderApp("/home?channel=pos");
+  const select = await screen.findByTestId("channel-filter");
+  expect(select).toHaveValue("pos");
+  down = true;
+  fireEvent.change(select, { target: { value: "pickup_app" } });
+  expect(screen.getByTestId("home-money")).toBeInTheDocument(); // no skeleton in between
+  expect(await screen.findByText("We couldn't load your home page.")).toBeInTheDocument();
+  down = false;
+  fireEvent.click(screen.getByRole("button", { name: "Show all channels" }));
+  expect(await screen.findByTestId("home-money")).toBeInTheDocument();
+  for (const [url] of fn.mock.calls) if (String(url).includes("/home")) urls.push(String(url).split("/home")[1]);
+  expect(urls).toEqual(["?channel=pos", "?channel=pickup_app", ""]);
 });

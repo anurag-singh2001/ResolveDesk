@@ -1,7 +1,9 @@
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mockFetch, renderApp } from "../test/utils";
+import { CHECK_FAILED, NOT_SAVED } from "./LabEditor";
+import { ALREADY_RUNNING, EARLIER_STARTED, NOT_SEEN, NO_SCRATCH, UNCLEAR } from "./LabRunPanel";
 import { PLATFORM_KEY } from "./session";
 
 const listing = (scratch: boolean) => ({
@@ -83,6 +85,11 @@ describe("scenario lab", () => {
     renderApp("/platform/lab");
     await userEvent.click(await screen.findByLabelText("Run a-1"));
     await userEvent.click(screen.getByRole("button", { name: /Run 1 scenario/ }));
+    // It can cost money, so it asks first.
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+    expect(screen.getByTestId("run-confirm")).toHaveTextContent("Run 1 scenario for alpha?");
+    await userEvent.click(screen.getByRole("button", { name: "Yes, start the run" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
     expect(calls.find((c) => c.method === "POST")?.body).toEqual({ tenant: "alpha", ids: ["a-1"], pipeline: "agents" });
     expect(await screen.findByText(/Run r1: running/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Running/ })).toBeDisabled();
@@ -107,4 +114,328 @@ it("says the list is not updated when the re-read after saving fails", async () 
   await userEvent.click(await screen.findByRole("button", { name: "Save" }));
   expect(await screen.findByText("Saved a-1.")).toBeInTheDocument();
   expect(await screen.findByText(/Couldn't update/)).toBeInTheDocument();
+});
+
+type Routes = Parameters<typeof mockFetch>[0];
+
+const running = (run_id: string, over = {}) => ({ ...idle, run_id, status: "running", tenant: "alpha", ids: ["a-1"], pipeline: "agents", ...over });
+
+function openLab(extra: Routes = {}, path = "/platform/lab") {
+  const mock = mockFetch({
+    "GET /platform/lab/scenarios": { body: listing(true) },
+    "GET /platform/lab/runs/current": { body: idle },
+    "GET /platform/lab/scenarios/alpha/a-1": { body: { yaml: "id: a-1\n" } },
+    "GET /platform/lab/scenarios/beta/a-1": { body: { yaml: "id: a-1\n" } },
+    ...extra,
+  });
+  const view = renderApp(path);
+  return { ...mock, view, posts: () => mock.calls.filter((c) => c.method === "POST" && c.path === "/platform/lab/runs") };
+}
+
+async function confirmRun() {
+  if (!(await screen.findByLabelText<HTMLInputElement>("Run a-1")).checked) await userEvent.click(screen.getByLabelText("Run a-1"));
+  await userEvent.click(screen.getByRole("button", { name: /Run 1 scenario/ }));
+  await userEvent.click(screen.getByRole("button", { name: "Yes, start the run" }));
+}
+
+describe("scenario lab: a paid run whose answer is lost", () => {
+  it("finds the run that did start, and sends nothing more", async () => {
+    let now: object = idle;
+    const { posts } = openLab({
+      "GET /platform/lab/runs/current": () => ({ body: now }),
+      "POST /platform/lab/runs": () => {
+        now = running("r1");
+        return { status: 502 };
+      },
+    });
+    await confirmRun();
+    expect(await screen.findByText(/Run r1: running/)).toBeInTheDocument();
+    expect(screen.queryByText(NOT_SEEN)).not.toBeInTheDocument();
+    expect(posts()).toHaveLength(1);
+  });
+
+  it("says no new run is seen, never that a second one is free, and keeps saying so after coming back", async () => {
+    let now: object = idle;
+    const { posts, view } = openLab({ "GET /platform/lab/runs/current": () => ({ body: now }), "POST /platform/lab/runs": { status: 500 } });
+    await confirmRun();
+    expect(await screen.findByText(NOT_SEEN)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/count only once/);
+    expect(posts()).toHaveLength(1);
+
+    view.unmount();
+    renderApp("/platform/lab");
+    expect(await screen.findByText(NOT_SEEN)).toBeInTheDocument();
+    // It landed late: "Check again" only reads, and finds it.
+    now = running("r1");
+    await userEvent.click(screen.getByRole("button", { name: "Check again" }));
+    expect(await screen.findByText(/Run r1: running/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(NOT_SEEN)).not.toBeInTheDocument());
+    expect(posts()).toHaveLength(1);
+  });
+
+  it("does not send the second run when the first turns out to have started", async () => {
+    let now: object = idle;
+    const { posts } = openLab({ "GET /platform/lab/runs/current": () => ({ body: now }), "POST /platform/lab/runs": { status: 500 } });
+    await confirmRun();
+    await screen.findByText(NOT_SEEN);
+    await userEvent.click(screen.getByRole("button", { name: /Run 1 scenario/ }));
+    expect(screen.getByTestId("run-confirm")).toHaveTextContent("An earlier run request got no answer.");
+    now = running("r1", { status: "succeeded" });
+    await userEvent.click(screen.getByRole("button", { name: "Yes, start the run" }));
+    expect(await screen.findByText(EARLIER_STARTED)).toBeInTheDocument();
+    expect(posts()).toHaveLength(1);
+  });
+
+  it("stays unknown while the run can't be read, and Check again only reads", async () => {
+    let down = false;
+    const { posts } = openLab({
+      "GET /platform/lab/runs/current": () => (down ? { status: 503 } : { body: idle }),
+      "POST /platform/lab/runs": () => {
+        down = true;
+        return { status: 500 };
+      },
+    });
+    await confirmRun();
+    expect(await screen.findByText(/We couldn't confirm what happened/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Run 1 scenario/ })).not.toBeInTheDocument();
+    down = false;
+    await userEvent.click(screen.getByRole("button", { name: "Check again" }));
+    expect(await screen.findByText(NOT_SEEN)).toBeInTheDocument();
+    expect(posts()).toHaveLength(1);
+  });
+
+  it("says it can't tell when another run has taken its place", async () => {
+    let now: object = idle;
+    const { posts } = openLab({
+      "GET /platform/lab/runs/current": () => ({ body: now }),
+      "POST /platform/lab/runs": () => {
+        now = running("r9", { ids: ["a-2"], status: "succeeded", message: "finished" });
+        return { status: 500 };
+      },
+    });
+    await confirmRun();
+    expect(await screen.findByText(UNCLEAR)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Hide this message" }));
+    expect(screen.queryByText(UNCLEAR)).not.toBeInTheDocument();
+    expect(posts()).toHaveLength(1);
+  });
+
+  it.each([
+    ["a run in progress", 409, "a run is already in progress", ALREADY_RUNNING],
+    ["no scratch database", 503, "no scratch database is configured for the lab", NO_SCRATCH],
+    ["a bad selection", 422, { problems: ["unknown scenario in the selection"] }, "Your run was not started: unknown scenario in the selection"],
+  ])("a refusal is definite: %s", async (_name, status, detail, text) => {
+    const { posts } = openLab({ "POST /platform/lab/runs": { status, body: { detail } } });
+    await confirmRun();
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.queryByText(NOT_SEEN)).not.toBeInTheDocument();
+    expect(posts()).toHaveLength(1);
+  });
+
+  it("starts nothing when the latest run can't be read first", async () => {
+    let down = false;
+    const { posts } = openLab({ "GET /platform/lab/runs/current": () => (down ? { status: 503 } : { body: idle }) });
+    await screen.findByText(/No run is recorded/);
+    down = true;
+    await confirmRun();
+    expect(await screen.findByText("We couldn't read the latest run, so nothing was started.")).toBeInTheDocument();
+    expect(posts()).toHaveLength(0);
+  });
+
+  it("starts one run however often the button is clicked", async () => {
+    const { posts } = openLab({ "POST /platform/lab/runs": { status: 202, body: running("r1") } });
+    await userEvent.click(await screen.findByLabelText("Run a-1"));
+    await userEvent.click(screen.getByRole("button", { name: /Run 1 scenario/ }));
+    const yes = screen.getByRole("button", { name: "Yes, start the run" });
+    fireEvent.click(yes);
+    fireEvent.click(yes);
+    expect(await screen.findByText(/Run r1: running/)).toBeInTheDocument();
+    expect(posts()).toHaveLength(1);
+    // "Run" is off now, so focus goes to what happened instead of being lost.
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+  });
+
+  it("does nothing on Cancel", async () => {
+    const { posts } = openLab();
+    await userEvent.click(await screen.findByLabelText("Run a-1"));
+    const button = screen.getByRole("button", { name: /Run 1 scenario/ });
+    await userEvent.click(button);
+    expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByTestId("run-confirm")).not.toBeInTheDocument();
+    expect(button).toHaveFocus();
+    expect(posts()).toHaveLength(0);
+  });
+});
+
+it("says when following a run fails, and keeps the last status", async () => {
+  let down = false;
+  openLab({ "GET /platform/lab/runs/current": () => (down ? { status: 503 } : { body: running("r1") }) });
+  expect(await screen.findByText(/Run r1: running/)).toBeInTheDocument();
+  down = true;
+  expect(await screen.findByText(/Couldn't update/, undefined, { timeout: 6000 })).toBeInTheDocument();
+  expect(screen.getByText(/Run r1: running/)).toBeInTheDocument();
+}, 10000);
+
+it("still shows a run that is going when the scenario lists can't be read", async () => {
+  openLab({ "GET /platform/lab/scenarios": { status: 503 }, "GET /platform/lab/runs/current": { body: running("r1") } });
+  expect(await screen.findByText("We couldn't load the businesses.")).toBeInTheDocument();
+  expect(await screen.findByText(/Run r1: running/)).toBeInTheDocument();
+});
+
+describe("scenario lab: editing", () => {
+  const openEditor = async () => {
+    await userEvent.click(await screen.findByRole("button", { name: "Edit a-1" }));
+    return screen.findByLabelText<HTMLTextAreaElement>("Scenario YAML");
+  };
+  const type = (box: HTMLElement, value: string) => fireEvent.change(box, { target: { value } });
+
+  it("reads the file back when the answer to a save is lost: saved", async () => {
+    let file = "id: a-1\n";
+    const { calls } = openLab({
+      "GET /platform/lab/scenarios/alpha/a-1": () => ({ body: { yaml: file } }),
+      "PUT /platform/lab/scenarios/alpha/a-1": (c) => {
+        file = `${(c.body as { yaml: string }).yaml}\n`; // the server ends the file with a line break
+        return { status: 502 };
+      },
+    });
+    type(await openEditor(), "id: a-1\nkind: plain");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Saved a-1.")).toBeInTheDocument();
+    expect(calls.filter((c) => c.method === "PUT")).toHaveLength(1);
+  });
+
+  it("says a lost save has not been saved so far, and keeps the text", async () => {
+    openLab({ "PUT /platform/lab/scenarios/alpha/a-1": { status: 500 } });
+    const box = await openEditor();
+    type(box, "id: a-1\nkind: plain\n");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText(NOT_SAVED)).toBeInTheDocument();
+    expect(screen.queryByText(/Saved a-1/)).not.toBeInTheDocument();
+    expect(box).toHaveValue("id: a-1\nkind: plain\n");
+  });
+
+  it("locks the text while a save is unknown, and Check again only reads", async () => {
+    let down = false;
+    const { calls } = openLab({
+      "GET /platform/lab/scenarios/alpha/a-1": () => (down ? { status: 503 } : { body: { yaml: "id: a-1\n" } }),
+      "PUT /platform/lab/scenarios/alpha/a-1": () => {
+        down = true;
+        return { status: 500 };
+      },
+    });
+    const box = await openEditor();
+    type(box, "id: a-1\nkind: plain\n");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    const again = await screen.findByRole("button", { name: "Check again" });
+    expect(box).toHaveAttribute("readonly");
+    down = false;
+    await userEvent.click(again);
+    expect(await screen.findByText(NOT_SAVED)).toBeInTheDocument();
+    expect(calls.filter((c) => c.method === "PUT")).toHaveLength(1);
+  });
+
+  it("links the server's problems to the text and moves focus there", async () => {
+    openLab({ "PUT /platform/lab/scenarios/alpha/a-1": { status: 422, body: { detail: { problems: ["expect: Field required"] } } } });
+    const box = await openEditor();
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(box).toHaveFocus());
+    expect(box).toHaveAccessibleDescription("expect: Field required");
+    expect(box).toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("checks once however often it is clicked, and a failed check claims nothing", async () => {
+    const { calls } = openLab({ "POST /platform/lab/validate/alpha": { status: 500 } });
+    await openEditor();
+    const check = screen.getByRole("button", { name: "Check" });
+    fireEvent.click(check);
+    fireEvent.click(check);
+    expect(await screen.findByText(CHECK_FAILED)).toBeInTheDocument();
+    expect(calls.filter((c) => c.path.includes("/validate/"))).toHaveLength(1);
+    expect(screen.queryByText("This scenario is valid.")).not.toBeInTheDocument();
+  });
+
+  it("drops the check's answer once the text changes", async () => {
+    openLab({ "POST /platform/lab/validate/alpha": { body: { ok: true, problems: [] } } });
+    const box = await openEditor();
+    await userEvent.click(screen.getByRole("button", { name: "Check" }));
+    expect(await screen.findByText("This scenario is valid.")).toBeInTheDocument();
+    type(box, "id: other\n");
+    expect(screen.queryByText("This scenario is valid.")).not.toBeInTheDocument();
+  });
+
+  it("asks before unsaved changes are lost, and keeps them on Keep editing", async () => {
+    openLab();
+    const box = await openEditor();
+    type(box, "id: a-1\nmine: yes\n");
+    await userEvent.selectOptions(screen.getByLabelText("Business"), "beta");
+    const ask = await screen.findByRole("alertdialog", { name: "Leave a-1 without saving?" });
+    expect(screen.getByLabelText("Business")).toHaveValue("alpha");
+    await userEvent.click(within(ask).getByRole("button", { name: "Keep editing" }));
+    expect(screen.getByLabelText("Scenario YAML")).toHaveValue("id: a-1\nmine: yes\n");
+    await userEvent.click(screen.getByRole("button", { name: "New scenario" }));
+    await userEvent.click(screen.getByRole("button", { name: "Discard changes" }));
+    expect(await screen.findByRole("heading", { name: "New scenario" })).toHaveFocus();
+  });
+
+  it("keeps unsaved changes when the person visits another page", async () => {
+    openLab({ "GET /platform/jobs": { body: [] }, "GET /platform/scheduler-runs": { body: [] } });
+    type(await openEditor(), "id: a-1\nmine: yes\n");
+    await userEvent.click(screen.getByRole("link", { name: "Scheduled jobs" }));
+    await screen.findByRole("heading", { name: "Scheduled jobs" });
+    await userEvent.click(screen.getByRole("link", { name: "Scenario lab" }));
+    expect(await screen.findByLabelText("Scenario YAML")).toHaveValue("id: a-1\nmine: yes\n");
+    expect(screen.getByText(/Your changes were kept/)).toBeInTheDocument();
+  });
+
+  it("forgets unsaved text on Sign out", async () => {
+    openLab();
+    type(await openEditor(), "id: a-1\nmine: yes\n");
+    await waitFor(() => expect(JSON.stringify({ ...sessionStorage })).toContain("mine: yes"));
+    await userEvent.click(screen.getAllByRole("button", { name: /sign out/i })[0]);
+    expect(JSON.stringify({ ...sessionStorage })).not.toContain("mine: yes");
+  });
+
+  it("shows the business that unsaved text belongs to when the lab link is followed again", async () => {
+    openLab({}, "/platform/lab?business=beta");
+    type(await openEditor(), "id: a-1\nmine: yes\n");
+    await userEvent.click(screen.getByRole("link", { name: "Scenario lab" }));
+    await waitFor(() => expect(screen.getByLabelText("Business")).toHaveValue("beta"));
+    expect(screen.getByLabelText("Scenario YAML")).toHaveValue("id: a-1\nmine: yes\n");
+  });
+
+  it("does not write a new scenario over one with the same name", async () => {
+    const { calls } = openLab();
+    await userEvent.click(await screen.findByRole("button", { name: "New scenario" }));
+    await userEvent.type(screen.getByLabelText("Name (id)"), "a-1");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText(/A scenario with this name already exists/)).toBeInTheDocument();
+    expect(calls.some((c) => c.method === "PUT")).toBe(false);
+  });
+
+  it("says which scenario could not be opened", async () => {
+    openLab({ "GET /platform/lab/scenarios/alpha/a-1": { status: 503 } });
+    await userEvent.click(await screen.findByRole("button", { name: "Edit a-1" }));
+    expect(await screen.findByText("We couldn't open a-1.")).toBeInTheDocument();
+  });
+
+  it("takes the business from the address, and has large enough checkboxes", async () => {
+    openLab({}, "/platform/lab?business=beta");
+    expect(await screen.findByRole("table", { name: "Scenarios for beta" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Business")).toHaveValue("beta");
+    expect(screen.getByLabelText("Run a-1")).toHaveClass("h-6", "w-6");
+  });
+});
+
+it("gives a paid run longer than another write before it calls it unknown", async () => {
+  const limits: number[] = [];
+  const real = window.setTimeout;
+  vi.spyOn(window, "setTimeout").mockImplementation(((fn: () => void, ms?: number) => {
+    if (ms && ms >= 30_000) limits.push(ms);
+    return real(fn, ms);
+  }) as typeof window.setTimeout);
+  openLab({ "POST /platform/lab/runs": { status: 202, body: running("r1") } });
+  await confirmRun();
+  await screen.findByText(/Run r1: running/);
+  expect(limits).toContain(180_000);
 });

@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { Alert, Badge, Button, Card, Dl, EmptyState, ErrorState, Loading, cx, numClass, tableClass, tableWrapClass, tdClass, thClass } from "../components/ui";
-import { useApi } from "../lib/useApi";
-import { microToRupees } from "./parts";
+import { Section as Loaded, Skeleton, SkeletonCard, SkeletonGroup } from "../components/states";
+import { Alert, Badge, Button, Card, Dl, EmptyState, cx, numClass, tdClass } from "../components/ui";
+import { DataTable, Th, microToRupees, useRead } from "./parts";
 import { usePlatform } from "./session";
 import type { BenchmarkComparison, BenchmarkComparisonItem, BenchmarkRun, BenchmarkRunsPage, CaseCounts, ErrorKind, GateName, NotRunReason, Outcome } from "./benchmarkTypes";
 
@@ -150,10 +150,23 @@ function runName(runs: BenchmarkRun[], id: string): string {
 
 function ComparisonDetail({ id }: { id: string }) {
   const { get } = usePlatform();
-  const { data, error, loading, reload } = useApi(() => get<BenchmarkComparison>(`/benchmark-comparisons/${encodeURIComponent(id)}`), [get, id]);
-  if (loading) return <Loading label="Loading comparison…" />;
-  if (error) return <ErrorState error={error} onRetry={() => void reload()} />;
-  if (!data) return null;
+  const comparison = useRead(() => get<BenchmarkComparison>(`/benchmark-comparisons/${encodeURIComponent(id)}`), [get, id]);
+  return (
+    <Loaded
+      state={comparison}
+      what="this comparison"
+      skeleton={
+        <SkeletonGroup label="Loading comparison…" className="pt-6">
+          <Skeleton className="h-64" />
+        </SkeletonGroup>
+      }
+    >
+      {(data) => <ComparisonFigures data={data} />}
+    </Loaded>
+  );
+}
+
+function ComparisonFigures({ data }: { data: BenchmarkComparison }) {
   if (!data.comparable) {
     return <p className="text-sm text-muted-foreground">Not compared, so there are no figures to show.</p>;
   }
@@ -175,17 +188,17 @@ function ComparisonDetail({ id }: { id: string }) {
           Harm in {data.slice_harm.length === 1 ? "1 group" : `${data.slice_harm.length} groups`}: {data.slice_harm.map((h) => h.slice).join(", ")}.
         </Alert>
       )}
-      <div className={tableWrapClass}>
-        <table className={tableClass}>
-          <thead>
-            <tr>
-              <th className={thClass}>Group</th>
-              <th className={cx(thClass, "text-right")}>Cases</th>
-              <th className={thClass}>Baseline</th>
-              <th className={thClass}>Candidate</th>
-            </tr>
-          </thead>
-          <tbody>
+      <DataTable
+        caption="Results by group"
+        head={
+          <>
+            <Th>Group</Th>
+            <Th right>Cases</Th>
+            <Th>Baseline</Th>
+            <Th>Candidate</Th>
+          </>
+        }
+      >
             {data.cells.map((c) => (
               <tr key={c.slice}>
                 <td className={cx(tdClass, "font-mono")}>{c.slice}</td>
@@ -194,9 +207,7 @@ function ComparisonDetail({ id }: { id: string }) {
                 <td className={tdClass} data-sample-state={c.candidate.state}>{c.candidate.label}</td>
               </tr>
             ))}
-          </tbody>
-        </table>
-      </div>
+      </DataTable>
     </div>
   );
 }
@@ -233,12 +244,25 @@ function ComparisonCard({ item, runs }: { item: BenchmarkComparisonItem; runs: B
 
 export function BenchmarkPanel() {
   const { get } = usePlatform();
-  const { data, error, loading, reload } = useApi(() => get<BenchmarkRunsPage>("/benchmark-runs"), [get]);
+  const benchmarks = useRead(() => get<BenchmarkRunsPage>("/benchmark-runs"), [get]);
+  return (
+    <Loaded
+      state={benchmarks}
+      skeleton={
+        <SkeletonGroup label="Loading benchmark runs…" className="pt-6">
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+            <SkeletonCard lines={8} className="h-80" />
+            <SkeletonCard lines={8} className="h-80" />
+          </div>
+        </SkeletonGroup>
+      }
+    >
+      {(data) => <Benchmarks data={data} />}
+    </Loaded>
+  );
+}
 
-  if (loading) return <Loading label="Loading benchmark runs…" />;
-  if (error) return <ErrorState error={error} onRetry={() => void reload()} />;
-  if (!data) return null;
-
+function Benchmarks({ data }: { data: BenchmarkRunsPage }) {
   if (data.state === "not_configured") {
     return (
       <EmptyState title="Benchmark results are not set up here">

@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import { API_URL, ApiError } from "../api/client";
+import { writeDraft } from "./labState";
+import { API_URL, ApiError, TIME_LIMIT_MS, UnknownOutcomeError } from "../api/client";
 
 // The platform admin's token has its own key and its own fetch path. It is never sent by the
 // tenant client and the tenant token is never sent here. A 401 or 403 clears it.
@@ -41,8 +42,9 @@ interface PlatformValue {
   signIn: (email: string, password: string) => Promise<void>;
   signOut: () => void;
   get: <T>(path: string) => Promise<T>;
-  /** POST or PUT a JSON body (scenario lab only). */
-  send: <T>(method: "POST" | "PUT", path: string, body: unknown) => Promise<T>;
+  /** POST or PUT a JSON body (scenario lab only). Sent once, never again by itself. With no answer it
+   * throws UnknownOutcomeError. */
+  send: <T>(method: "POST" | "PUT", path: string, body: unknown, opts?: { timeoutMs?: number }) => Promise<T>;
 }
 
 const Ctx = createContext<PlatformValue | null>(null);
@@ -53,14 +55,24 @@ export function usePlatform(): PlatformValue {
   return v;
 }
 
-async function call(path: string, init: RequestInit): Promise<unknown> {
-  let res: Response;
+/** The rules of `request` in api/client.ts (time limits, unknown outcomes, no retries), on a path of
+ * its own: that one holds the business token and ends the business session on a 401. */
+async function call(path: string, init: RequestInit, { timeoutMs, write }: { timeoutMs: number; write: boolean }): Promise<unknown> {
+  const noAnswer = () =>
+    write ? new UnknownOutcomeError() : new ApiError(0, "Can't reach the server. Check your connection and try again.");
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  let res: Response | undefined;
+  let text = "";
   try {
-    res = await fetch(`${API_URL}${path}`, init);
+    res = await fetch(`${API_URL}${path}`, { ...init, signal: controller.signal });
+    text = await res.text();
   } catch {
-    throw new ApiError(0, "Can't reach the server. Check your connection and try again.");
+    // The status line of a refusal is a definite answer even if its body got lost.
+    if (!res || res.status < 400 || res.status >= 500) throw noAnswer();
+  } finally {
+    window.clearTimeout(timer);
   }
-  const text = await res.text();
   let data: unknown = null;
   if (text) {
     try {
@@ -71,6 +83,7 @@ async function call(path: string, init: RequestInit): Promise<unknown> {
   }
   if (!res.ok) {
     const detail = data && typeof data === "object" && "detail" in (data as object) ? (data as { detail: unknown }).detail : data;
+    if (res.status >= 500 && write) throw new UnknownOutcomeError(res.status, detail);
     throw new ApiError(res.status, detail);
   }
   return data;
@@ -93,11 +106,13 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(async (email: string, password: string) => {
     try {
-      const out = (await call("/platform/auth/login", {
+      // Signing in changes nothing a person could do twice, so it fails plainly.
+      const init = {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify({ email, password }),
-      })) as { access_token: string; expires_at: string | null };
+      };
+      const out = (await call("/platform/auth/login", init, { timeoutMs: TIME_LIMIT_MS.write, write: false })) as { access_token: string; expires_at: string | null };
       const s = { token: out.access_token, expiresAt: out.expires_at ?? null };
       write(s);
       setStored(s);
@@ -119,13 +134,13 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
     return () => window.clearTimeout(id);
   }, [token, expiresAt, clear]);
   const request = useCallback(
-    async <T,>(path: string, init: RequestInit): Promise<T> => {
+    async <T,>(path: string, init: RequestInit, timeoutMs?: number): Promise<T> => {
       if (!token) throw new ApiError(401, "not authenticated");
       try {
-        return (await call(`/platform${path}`, {
-          ...init,
-          headers: { Accept: "application/json", ...(init.headers as Record<string, string>), Authorization: `Bearer ${token}` },
-        })) as T;
+        const write = init.method !== undefined;
+        const headers = { Accept: "application/json", ...(init.headers as Record<string, string>), Authorization: `Bearer ${token}` };
+        const limit = timeoutMs ?? (write ? TIME_LIMIT_MS.write : TIME_LIMIT_MS.read);
+        return (await call(`/platform${path}`, { ...init, headers }, { timeoutMs: limit, write })) as T;
       } catch (err) {
         if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
           clear("Your session has ended. Please sign in again.");
@@ -141,13 +156,16 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
   );
   const get = useCallback(<T,>(path: string) => request<T>(path, {}), [request]);
   const send = useCallback(
-    <T,>(method: "POST" | "PUT", path: string, body: unknown) =>
-      request<T>(path, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+    <T,>(method: "POST" | "PUT", path: string, body: unknown, opts?: { timeoutMs?: number }) =>
+      request<T>(path, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }, opts?.timeoutMs),
     [request],
   );
 
   const value = useMemo<PlatformValue>(
-    () => ({ signedIn: token !== null, disabled, notice, signIn, signOut: () => clear(null), get, send }),
+    () => ({ signedIn: token !== null, disabled, notice, signIn, signOut: () => {
+        writeDraft(null); // unsaved text must not wait for the next person; an expired session keeps it
+        clear(null);
+      }, get, send }),
     [token, disabled, notice, signIn, clear, get, send],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
