@@ -159,7 +159,9 @@ To finish a case, choose a **Reason** (Resolved, No remedy due, Duplicate of ano
 
 If **Growth** is in your menu, you can see outlets with falling repeat customers and propose or
 approve a win-back campaign for your outlet. Sending needs two different approvers, one of them
-an HQ owner; the screen shows who has approved so far and any reason the system refuses.
+an HQ owner. **Approve** and **Reject** ask you to confirm. The screen shows who has decided so far and any reason the system refuses.
+
+**Who decided.** Once a proposal is decided, its case and its approval page show who approved or rejected it and when, or that your rules approved it automatically. Only staff who can see the case see this.
 
 ## Dashboard
 

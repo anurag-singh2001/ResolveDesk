@@ -394,6 +394,50 @@ def test_another_approver_in_scope_can_approve_a_staff_proposal(api, world):
     assert _decide(api, w, "hq", pid).status_code == 200
 
 
+def test_staff_in_scope_see_who_decided_and_nobody_else_does(api, world):
+    w = world
+    _categorise(api, w, w["refund_cat"])
+    low = next(o for o in _options(api, w).json()["options"] if o["action"] == "refund")[
+        "min_paise"
+    ]
+    pid = _propose(api, w, "refund", low).json()["proposal_id"]
+    url = f"/approvals/{pid}/decision"
+    assert api.get(url, headers=w["mgr"]).status_code == 404  # nobody has decided yet
+    assert _decide(api, w, "mgr", pid, "rejected").status_code == 200
+
+    mine = api.get(url, headers=w["mgr"]).json()
+    assert (mine["decision"], mine["mode"], mine["by_me"]) == ("rejected", "human", True)
+    assert mine["name"] and mine["decided_at"] and mine["case_id"] == str(w["case"])
+    assert "note" not in mine  # the note stays in the audit trail
+    seen = api.get(url, headers=w["hq"]).json()
+    assert (seen["name"], seen["by_me"]) == (mine["name"], False)
+    shown = api.get(f"/cases/{w['case']}", headers=w["hq"]).json()["decided"]
+    assert (shown["name"], shown["decision"]) == (mine["name"], "rejected")
+
+    outsiders = [w["foreign"]] + ([w["other_outlet"]] if w["other_outlet"] else [])
+    for headers in outsiders:
+        assert api.get(url, headers=headers).status_code == 404
+    assert api.get(url, headers=w["customer"]).status_code in (403, 404)
+
+
+def test_an_erased_account_is_not_named(api, world):
+    w = world
+    _categorise(api, w, w["voucher_cat"])
+    opt = _options(api, w).json()["options"][0]
+    pid = _propose(api, w, opt["action"], opt["min_paise"]).json()["proposal_id"]
+    assert _decide(api, w, "mgr", pid, "rejected").status_code == 200
+    with tenant_session(w["tid"], w["engine"]) as s:
+        s.execute(
+            update(User).where(User.id == w["manager_id"]).values(erased_at=datetime.now(UTC))
+        )
+    try:
+        seen = api.get(f"/approvals/{pid}/decision", headers=w["hq"]).json()
+    finally:
+        with tenant_session(w["tid"], w["engine"]) as s:
+            s.execute(update(User).where(User.id == w["manager_id"]).values(erased_at=None))
+    assert (seen["name"], seen["mode"]) == (None, "human")
+
+
 def test_a_replay_reports_the_real_state(api, world):
     w = world
     _categorise(api, w, w["voucher_cat"])
@@ -419,6 +463,8 @@ def test_after_a_switch_the_same_payload_is_a_new_proposal(api, world):
         json={"action": alt["action"], "amount_paise": alt["min_paise"], "note": "test"},
     )
     assert sw.status_code == 200, sw.text
+    # Replaced, not decided: nobody is named as its approver.
+    assert api.get(f"/approvals/{old}/decision", headers=w["hq"]).status_code == 404
     _set_status(w, "escalated")  # the case needs a person again
     again = _propose(api, w, "refund", refund["min_paise"])
     assert again.status_code == 201 and again.json()["proposal_id"] != old

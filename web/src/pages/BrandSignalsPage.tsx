@@ -2,7 +2,8 @@ import { Link } from "react-router-dom";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api } from "../api/endpoints";
 import type { BrandSignal } from "../api/types";
-import { Badge, Card, EmptyState, ErrorState, Loading, PageHeader, numClass, tableClass, tableWrapClass, tdClass, thClass } from "../components/ui";
+import { Section, Skeleton, SkeletonCard } from "../components/states";
+import { Badge, Card, EmptyState, PageHeader, ScrollRegion, numClass, tableClass, tdClass, thClass } from "../components/ui";
 import { NO_DATA, formatBp, formatBpShort } from "../lib/dashboard";
 import { useApi } from "../lib/useApi";
 
@@ -71,7 +72,8 @@ function BrandCard({ b }: { b: BrandSignal }) {
 }
 
 export function BrandSignalsPage() {
-  const { data, error, loading, reload } = useApi(() => api.brandSignals(), []);
+  const signals = useApi(() => api.brandSignals(), []);
+  const { data } = signals;
   // Low-volume brands are left out of the chart: a bar there would be a trend on too few orders.
   const rows = (data?.brands ?? [])
     .filter((b) => b.status !== "low_volume")
@@ -89,15 +91,27 @@ export function BrandSignalsPage() {
           </Link>
         }
       />
-      {loading && <Loading />}
-      {error != null && <ErrorState error={error} onRetry={reload} />}
-      {data && (
+      <Section
+        state={signals}
+        what="the brand signals"
+        skeleton={
+          <div className="space-y-6">
+            <Skeleton className="h-10 sm:h-5" />
+            <div className="grid gap-4 md:grid-cols-2">
+              <SkeletonCard className="min-h-40" label="Loading brand signals…" />
+              <SkeletonCard className="min-h-40" />
+            </div>
+            <SkeletonCard className="min-h-80" />
+          </div>
+        }
+      >
+        {(data) => (
         <div className="space-y-6">
           <p className="text-sm text-muted-foreground" data-testid="definition">
             {data.definition}
           </p>
           {data.brands.length === 0 ? (
-            <EmptyState title="No brands in your scope" />
+            <EmptyState level={2} title="No brands in your scope" />
           ) : (
             <>
               <div className="grid gap-4 md:grid-cols-2">
@@ -127,7 +141,7 @@ export function BrandSignalsPage() {
                   </div>
                   <details className="mt-2 text-xs" data-testid="table-brand-repeat">
                     <summary className="cursor-pointer text-muted-foreground hover:text-foreground">Table view</summary>
-                    <div className={`${tableWrapClass} mt-2`}>
+                    <ScrollRegion label="Repeat rate by brand" bare className="mt-2">
                       <table className={tableClass}>
                         <caption className="sr-only">Repeat rate by brand</caption>
                         <thead>
@@ -147,7 +161,7 @@ export function BrandSignalsPage() {
                           ))}
                         </tbody>
                       </table>
-                    </div>
+                    </ScrollRegion>
                   </details>
                 </Card>
               )}
@@ -161,7 +175,8 @@ export function BrandSignalsPage() {
             .
           </p>
         </div>
-      )}
+        )}
+      </Section>
     </div>
   );
 }

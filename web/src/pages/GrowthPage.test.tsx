@@ -146,7 +146,9 @@ describe("growth page", () => {
       "POST /growth/campaigns/c-1/approve": { status: 422, body: { detail: "you already approved this campaign" } },
     });
     renderApp("/growth");
-    await userEvent.setup().click(await screen.findByRole("button", { name: "Approve campaign" }));
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Approve campaign" }));
+    await user.click(screen.getByRole("button", { name: "Yes, approve" }));
     expect(await screen.findByText("you already approved this campaign")).toBeInTheDocument();
   });
 
@@ -179,9 +181,116 @@ describe("growth page", () => {
       },
     });
     renderApp("/growth");
-    await userEvent.setup().click(await screen.findByRole("button", { name: "Approve campaign" }));
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Approve campaign" }));
+    await user.click(screen.getByRole("button", { name: "Yes, approve" }));
     expect(await screen.findByText(/2 of 2/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Approve campaign" })).not.toBeInTheDocument();
+  });
+
+  const open = { "GET /growth/signals": { body: [{ ...signal, campaign_id: "c-1" }] } };
+  const mine = { ...campaign.approvals[0], role: "hq_owner", name: "Asha Rao", by_me: true, decided_at: "2026-10-30T10:00:00Z" };
+
+  it("sends nothing until the person confirms, and says what approving does", async () => {
+    const { calls } = setup("hq_owner", true, { ...open, "GET /growth/campaigns/c-1": { body: campaign } });
+    renderApp("/growth");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Approve campaign" }));
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("45 customers, up to ₹2,500.00 in total");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+  });
+
+  it("names who approved and who rejected", async () => {
+    setup("hq_owner", true, {
+      ...open,
+      "GET /growth/campaigns/c-1": {
+        body: { ...campaign, status: "rejected", approvals: [{ ...campaign.approvals[0], name: "Dev Shah" }, { ...mine, by_me: false, name: null, decision: "rejected" }] },
+      },
+    });
+    renderApp("/growth");
+    expect(await screen.findByText("1 of 2: Dev Shah (Franchisee owner)")).toBeInTheDocument();
+    expect(screen.getByText("Hq owner")).toBeInTheDocument(); // the account was erased
+    expect(screen.queryByRole("button", { name: "Approve campaign" })).not.toBeInTheDocument();
+  });
+
+  it("after a lost answer reads the campaign, never sends again, and shows a decision that was saved", async () => {
+    let saved = false;
+    seedSession();
+    const { calls } = mockFetch({
+      "GET /me": { body: makeMe("hq_owner", { growth_enabled: true }) },
+      "GET /locations": { body: [{ id: "l-1", slug: "main", name: "Main Street" }] },
+      ...open,
+      "GET /growth/campaigns/c-1": () => ({ body: saved ? { ...campaign, approvals: [...campaign.approvals, mine] } : campaign }),
+      "POST /growth/campaigns/c-1/approve": () => {
+        saved = true;
+        return { status: 502 };
+      },
+    });
+    renderApp("/growth");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Approve campaign" }));
+    await user.click(screen.getByRole("button", { name: "Yes, approve" }));
+    expect(await screen.findByText(/You approved this campaign on/)).toBeInTheDocument();
+    expect(calls.filter((c) => c.method === "POST")).toHaveLength(1);
+  });
+
+  it("stays unknown while the campaign cannot be read, and Check again only reads", async () => {
+    let down = false;
+    seedSession();
+    const { calls } = mockFetch({
+      "GET /me": { body: makeMe("hq_owner", { growth_enabled: true }) },
+      "GET /locations": { body: [{ id: "l-1", slug: "main", name: "Main Street" }] },
+      ...open,
+      "GET /growth/campaigns/c-1": () => (down ? { status: 503 } : { body: campaign }),
+      "POST /growth/campaigns/c-1/approve": () => {
+        down = true;
+        return { status: 502 };
+      },
+    });
+    renderApp("/growth");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Approve campaign" }));
+    await user.click(screen.getByRole("button", { name: "Yes, approve" }));
+    expect(await screen.findByText(/couldn't confirm what happened/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Approve campaign" })).not.toBeInTheDocument();
+    down = false;
+    await user.click(screen.getByRole("button", { name: "Check again" }));
+    expect(await screen.findByText(/has not gone through so far/)).toBeInTheDocument();
+    expect(calls.filter((c) => c.method === "POST")).toHaveLength(1);
+  });
+
+  it("finds the campaign after a lost answer to a proposal", async () => {
+    let made = false;
+    seedSession();
+    const { calls } = mockFetch({
+      "GET /me": { body: makeMe("hq_owner", { growth_enabled: true }) },
+      "GET /locations": { body: [{ id: "l-1", slug: "main", name: "Main Street" }] },
+      "GET /growth/signals": () => ({ body: [{ ...signal, campaign_id: made ? "c-1" : null }] }),
+      "GET /growth/campaigns/c-1": { body: campaign },
+      "POST /growth/signals/s-1/campaign": () => {
+        made = true;
+        return { status: 502 };
+      },
+    });
+    renderApp("/growth");
+    await userEvent.click(await screen.findByRole("button", { name: "Propose win-back campaign" }));
+    expect(await screen.findByText("45 customers")).toBeInTheDocument();
+    expect(calls.filter((c) => c.method === "POST")).toHaveLength(1);
+  });
+
+  it("still shows the signals when the outlet names fail, and says so", async () => {
+    setup("hq_owner", true, { "GET /locations": { status: 503 } });
+    renderApp("/growth");
+    expect(await screen.findByText("We couldn't load the outlet names.")).toBeInTheDocument();
+    expect(screen.getByText(/name not loaded.*repeat customers down/)).toBeInTheDocument();
+  });
+
+  it("does not claim a refresh worked when no answer came", async () => {
+    setup("hq_owner", true, { "POST /growth/signals/refresh": { status: 502 } });
+    renderApp("/growth");
+    await userEvent.click(await screen.findByRole("button", { name: "Refresh signals" }));
+    expect(await screen.findByText(/We got no answer to the refresh/)).toBeInTheDocument();
   });
 
   it("shows the verdict and playbook lesson", async () => {

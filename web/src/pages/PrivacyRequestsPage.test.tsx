@@ -137,6 +137,62 @@ describe("privacy requests queue", () => {
     expect(screen.getByRole("button", { name: "Review again" })).toBeInTheDocument();
   });
 
+  it("lets the owner approve after reviewing again", async () => {
+    let answers = 0;
+    const { calls } = setup("hq_owner", (() => (answers++ === 0 ? { status: 409, body: { detail: "review again" } } : { body: { status: "completed" } })) as never);
+    renderApp("/privacy-requests");
+    const user = userEvent.setup();
+    const erase = async () => {
+      await user.click(await screen.findByRole("button", { name: "Approve erasure" }));
+      await user.click(within(await screen.findByTestId("pq-confirm")).getByRole("button", { name: /Erase now/ }));
+    };
+    await user.click((await screen.findAllByRole("button", { name: "Review" }))[0]);
+    await erase();
+    const again = await screen.findByRole("button", { name: "Review again" });
+    expect(screen.getByRole("button", { name: "Approve erasure" })).toBeDisabled();
+    await user.click(again);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Approve erasure" })).toBeEnabled());
+    await erase();
+    expect(await screen.findByText("Request approved. The listed data was erased.")).toBeInTheDocument();
+    expect(calls.filter((c) => c.method === "POST")).toHaveLength(2);
+  });
+
+  it("allows one decision at a time, and no other review while one is open", async () => {
+    const { calls } = setup();
+    renderApp("/privacy-requests");
+    const user = userEvent.setup();
+    await user.click((await screen.findAllByRole("button", { name: "Review" }))[0]);
+    await user.selectOptions(await screen.findByLabelText("Reason shown to the customer"), "duplicate");
+    await user.click(screen.getByRole("button", { name: "Reject…" }));
+    expect(screen.getByRole("button", { name: "Approve erasure" })).toBeDisabled();
+    for (const b of screen.getAllByRole("button", { name: "Review" })) expect(b).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "Approve erasure" }));
+    expect(screen.getByRole("button", { name: "Reject…" })).toBeDisabled();
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+  });
+
+  it("claims neither erasure nor failure when the answer is lost and the request is gone", async () => {
+    let gone = false;
+    seedSession();
+    const { calls } = mockFetch({
+      "GET /me": { body: makeMe("hq_owner") },
+      "GET /data-requests/queue": () => ({ body: gone ? { ...queue, items: [queue.items[1]] } : queue }),
+      "GET /data-requests/r-1/dry-run": { body: dry },
+      "POST /data-requests/r-1/approve": () => {
+        gone = true;
+        return { status: 502 };
+      },
+    });
+    renderApp("/privacy-requests");
+    const user = userEvent.setup();
+    await user.click((await screen.findAllByRole("button", { name: "Review" }))[0]);
+    await user.click(await screen.findByRole("button", { name: "Approve erasure" }));
+    await user.click(within(await screen.findByTestId("pq-confirm")).getByRole("button", { name: /Erase now/ }));
+    expect(await screen.findByText(/we can't say whether it was yours that closed it/)).toBeInTheDocument();
+    expect(calls.filter((c) => c.method === "POST")).toHaveLength(1);
+  });
+
   it("shows the held completion contact and says when the list is cut short", async () => {
     seedSession();
     mockFetch({

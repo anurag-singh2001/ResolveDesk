@@ -3,7 +3,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Literal
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy import Engine, and_, select
 from sqlalchemy.orm import Session
@@ -30,6 +30,7 @@ from app.engine.approvals import (
     NotFound,
     WaitingForCustomer,
     decide,
+    scoped_proposal,
 )
 from app.engine.case_messages import first_customer_message
 from app.engine.dispatch import executable, run_approved
@@ -219,6 +220,58 @@ def pending_approvals(
 class DecisionIn(BaseModel):
     decision: Literal["approved", "rejected"]
     note: str | None = Field(None, max_length=500)
+
+
+class DecidedBy(BaseModel):
+    """Who decided a proposal, for staff who can see it."""
+
+    decision: str
+    mode: str  # human | auto (a small remedy the tenant's rules approve)
+    decided_at: datetime
+    name: str | None = None  # None: automatic, or the person's account was erased
+    by_me: bool = False
+
+
+class ProposalDecisionOut(DecidedBy):
+    case_id: uuid.UUID
+
+
+def decided_by(db: Session, ctx: TenantContext, proposal_id: uuid.UUID) -> DecidedBy | None:
+    """The caller has already checked that this person may see the proposal."""
+    found = db.execute(
+        select(Approval, User)
+        .outerjoin(User, User.id == Approval.decided_by)
+        .where(Approval.proposal_id == proposal_id)
+    ).one_or_none()
+    if found is None:
+        return None
+    approval, person = found
+    return DecidedBy(
+        decision=approval.decision,
+        mode=approval.mode,
+        decided_at=approval.decided_at,
+        name=person.display_name if person is not None and person.erased_at is None else None,
+        by_me=approval.decided_by == ctx.user_id,
+    )
+
+
+@router.get("/approvals/{proposal_id}/decision")
+def get_decision(
+    proposal_id: uuid.UUID,
+    response: Response,
+    ctx: TenantContext = Depends(require_staff),
+    db: Session = Depends(tenant_db),
+) -> ProposalDecisionOut:
+    """Who decided, once someone has. Not decided, out of scope and unknown all look the same."""
+    response.headers["Cache-Control"] = "private, no-store"
+    try:
+        proposal = scoped_proposal(db, ctx, proposal_id)
+    except NotFound:
+        raise not_found() from None
+    found = decided_by(db, ctx, proposal.id)
+    if found is None:
+        raise not_found()
+    return ProposalDecisionOut(case_id=proposal.case_id, **found.model_dump())
 
 
 class DecisionOut(BaseModel):

@@ -1,5 +1,7 @@
+import { ApiError } from "../api/client";
 import { api } from "../api/endpoints";
 import type { RoiReport } from "../api/types";
+import { Section, SkeletonCard } from "../components/states";
 import { Alert, Dl } from "../components/ui";
 import { humanize } from "../lib/format";
 import { formatPaise } from "../lib/money";
@@ -64,7 +66,12 @@ export function RoiView({ roi }: { roi: RoiReport }) {
 }
 
 export function RoiPanel({ campaignId }: { campaignId: string }) {
-  const { data } = useApi(() => api.campaignRoi(campaignId), [campaignId]);
-  if (!data) return null; // a failed read adds nothing; the campaign panel still works
-  return <RoiView roi={data} />;
+  const roi = useApi(() => api.campaignRoi(campaignId), [campaignId]);
+  // No report for this campaign: nothing to add. Any other failure says so and can be tried again.
+  if (roi.error instanceof ApiError && roi.error.status === 404) return null;
+  return (
+    <Section state={roi} what="the return on this offer" sign={false} skeleton={<SkeletonCard lines={8} className="min-h-72" label="Loading the return on this offer…" />}>
+      {(data) => <RoiView roi={data} />}
+    </Section>
+  );
 }

@@ -9,6 +9,13 @@ Format:
 - Why:
 - Alternative rejected:
 
+## 2026-12-27 · S25.9 and S27.4: who decided; clock steps state where they start
+- Decision: `GET /approvals/{proposal_id}/decision` and `decided` on the staff case page give the decision, the time, the person's name and whether it was the reader. Same scope check as deciding; not decided, out of scope and unknown are all 404. An erased account has no name. The approver's note stays in the audit trail.
+- Why: after a lost answer the page could not say whose decision was saved, and staff asked who approved.
+- Decision: a clock step sends `expected_offset_seconds`; the server moves only from there, else 409. The field is optional so scripts keep working.
+- Why the offset, not the time shown: the time moves every second, the offset only when someone moves it.
+- Alternative rejected: a request key per step (needs storage for a demo tool).
+
 ## 2026-12-27 · S26.1 and S26.4: ask before an AI run; no preselected remedy
 - Decision: "Run the AI again" asks first. "Report a problem" preselects no remedy; when there are two, the customer must pick one.
 - Why: a run can end in an automatically approved voucher, and a preselected voucher was stored as the customer's own choice. Owner agreed on 27 December.

@@ -30,6 +30,7 @@ import { arrived } from "../lib/arrived";
 import { newKey } from "../lib/newKey";
 import { useAction } from "../lib/useAction";
 import type { CheckResult } from "../lib/useAction";
+import { decidedText } from "../lib/decided";
 import { useFocusWhenLost } from "../lib/useFocusWhenLost";
 import { useApi } from "../lib/useApi";
 import { usePolling } from "../lib/usePolling";
@@ -64,6 +65,7 @@ function Remedy({ c, staff }: { c: Case; staff: boolean }) {
         <span className="text-sm text-foreground">{humanize(c.action)}</span>
         {c.amount_paise != null && <span className="font-mono text-xl font-semibold tabular-nums text-foreground">{formatPaise(c.amount_paise)}</span>}
       </div>
+      {staff && c.decided && <p className="mt-2 text-sm text-foreground">{decidedText(c.decided)}</p>}
       <RemedyBasis lines={c.basis} />
       {c.sources && c.sources.length > 0 && (
         <div className="mt-3 border-t border-border pt-3">

@@ -35,6 +35,7 @@ import type {
   AskResult,
   AskSuggestion,
   CustomerOffer,
+  DecidedBy,
   DecisionResponse,
   SwitchResponse,
   DemoAccount,
@@ -91,8 +92,9 @@ export const api = {
     request<ChaosState>("/admin/chaos", { method: "POST", body: { service, ...settings } }),
   sweep: () => request<SweepReport>("/admin/sweep", { method: "POST" }),
   clock: () => request<ClockState>("/admin/clock"),
-  advanceClock: (advance_seconds: number) =>
-    request<ClockState>("/admin/clock", { method: "POST", body: { advance_seconds } }),
+  /** Steps add up, so each says where the clock was; the server refuses a repeat. */
+  advanceClock: (advance_seconds: number, expected_offset_seconds: number) =>
+    request<ClockState>("/admin/clock", { method: "POST", body: { advance_seconds, expected_offset_seconds } }),
   resetClock: () => request<ClockState>("/admin/clock", { method: "POST", body: { reset: true } }),
   // Simulated delivery-partner webhooks (S24). Same dev/test-only rule.
   partnerEndpoints: () => request<PartnerEndpoint[]>("/admin/partner-endpoints"),
@@ -123,7 +125,7 @@ export const api = {
   rejectErasure: (id: string, reason: string) =>
     request<unknown>(`/data-requests/${enc(id)}/reject`, { method: "POST", body: { reason } }),
   approveErasure: (id: string, d: PrivacyDryRun) =>
-    request<unknown>(`/data-requests/${enc(id)}/approve`, {
+    request<{ status?: string; reason?: string | null }>(`/data-requests/${enc(id)}/approve`, {
       method: "POST",
       body: { payload_hash: d.payload_hash, approval_token: d.approval_token },
     }),
@@ -243,6 +245,8 @@ export const api = {
     request<ManualSpend>("/growth/spend", { method: "POST", body }),
   campaignRoi: (id: string) => request<RoiReport>(`/growth/campaigns/${enc(id)}/roi`),
   campaignVerdict: (id: string) => request<Campaign>(`/growth/campaigns/${enc(id)}/verdict`, { method: "POST" }),
+  /** Who decided; 404 while nobody has. */
+  decision: (proposalId: string) => request<DecidedBy & { case_id: string }>(`/approvals/${enc(proposalId)}/decision`),
   alternatives: (proposalId: string) => request<Alternatives>(`/approvals/${enc(proposalId)}/alternatives`),
   switchRemedy: (proposalId: string, body: { action: string; amount_paise: number; approve: boolean; note: string; self_approve_reason?: string }) =>
     request<SwitchResponse>(`/approvals/${enc(proposalId)}/switch`, { method: "POST", body }),

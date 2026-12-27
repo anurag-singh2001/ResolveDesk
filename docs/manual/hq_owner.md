@@ -75,7 +75,7 @@ Click **Review**. The page shows:
 - An **approved voucher** moves the case on.
 - A **rejection** shows the customer *Declined*.
 
-"This proposal has already been decided or replaced" means another approver decided first. An approval is
+"This proposal has already been decided or replaced" means another approver decided first. **Who decided.** Once a proposal is decided, its case and its approval page show who approved or rejected it and when, or that your rules approved it automatically. Only staff who can see the case see this. An approval is
 tied to exactly the proposal you saw and expires after a few hours if it isn't used.
 
 ## Switching the remedy
@@ -185,7 +185,7 @@ repeat-customer rate has dropped (**Refresh signals** re-runs the check; HQ only
 click **Propose win-back campaign**: you see the audience, the **holdout** (customers deliberately
 not contacted, so the result can be judged fairly), the budget and who has approved so far.
 Nothing is sent until **two different people** approve and **at least one is an HQ owner** (every campaign; the person who proposed it cannot be one of the two); you
-can't approve twice. If the system refuses, its reason is shown. After the campaign has run,
+can't approve twice. **Approve** and **Reject** each ask you to confirm, and the page names who has decided so far. If the system refuses, its reason is shown. If no answer comes back, the page checks what was saved and never sends your decision again by itself. **Refresh** on a campaign shows whether it has been sent. After the campaign has run,
 **Measure result** shows the verdict (worked, did not work, or inconclusive) and the lesson
 saved to the playbook. "Possible causes" are hints, not confirmed facts.
 
@@ -230,6 +230,10 @@ saved to the playbook. "Possible causes" are hints, not confirmed facts.
 
 **Scenario lab** is not in this app and your sign-in cannot open it. It lives in the separate platform portal (its own sign-in, for the platform operator), where scenario files are edited and run against a scratch database, never your business's data. The same portal has **Scheduled jobs**, a read-only record of background job runs. On a demo setup some rows there are labelled demo data.
 
+## Privacy requests
+
+**Privacy requests** (menu) lists open erasure requests, oldest first. **Review** shows, as counts only, what would be removed and kept. **Approve erasure** asks you to confirm; the listed data cannot be restored. If the customer's data changed since your review, the approval is refused: choose **Review again**, then approve. **Reject…** needs a reason, which the customer sees. If no answer comes back, the page checks the list and says what it knows.
+
 ## Demo controls (demo only)
 
 In a demo or test setup, a **Demo controls** link (it was called Dev panel before) appears in the menu. It is not there in a real
@@ -260,7 +264,7 @@ again** or **Bad signature**. Each send gets one line in plain words:
 Complaints from a partner are recorded only: refunds for delivery-app orders stay in the partner
 app. After an applied event the matching card on **Channels** shows **Simulated** for 24 hours.
 
-The page also has a **Simulated clock** card. **Reset demo** is shown but switched off ("not available yet"): wiping demo data would also erase payment records and could hide a real state. Ask whoever runs the demo to use
+The page also has a **Simulated clock** card. If someone else moved the clock first, your step is refused and the current time is shown. **Reset demo** is shown but switched off ("not available yet"): wiping demo data would also erase payment records and could hide a real state. Ask whoever runs the demo to use
 `make seed` (reload data) and `make sweep` (same as Run sweeper, for every business). A **Platform portal** line is a placeholder until Sprint 9.
 
 ## Policies

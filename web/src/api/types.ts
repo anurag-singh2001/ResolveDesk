@@ -342,6 +342,7 @@ export interface Case {
   basis?: string[]; // which rule set the amount (S8.3)
   sources?: DecisionSource[]; // cited policy sections as links (S8.3)
   staff_review?: StaffReview | null;
+  decided?: DecidedBy | null; // staff only, GET /cases/{id}
   policy_evidence?: CasePolicyEvidence | null; // GET /cases/{id} only
 }
 
@@ -425,6 +426,15 @@ export interface QueueItem {
   proposal_id: string | null;
   action?: string | null;
   risk?: string | null;
+}
+
+/** Who decided a proposal (staff only). `name` is null when it was automatic or the account was erased. */
+export interface DecidedBy {
+  decision: string;
+  mode: string; // human | auto
+  decided_at: string;
+  name: string | null;
+  by_me: boolean;
 }
 
 export interface StaffReview {
@@ -537,6 +547,9 @@ export interface GrowthSignal {
 
 export interface CampaignApproval {
   decided_by: string;
+  name?: string | null; // null: the account was erased
+  by_me?: boolean;
+  decided_at?: string;
   role: string;
   decision: "approved" | "rejected";
   expires_at: string;

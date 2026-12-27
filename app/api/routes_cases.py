@@ -26,7 +26,7 @@ from app.api.deps import (
     require_staff,
     tenant_db,
 )
-from app.api.routes_approvals import StaffReview, run_execution
+from app.api.routes_approvals import DecidedBy, StaffReview, decided_by, run_execution
 from app.config import get_settings
 from app.core import audit, diagnostics
 from app.core.i18n import case_language, normalize
@@ -204,6 +204,8 @@ def _case_policy_evidence(
 
 class CaseDetailOut(CaseOut):
     staff_review: StaffReview | None = None
+    # Staff only: who decided the remedy on this page, and when (S25.9).
+    decided: DecidedBy | None = None
     policy_evidence: StaffPolicyEvidence | PublicPolicyEvidence | None = None
     # The customer's own words, oldest first. Only on GET /cases/{id}, after visible_case
     # (the owning customer or staff who can see the order); list responses omit the field.
@@ -932,6 +934,7 @@ def get_case(
         )
     return CaseDetailOut(
         staff_review=review,
+        decided=decided_by(db, ctx, proposal.id) if ctx.is_staff and proposal else None,
         **out.model_dump(),
         policy_evidence=_case_policy_evidence(db, ctx, case, proposal),
         basis=why.basis if why else [],

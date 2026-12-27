@@ -6,13 +6,13 @@ import uuid
 from datetime import UTC, datetime
 from typing import Literal
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response, status
 from pydantic import BaseModel
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_clock, get_db_engine, not_found, require_staff, tenant_db
-from app.core.models import Campaign, FeatureFlag, PlaybookEntry, Signal
+from app.core.models import Campaign, FeatureFlag, PlaybookEntry, Signal, User
 from app.core.tenancy import TenantContext
 from app.engine.proposals import ProposalError
 from app.modules.growth import campaigns as camp
@@ -78,6 +78,11 @@ def _signal_out(db: Session, s: Signal) -> SignalOut:
 
 def _campaign_out(ctx: TenantContext, db: Session, c: Campaign, now: datetime) -> CampaignOut:
     approvals = camp.approvals_of(db, c)
+    people = {
+        u.id: u.display_name
+        for u in db.scalars(select(User).where(User.id.in_([a.decided_by for a in approvals])))
+        if u.erased_at is None
+    }
     entry = db.scalar(select(PlaybookEntry).where(PlaybookEntry.campaign_id == c.id))
     # Same numbers and scope as GET /growth/calendar. A campaign the calendar does not list for
     # this caller (e.g. a brand-limited approver) has unknown warnings: None, never 0.
@@ -99,6 +104,9 @@ def _campaign_out(ctx: TenantContext, db: Session, c: Campaign, now: datetime) -
         approvals=[
             {
                 "decided_by": str(a.decided_by),
+                "name": people.get(a.decided_by),
+                "by_me": a.decided_by == ctx.user_id,
+                "decided_at": a.decided_at.isoformat(),
                 "role": a.role,
                 "decision": a.decision,
                 "expires_at": a.expires_at.isoformat(),
@@ -170,10 +178,12 @@ def propose_campaign(
 @router.get("/campaigns/{campaign_id}")
 def get_campaign(
     campaign_id: uuid.UUID,
+    response: Response,
     ctx: TenantContext = Depends(require_growth),
     db: Session = Depends(tenant_db),
     now: datetime = Depends(get_clock),
 ) -> CampaignOut:
+    response.headers["Cache-Control"] = "private, no-store"  # it names staff
     try:
         c = camp.load_campaign(db, ctx, campaign_id)
     except camp.NotFound:

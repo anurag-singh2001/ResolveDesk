@@ -16,6 +16,7 @@ import { Skeleton, SkeletonCard, SkeletonGroup, Updating, useOnline } from "../c
 import { SwitchRemedy } from "../components/SwitchRemedy";
 import { Alert, Badge, Button, Card, Dl, EmptyState, ErrorState, Field, PageHeader, inputClass, useRetry } from "../components/ui";
 import { EXPIRED_TEXT, checkLabel, durationLabel, isExpired, isPassFailCheck, orderSourceLabel } from "../lib/approvalLabels";
+import { decidedText } from "../lib/decided";
 import { LIST_LIMIT, describeChanges, differs, readStanding, voucherAboveOrder } from "../lib/approvals";
 import type { Standing } from "../lib/approvals";
 import { age, categoryLabel, formatDateTime, humanize } from "../lib/format";
@@ -56,6 +57,21 @@ function approvedText(action: string, execution: string): string {
   return action === "refund"
     ? "The refund is approved and queued. Nothing is confirmed yet: the case shows it as confirmed only once the provider confirms it."
     : `The ${humanize(action).toLowerCase()} is approved and queued. Nothing is confirmed yet: the case page shows its progress.`;
+}
+
+/** For a proposal that is not waiting: who decided it, if someone has and this person may see it. */
+function WhoDecided({ proposalId }: { proposalId: string }) {
+  const { data, loading } = useApi(() => api.decision(proposalId), [proposalId]);
+  if (loading) return <>Checking who decided…</>;
+  if (!data) return <>It may already have been decided, or it's outside your outlets.</>;
+  return (
+    <>
+      {decidedText(data)}{" "}
+      <Link to={`/cases/${data.case_id}`} className={linkClass}>
+        Open the case
+      </Link>
+    </>
+  );
 }
 
 function DecisionPanel({ proposal, version, blocked, onRetry, onEngage, onSettled, onStale }: ProposalPart & { onRetry?: () => unknown }) {
@@ -362,7 +378,7 @@ function Approval({ proposalId }: { proposalId: string }) {
           </EmptyState>
         ) : (
           <EmptyState level={2} title={previous ? "This proposal is no longer waiting" : "This proposal isn't waiting for a decision"} action={back}>
-            It may already have been decided, or it's outside your outlets.
+            <WhoDecided proposalId={proposalId} />
           </EmptyState>
         )}
       </Without>

@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import type { Role } from "../api/types";
@@ -99,10 +99,10 @@ describe("demo controls", () => {
     expect(await screen.findByText("(offset 0s)")).toBeInTheDocument();
     const posts = calls.filter((c) => c.method === "POST" && c.path === "/admin/clock").map((c) => c.body);
     expect(posts).toEqual([
-      { advance_seconds: 3600 },
-      { advance_seconds: 14400 },
-      { advance_seconds: 86400 },
-      { advance_seconds: 1296000 },
+      { advance_seconds: 3600, expected_offset_seconds: 0 },
+      { advance_seconds: 14400, expected_offset_seconds: 3600 },
+      { advance_seconds: 86400, expected_offset_seconds: 18000 },
+      { advance_seconds: 1296000, expected_offset_seconds: 104400 },
       { reset: true },
     ]);
   });
@@ -139,4 +139,67 @@ it("says the settings are not updated when the re-read after a preset fails", as
   await userEvent.click(await screen.findByRole("button", { name: "Payment times out after accepting" }));
   expect(await screen.findByText(/Couldn't update/)).toBeInTheDocument();
   expect(screen.getByRole("form", { name: "Chaos settings for payment" })).toBeInTheDocument();
+});
+
+describe("demo clock and sweep after a lost answer", () => {
+  const clockAt = (offset_seconds: number) => ({ now: "2026-10-27T10:00:00Z", offset_seconds });
+  function clock(post: (move: (to: number) => void) => { status?: number; body?: unknown }) {
+    let offset = 0;
+    return setup("hq_owner", {
+      "GET /admin/chaos": { body: chaos },
+      "GET /admin/clock": () => ({ body: clockAt(offset) }),
+      "POST /admin/clock": () => post((to) => (offset = to)),
+    });
+  }
+
+  it("moves once when the step arrived but its answer was lost", async () => {
+    const { calls } = clock((move) => {
+      move(3600);
+      return { status: 502 };
+    });
+    renderApp("/demo");
+    await userEvent.click(await screen.findByRole("button", { name: "+1h" }));
+    expect(await screen.findByText("(offset 3600s)")).toBeInTheDocument();
+    expect(calls.filter((c) => c.method === "POST")).toHaveLength(1);
+  });
+
+  it("shows where the clock is when someone else moved it first", async () => {
+    clock((move) => {
+      move(86400);
+      return { status: 409, body: { detail: "The clock has moved since you last looked." } };
+    });
+    renderApp("/demo");
+    await userEvent.click(await screen.findByRole("button", { name: "+1h" }));
+    expect(await screen.findByText("The clock has moved since you last looked.")).toBeInTheDocument();
+    expect(await screen.findByText("(offset 86400s)")).toBeInTheDocument();
+  });
+
+  it("does not claim a sweep finished without an answer", async () => {
+    setup("hq_owner", { "GET /admin/chaos": { body: chaos }, "POST /admin/sweep": { status: 502 } });
+    renderApp("/demo");
+    await userEvent.click(await screen.findByRole("button", { name: "Run sweeper" }));
+    expect(await screen.findByText(/can't say what the sweep did/)).toBeInTheDocument();
+    expect(screen.queryByTestId("sweep-result")).not.toBeInTheDocument();
+  });
+
+  it("clears a typed value on Reset even when nothing was saved before", async () => {
+    setup("hq_owner", { "GET /admin/chaos": { body: chaos }, "POST /admin/chaos": { body: chaos } });
+    renderApp("/demo");
+    const input = within(await screen.findByRole("form", { name: "Chaos settings for payment" })).getByLabelText("Timeout rate");
+    await userEvent.clear(input);
+    await userEvent.type(input, "0.5");
+    await userEvent.click(screen.getByRole("button", { name: "Reset payment" }));
+    await waitFor(() => expect(input).toHaveValue(0));
+  });
+
+  it("keeps what is typed for one provider when another one is saved", async () => {
+    setup("hq_owner", { "GET /admin/chaos": { body: chaos }, "POST /admin/chaos": { body: chaos } });
+    renderApp("/demo");
+    const input = within(await screen.findByRole("form", { name: "Chaos settings for vouchers" })).getByLabelText("Timeout rate");
+    await userEvent.clear(input);
+    await userEvent.type(input, "0.5");
+    await userEvent.click(screen.getByRole("button", { name: "Apply payment" }));
+    expect(await screen.findByText("Saved.")).toBeInTheDocument();
+    expect(input).toHaveValue(0.5);
+  });
 });

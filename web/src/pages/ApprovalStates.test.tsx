@@ -286,6 +286,20 @@ describe("no answer to a decision", () => {
     expect(posts()).toHaveLength(1);
   });
 
+  it("decided, and the server says by whom: names the saved decision", async () => {
+    const run = start({
+      "POST /approvals/p-1/decision": () => {
+        run.server.pending = [];
+        return lost();
+      },
+      "GET /approvals/p-1/decision": { body: { case_id: "c-1", decision: "rejected", mode: "human", decided_at: "2026-12-27T10:00:00Z", name: "Dev Shah", by_me: false } },
+    });
+    await sendApprove();
+    expect(await screen.findByText(/^Rejected by Dev Shah on /)).toBeInTheDocument();
+    expect(screen.getByText(/This is the decision that was saved/)).toBeInTheDocument();
+    expect(run.posts()).toHaveLength(1);
+  });
+
   it("replaced: links to the proposal that is waiting now", async () => {
     answered((s) => (s.pending = [{ ...proposal, proposal_id: "p-2" }]));
     await sendApprove();
@@ -314,6 +328,27 @@ describe("no answer to a decision", () => {
     await user.click(screen.getByRole("button", { name: "Check again" }));
     expect(await screen.findByText("This proposal has been decided.")).toBeInTheDocument();
     expect(posts()).toHaveLength(1);
+  });
+});
+
+describe("a proposal that is not waiting", () => {
+  it("says who decided it and links to the case", async () => {
+    seedSession();
+    mockFetch({
+      "GET /me": { body: makeMe("location_manager") },
+      "GET /approvals": { body: [] },
+      "GET /approvals/p-1/decision": { body: { case_id: "c-7", decision: "approved", mode: "auto", decided_at: "2026-12-27T10:00:00Z", name: null, by_me: false } },
+    });
+    renderApp("/approvals/p-1");
+    expect(await screen.findByText(/Approved automatically under your rules on/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open the case" })).toHaveAttribute("href", "/cases/c-7");
+  });
+
+  it("claims nothing when nobody decided or it is out of scope", async () => {
+    seedSession();
+    mockFetch({ "GET /me": { body: makeMe("location_manager") }, "GET /approvals": { body: [] } });
+    renderApp("/approvals/p-1");
+    expect(await screen.findByText(/may already have been decided, or it's outside your outlets/)).toBeInTheDocument();
   });
 });
 

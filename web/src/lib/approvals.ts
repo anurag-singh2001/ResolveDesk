@@ -1,6 +1,6 @@
 import { ApiError } from "../api/client";
 import { api } from "../api/endpoints";
-import type { PendingApproval } from "../api/types";
+import type { DecidedBy, PendingApproval } from "../api/types";
 import { CHECK_LABELS, durationLabel, isPassFailCheck } from "./approvalLabels";
 import { humanize } from "./format";
 import { formatPaise } from "./money";
@@ -39,11 +39,11 @@ export type Standing =
   | { state: "pending"; proposal: PendingApproval }
   /** Another proposal for the same case is waiting instead. */
   | { state: "replaced"; by: PendingApproval }
-  | { state: "decided" }
+  | { state: "decided"; by?: DecidedBy }
   /** Not waiting any more; the reads do not say why. */
   | { state: "closed" };
 
-/** Where a proposal stands, from two reads. It never says who acted, because neither read does.
+/** Where a proposal stands, read from the server. `by` is who decided, when that could be read.
  * Throws when that cannot be known: a read failed, or the list is full and ours is not in it. */
 export async function readStanding(proposal: Pick<PendingApproval, "proposal_id" | "case_id">): Promise<Standing> {
   const list = await api.approvals(LIST_LIMIT);
@@ -53,6 +53,8 @@ export async function readStanding(proposal: Pick<PendingApproval, "proposal_id"
   const by = list.find((p) => p.case_id === proposal.case_id);
   if (by) return { state: "replaced", by };
   // "Not waiting" is already certain here, so a failure to read more only means saying less.
+  const decided = await api.decision(proposal.proposal_id).catch(() => null);
+  if (decided) return { state: "decided", by: decided };
   const c = await api.caseStatus(proposal.case_id).catch(() => null);
   return c?.proposal_id === proposal.proposal_id && c.stage !== "awaiting_approval" ? { state: "decided" } : { state: "closed" };
 }

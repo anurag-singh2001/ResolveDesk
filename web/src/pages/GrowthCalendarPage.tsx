@@ -1,6 +1,7 @@
 import { api } from "../api/endpoints";
 import type { CalendarCampaign } from "../api/types";
-import { Alert, Badge, Card, EmptyState, ErrorState, Loading, PageHeader, tableClass, tableWrapClass, tdClass, thClass } from "../components/ui";
+import { Section, SkeletonRows } from "../components/states";
+import { Alert, Badge, EmptyState, PageHeader, ScrollRegion, tableClass, tdClass, thClass } from "../components/ui";
 import { humanize } from "../lib/format";
 import { formatPaise } from "../lib/money";
 import { useApi } from "../lib/useApi";
@@ -18,13 +19,13 @@ const STATUS_TONE: Record<string, Tone> = {
   expired: "muted",
 };
 const STATUS_BAR: Record<string, string> = {
-  pending_approval: "bg-yellow-600/70 dark:bg-yellow-400/70",
-  approved: "bg-sky-600/70 dark:bg-sky-400/70",
-  executing: "bg-sky-600/70 dark:bg-sky-400/70",
-  sent: "bg-green-600/70 dark:bg-green-400/70",
-  measured: "bg-purple-600/70 dark:bg-purple-400/70",
-  rejected: "bg-red-600/70 dark:bg-red-400/70",
-  expired: "bg-muted-foreground/50",
+  pending_approval: "bg-yellow-700 dark:bg-yellow-400",
+  approved: "bg-sky-700 dark:bg-sky-400",
+  executing: "bg-sky-700 dark:bg-sky-400",
+  sent: "bg-green-700 dark:bg-green-400",
+  measured: "bg-purple-700 dark:bg-purple-400",
+  rejected: "bg-red-700 dark:bg-red-400",
+  expired: "bg-muted-foreground",
 };
 const LEGEND = ["pending_approval", "approved", "sent", "measured", "rejected", "expired"];
 // Every send state, in the order a send moves through them. "sent" is not one of them.
@@ -48,13 +49,13 @@ function Bar({ c, lo, hi }: { c: CalendarCampaign; lo: number; hi: number }) {
   const right = pctOf(new Date(c.window_end).getTime(), lo, hi);
   return (
     <div className="relative h-3 w-full min-w-40 rounded bg-border/40" role="img" aria-label={`${humanize(c.status)}, ${day(c.start)} to ${day(c.window_end)}`}>
-      <div className={`absolute top-0 h-3 rounded ${STATUS_BAR[c.status] ?? "bg-muted-foreground/50"}`} style={{ left: `${left}%`, width: `${Math.max(right - left, 2)}%` }} />
+      <div className={`absolute top-0 h-3 rounded ${STATUS_BAR[c.status] ?? "bg-muted-foreground"}`} style={{ left: `${left}%`, width: `${Math.max(right - left, 2)}%` }} />
     </div>
   );
 }
 
 export function GrowthCalendarPage() {
-  const { data, error, loading, reload } = useApi(() => api.growthCalendar(), []);
+  const calendar = useApi(() => api.growthCalendar(), []);
 
   return (
     <div>
@@ -62,15 +63,15 @@ export function GrowthCalendarPage() {
         title="Campaign calendar"
         subtitle="Win-back campaigns in your scope across their measurement windows. Read-only: approve or reject on the Growth page."
       />
-      {loading ? (
-        <Loading label="Loading calendar…" />
-      ) : error || !data ? (
-        <ErrorState error={error} onRetry={reload} />
-      ) : data.campaigns.length === 0 ? (
-        <EmptyState title="No campaigns yet">Campaigns show here once a signal has been turned into a proposal.</EmptyState>
-      ) : (
-        <CalendarBody campaigns={data.campaigns} />
-      )}
+      <Section
+        state={calendar}
+        what="the campaign calendar"
+        skeleton={<SkeletonRows rows={4} rowClassName="h-20" label="Loading calendar…" />}
+        isEmpty={(d) => d.campaigns.length === 0}
+        empty={<EmptyState level={2} title="No campaigns yet">Campaigns show here once a signal has been turned into a proposal.</EmptyState>}
+      >
+        {(d) => <CalendarBody campaigns={d.campaigns} />}
+      </Section>
     </div>
   );
 }
@@ -94,27 +95,27 @@ function CalendarBody({ campaigns }: { campaigns: CalendarCampaign[] }) {
           </li>
         ))}
       </ul>
-      <Card>
-        <div className={tableWrapClass}>
+        <ScrollRegion label="Campaigns table">
           <table className={tableClass}>
+            <caption className="sr-only">Campaigns, their windows, sends and warnings</caption>
             <thead>
               <tr>
-                <th className={thClass}>Campaign</th>
-                <th className={thClass}>Status</th>
-                <th className={thClass}>Window</th>
-                <th className={thClass}>Audience</th>
-                <th className={thClass}>Budget</th>
-                <th className={thClass}>Sends</th>
-                <th className={thClass}>Warnings</th>
+                <th scope="col" className={thClass}>Campaign</th>
+                <th scope="col" className={thClass}>Status</th>
+                <th scope="col" className={thClass}>Window</th>
+                <th scope="col" className={thClass}>Audience</th>
+                <th scope="col" className={thClass}>Budget</th>
+                <th scope="col" className={thClass}>Sends</th>
+                <th scope="col" className={thClass}>Warnings</th>
               </tr>
             </thead>
             <tbody>
               {campaigns.map((c) => (
                 <tr key={c.id} data-testid="calendar-row">
-                  <td className={tdClass}>
+                  <th scope="row" className={`${tdClass} text-left font-normal`}>
                     <div className="font-medium">{c.location_name}</div>
                     <div className="text-xs text-muted-foreground">{c.brands.map((b) => b.name).join(", ") || "No brand"}</div>
-                  </td>
+                  </th>
                   <td className={tdClass}>
                     <Badge tone={STATUS_TONE[c.status] ?? "neutral"}>{humanize(c.status)}</Badge>
                   </td>
@@ -137,8 +138,7 @@ function CalendarBody({ campaigns }: { campaigns: CalendarCampaign[] }) {
               ))}
             </tbody>
           </table>
-        </div>
-      </Card>
+        </ScrollRegion>
     </div>
   );
 }

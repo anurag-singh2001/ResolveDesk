@@ -2,6 +2,13 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
+## 2026-12-27 · Sprint 27 owner modules, platform portal and final check (branch feature/S27-ui-screens, in progress)
+
+- **Change** — staff see who decided a proposal or campaign and when; a demo clock step states where it starts and a repeat is refused; Growth, calendar, brand signals, Privacy requests and Demo controls use the shared states, confirm steps and a read-only check after a lost answer. Affected: staff roles.
+- **Why** — a lost answer to a campaign or erasure decision looked like a failure, and "Review again" left Approve switched off.
+- **Verification** — see `docs/sprints/sprint-27.md`. No migration.
+- **Next** — integration tests on the test database, reviews, the final full check, then merge.
+
 ## 2026-12-27 · Sprint 26 staff and customer screens (branch feature/S26-ui-screens, in progress)
 
 - **Change** — request keys on customer reports, replies and PDF uploads with "did it arrive?" lookups; the saved choice is returned; erasure and retention clear customer message keys. Cases, case page, Dashboard, Segments, Orders, Report a problem, Policies, Privacy, export and Help use the shared states. Category saves on a button; propose, close, revoke and erase ask first. Affected: every role.

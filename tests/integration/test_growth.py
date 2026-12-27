@@ -511,6 +511,19 @@ def test_growth_api_end_to_end(api, app_engine, gt):
         assert early.status_code == 409  # window still open
         sent_at = datetime.fromisoformat(done["sent_at"])
         api.app.dependency_overrides[get_clock] = lambda: sent_at + timedelta(days=15)
+        people = {a["role"]: a for a in done["approvals"]}
+        assert people["hq_owner"]["by_me"] is True and people["hq_owner"]["name"]
+        assert all(a["name"] and a["decided_at"] for a in done["approvals"])
+        assert [a["by_me"] for a in done["approvals"]].count(True) == 1
+        hq_id = ctxs[hq].user_id
+        with tenant_session(tid, app_engine) as s:
+            s.get(User, hq_id).erased_at = datetime.now(UTC)
+        try:
+            after = api.get(f"/growth/campaigns/{cid}", headers=headers[other]).json()
+        finally:
+            with tenant_session(tid, app_engine) as s:
+                s.get(User, hq_id).erased_at = None
+        assert next(a for a in after["approvals"] if a["role"] == "hq_owner")["name"] is None
         final = api.post(f"/growth/campaigns/{cid}/verdict", headers=headers[hq])
         assert final.status_code == 200
         assert final.json()["playbook"]["verdict"] in {"worked", "did_not_work", "inconclusive"}

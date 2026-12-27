@@ -1,3 +1,4 @@
+import { decidedText } from "../lib/decided";
 import { Link } from "react-router-dom";
 import type { ProposalActionState } from "../lib/useProposalAction";
 import type { Standing } from "../lib/approvals";
@@ -9,17 +10,20 @@ const linkClass = "mt-2 inline-flex min-h-6 items-center font-medium underline u
 /** What is known after a request got no answer and the proposal is not waiting any more. The reads
  * do not say whose request was saved, so neither does this. */
 export function StandingNotice({ standing, caseId }: { standing: Exclude<Standing, { state: "pending" }>; caseId: string }) {
+  const by = standing.state === "decided" ? standing.by : undefined;
   return (
     <Alert tone="info">
       <p className="font-medium">
         {standing.state === "decided"
-          ? "This proposal has been decided."
+          ? by ? decidedText(by) : "This proposal has been decided."
           : standing.state === "replaced"
             ? "This proposal is no longer waiting. Another one for the same case is."
             : "This proposal is no longer waiting."}
       </p>
       <p className="mt-1">
-        We got no answer to your request, so we can't tell whether it was the one that was saved. The case shows what happens next.
+        {by
+          ? "We got no answer to your request. This is the decision that was saved. The case shows what happens next."
+          : "We got no answer to your request, so we can't tell whether it was the one that was saved. The case shows what happens next."}
       </p>
       {standing.state === "replaced" && (
         <Link to={`/approvals/${standing.by.proposal_id}`} className={`${linkClass} mr-4`}>

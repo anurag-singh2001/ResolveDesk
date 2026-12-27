@@ -136,6 +136,9 @@ It also has an **Order** card (items ordered vs received, total, times, outlet, 
 refunds confirmed, vouchers issued, median time to decision and repeat-customer rate (**-** means
 no data). If **Growth** is in your menu you can propose a win-back campaign for a flagged outlet
 and approve it, but sending also needs a second, different approver and an HQ owner's approval.
+**Approve** and **Reject** ask you to confirm, and the campaign names who has decided so far.
+
+**Who decided.** Once a proposal is decided, its case and its approval page show who approved or rejected it and when, or that your rules approved it automatically. Only staff who can see the case see this.
 
 ## Channels
 

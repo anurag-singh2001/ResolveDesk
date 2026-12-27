@@ -3,10 +3,12 @@ import { Link } from "react-router-dom";
 import { developerMode } from "../lib/developerMode";
 import { useClientMode } from "../lib/clientMode";
 import { api } from "../api/endpoints";
-import { errorMessage } from "../api/client";
+import { ApiError, errorMessage } from "../api/client";
 import type { ChaosSettings, ClockState, SweepReport } from "../api/types";
 import { Alert, Button, Card, ErrorState, Field, Loading, PageHeader, inputClass } from "../components/ui";
-import { Updating } from "../components/states";
+import { ActionNote } from "../components/ActionNote";
+import { SkeletonCard, Updating } from "../components/states";
+import { useAction } from "../lib/useAction";
 import { useApi } from "../lib/useApi";
 import { PartnerWebhooksCard } from "./PartnerWebhooksCard";
 
@@ -34,29 +36,53 @@ const PRESETS: Array<{ label: string; service: string; settings: Partial<ChaosSe
   { label: "Messaging fails", service: "messaging", settings: { error_rate: 1 } },
 ];
 
+const RATES = ["timeout_rate", "accept_then_timeout_rate", "transient_error_rate", "error_rate", "delay_ms"] as const;
+
+/** Saving a service's settings. They replace the old ones, so sending the same again changes nothing. */
+function useChaos(onSaved: () => Promise<void>) {
+  const action = useAction<[string, Partial<ChaosSettings>], string>({
+    run: async (service, settings) => {
+      await api.setChaos(service, settings);
+      return service;
+    },
+    check: async (service, settings) => {
+      const now = (await api.chaos())[service];
+      return now && RATES.every((k) => now[k] === (settings[k] ?? 0)) ? { outcome: "done", result: service } : { outcome: "not_done" };
+    },
+    guarded: true,
+  });
+  // Goes up after each save, also one that changed nothing: the fields then show the saved values.
+  const [saves, setSaves] = useState(0);
+  const reread = async () => {
+    await onSaved();
+    setSaves((n) => n + 1);
+  };
+  const save = async (service: string, settings: Partial<ChaosSettings>) => {
+    action.reset();
+    await action.start(service, settings);
+    await reread();
+  };
+  const recheck = async () => {
+    await action.recheck();
+    await reread();
+  };
+  return { action, save, recheck, saves };
+}
+
 function ServiceCard({ service, current, onSaved }: { service: string; current: ChaosSettings; onSaved: () => Promise<void> }) {
   const [draft, setDraft] = useState<Draft>(toDraft(current));
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<unknown>(null);
-  useEffect(() => setDraft(toDraft(current)), [current]);
-
-  async function save(settings: Partial<ChaosSettings>) {
-    setBusy(true);
-    setError(null);
-    try {
-      await api.setChaos(service, settings);
-      await onSaved();
-    } catch (err) {
-      setError(err);
-    } finally {
-      setBusy(false);
-    }
-  }
+  const { action, save, recheck, saves } = useChaos(onSaved);
+  const { busy, status } = action;
+  const [resetting, setResetting] = useState(false);
+  // By value: another card's save re-reads every service, and must not undo what is typed here.
+  const saved = JSON.stringify(toDraft(current));
+  useEffect(() => setDraft(JSON.parse(saved) as Draft), [saved, saves]);
 
   const set = (k: keyof Draft) => (e: React.ChangeEvent<HTMLInputElement>) => setDraft({ ...draft, [k]: e.target.value });
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    void save({
+    setResetting(false);
+    void save(service, {
       timeout_rate: Number(draft.timeout_rate),
       accept_then_timeout_rate: Number(draft.accept_then_timeout_rate),
       transient_error_rate: Number(draft.transient_error_rate),
@@ -82,18 +108,37 @@ function ServiceCard({ service, current, onSaved }: { service: string; current: 
             <input id={`${service}-delay_ms`} type="number" min={0} max={30000} step={100} value={draft.delay_ms} onChange={set("delay_ms")} className={inputClass} />
           </Field>
         </div>
-        {error != null && (
-          <div className="mt-3">
-            <Alert>{errorMessage(error)}</Alert>
-          </div>
-        )}
-        <div className="mt-4 flex gap-2">
-          <Button type="submit" variant="soft" loading={busy} aria-label={`Apply ${service}`}>
-            Apply
-          </Button>
-          <Button type="button" variant="outline" disabled={busy} aria-label={`Reset ${service}`} onClick={() => void save({})}>
-            Reset
-          </Button>
+        <div className="mt-3 empty:hidden">
+          <ActionNote action={action} />
+        </div>
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          {status === "unknown" ? (
+            <Button type="button" variant="outline" aria-label={`Check ${service} again`} onClick={() => void recheck()}>
+              Check again
+            </Button>
+          ) : (
+            <>
+              <Button type="submit" variant="soft" disabled={busy && resetting} loading={busy && !resetting} aria-label={`Apply ${service}`}>
+                Apply
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy && !resetting}
+                loading={busy && resetting}
+                aria-label={`Reset ${service}`}
+                onClick={() => {
+                  setResetting(true);
+                  void save(service, {});
+                }}
+              >
+                Reset
+              </Button>
+            </>
+          )}
+          <span role="status" className="text-sm text-muted-foreground">
+            {status === "succeeded" ? "Saved." : ""}
+          </span>
         </div>
       </form>
     </Card>
@@ -118,24 +163,44 @@ const CLOCK_STEPS = [
   ["+15 days", 15 * 86400],
 ] as const;
 
+const CLOCK_MAX = 60 * 86400; // the server stops there
+
+type ClockMove = { label: string; seconds: number | null; from: number }; // null: reset
+
 function ClockCard() {
   const { data, error, loading, reload } = useApi(() => api.clock(), []);
   const [state, setState] = useState<ClockState | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [actionError, setActionError] = useState<unknown>(null);
   const shown = state ?? data;
-
-  async function move(call: () => Promise<ClockState>) {
-    setBusy(true);
-    setActionError(null);
-    try {
-      setState(await call());
-    } catch (err) {
-      setActionError(err);
-    } finally {
-      setBusy(false);
+  const move = useAction<[ClockMove], ClockState>({
+    run: (m) => (m.seconds === null ? api.resetClock() : api.advanceClock(m.seconds, m.from)),
+    check: async (m) => {
+      const now = await api.clock();
+      setState(now);
+      const want = m.seconds === null ? 0 : Math.min(m.from + m.seconds, CLOCK_MAX);
+      if (now.offset_seconds === want) return { outcome: "done", result: now };
+      if (now.offset_seconds === m.from) return { outcome: "not_done" };
+      return { outcome: "refused", error: new ApiError(409, "The clock has moved since you last looked.") };
+    },
+    guarded: true, // each step says where the clock was; the server refuses a repeat
+  });
+  const { status, result } = move;
+  const [pressed, setPressed] = useState("");
+  const [oldTime, setOldTime] = useState(false);
+  useEffect(() => {
+    if (status === "succeeded" && result) {
+      setState(result);
+      setOldTime(false);
     }
-  }
+    // Someone else moved it: show where it is now.
+    if (status === "refused") api.clock().then((now) => (setState(now), setOldTime(false)), () => setOldTime(true));
+  }, [status, result]);
+  const locked = status === "unknown";
+  const go = (label: string, seconds: number | null) => {
+    if (!shown) return;
+    setPressed(label);
+    move.reset();
+    void move.start({ label, seconds, from: shown.offset_seconds });
+  };
 
   return (
     <Card className="p-4">
@@ -163,21 +228,25 @@ function ClockCard() {
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             {CLOCK_STEPS.map(([label, secs]) => (
-              <Button key={label} variant="outline" disabled={busy} onClick={() => void move(() => api.advanceClock(secs))}>
+              <Button key={label} variant="outline" disabled={(move.busy && pressed !== label) || locked} loading={move.busy && pressed === label} busyLabel="Moving…" onClick={() => go(label, secs)}>
                 {label}
               </Button>
             ))}
-            <Button variant="outline" disabled={busy} onClick={() => void move(() => api.resetClock())}>
+            <Button variant="outline" disabled={(move.busy && pressed !== "reset") || locked} loading={move.busy && pressed === "reset"} busyLabel="Resetting…" onClick={() => go("reset", null)}>
               Reset clock
             </Button>
           </div>
         </>
       )}
-      {actionError != null && (
-        <div className="mt-3">
-          <Alert>{errorMessage(actionError)}</Alert>
-        </div>
-      )}
+      <div className="mt-3 space-y-2 empty:hidden">
+        <ActionNote action={move} />
+        {status === "unknown" && (
+          <Button variant="outline" onClick={() => void move.recheck()}>
+            Check the clock again
+          </Button>
+        )}
+        {oldTime && <Alert tone="warning">We couldn't read the clock, so the time above may be old.</Alert>}
+      </div>
     </Card>
   );
 }
@@ -185,39 +254,25 @@ function ClockCard() {
 export function DevPage() {
   const clientMode = useClientMode();
   const { data, error, loading, refreshing, refreshError, reload } = useApi(() => api.chaos(), []);
-  const [sweeping, setSweeping] = useState(false);
-  const [report, setReport] = useState<SweepReport | null>(null);
-  const [sweepError, setSweepError] = useState<unknown>(null);
-
-  async function runSweep() {
-    setSweeping(true);
-    setSweepError(null);
-    setReport(null);
-    try {
-      setReport(await api.sweep());
-    } catch (err) {
-      setSweepError(err);
-    } finally {
-      setSweeping(false);
-    }
-  }
-
-  async function preset(service: string, settings: Partial<ChaosSettings>) {
-    try {
-      setSweepError(null);
-      await api.setChaos(service, settings);
-      await reload();
-    } catch (err) {
-      setSweepError(err);
-    }
-  }
+  const presets = useChaos(reload);
+  const [pressed, setPressed] = useState("");
+  // "lost": no answer came, and nothing here can say what the sweep did.
+  const sweep = useAction<[], SweepReport | "lost">({
+    run: () => api.sweep(),
+    check: async () => ({ outcome: "done", result: "lost" }),
+  });
+  const report = sweep.result;
 
   return (
     <>
       <PageHeader title="Demo controls" subtitle="For demos only. Break the pretend providers on purpose and watch the system recover. Each control says what it changes. Affects your business only." />
       {developerMode && !clientMode && <Link className="mb-4 inline-block text-sm underline underline-offset-4" to="/docs">Developer docs</Link>}
       {loading ? (
-        <Loading label="Loading demo controls…" />
+        <div className="space-y-6">
+          <SkeletonCard lines={2} className="min-h-36" label="Loading demo controls…" />
+          <SkeletonCard lines={5} className="min-h-72" />
+          <SkeletonCard lines={5} className="min-h-72" />
+        </div>
       ) : error ? (
         <ErrorState error={error} onRetry={reload} />
       ) : (
@@ -230,11 +285,31 @@ export function DevPage() {
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
               {PRESETS.filter((p) => data && p.service in data).map((p) => (
-                <Button key={p.label} variant="outline" onClick={() => void preset(p.service, p.settings)}>
+                <Button
+                  key={p.label}
+                  variant="outline"
+                  loading={presets.action.busy && pressed === p.label}
+                  disabled={(presets.action.busy && pressed !== p.label) || presets.action.status === "unknown"}
+                  onClick={() => {
+                    setPressed(p.label);
+                    void presets.save(p.service, p.settings);
+                  }}
+                >
                   {p.label}
                 </Button>
               ))}
             </div>
+            <div className="mt-3 space-y-2 empty:hidden">
+              <ActionNote action={presets.action} />
+              {presets.action.status === "unknown" && (
+                <Button variant="outline" onClick={() => void presets.recheck()}>
+                  Check again
+                </Button>
+              )}
+            </div>
+            <span role="status" className="text-sm text-muted-foreground">
+              {presets.action.status === "succeeded" ? `Saved for ${presets.action.result}.` : ""}
+            </span>
           </Card>
 
           {Object.entries(data ?? {}).map(([service, current]) => (
@@ -248,13 +323,24 @@ export function DevPage() {
               It can complete pending refunds and vouchers and send the messages that go with them. Safe to run any time.
             </p>
             <div className="mt-3">
-              <Button onClick={() => void runSweep()} loading={sweeping}>
+              <Button
+                loading={sweep.busy}
+                busyLabel="Sweeping…"
+                onClick={() => {
+                  sweep.reset();
+                  void sweep.start();
+                }}
+              >
                 Run sweeper
               </Button>
             </div>
             <div className="mt-3">
-              {report && <SweepResult r={report} />}
-              {sweepError != null && <Alert>{errorMessage(sweepError)}</Alert>}
+              <ActionNote action={sweep} />
+              {report === "lost" ? (
+                <Alert tone="warning">We got no answer, so we can't say what the sweep did. It may still be running. It is safe to run again.</Alert>
+              ) : (
+                report && <SweepResult r={report} />
+              )}
             </div>
           </Card>
 

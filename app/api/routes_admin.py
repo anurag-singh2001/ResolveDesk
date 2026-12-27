@@ -15,6 +15,7 @@ from sqlalchemy import Engine
 from app.api.deps import (
     _UNAUTHORIZED,
     MAX_CLOCK_OFFSET,
+    ClockMoved,
     _bearer,
     advance_clock,
     clock_offset,
@@ -102,6 +103,8 @@ def post_sweep(
 class ClockIn(BaseModel):
     advance_seconds: int | None = Field(None, ge=1, le=int(MAX_CLOCK_OFFSET.total_seconds()))
     reset: bool = False
+    # The offset the caller saw. Steps add up, so a repeat with the old offset is refused.
+    expected_offset_seconds: int | None = Field(None, ge=0)
 
 
 def _clock_state(now: datetime) -> dict:
@@ -126,5 +129,14 @@ def post_sim_clock(body: ClockIn, ctx: TenantContext = Depends(_hq_only)) -> dic
     if body.reset:
         reset_clock()
     else:
-        advance_clock(timedelta(seconds=body.advance_seconds))
+        seen = body.expected_offset_seconds
+        try:
+            advance_clock(
+                timedelta(seconds=body.advance_seconds),
+                expected=None if seen is None else timedelta(seconds=seen),
+            )
+        except ClockMoved:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT, "The clock has moved since you last looked."
+            ) from None
     return _clock_state(get_clock())

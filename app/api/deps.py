@@ -35,11 +35,18 @@ def clock_offset() -> timedelta:
         return _clock_offset
 
 
-def advance_clock(by: timedelta) -> timedelta:
+class ClockMoved(Exception):
+    """The clock is not where the caller last saw it."""
+
+
+def advance_clock(by: timedelta, expected: timedelta | None = None) -> timedelta:
     """Move the simulated clock forward, capped at MAX_CLOCK_OFFSET and never below zero, so
-    simulated time can never be earlier than real time. Returns the new offset."""
+    simulated time can never be earlier than real time. Returns the new offset. With `expected`,
+    move only from that offset, so a repeated step cannot move the clock twice."""
     global _clock_offset
     with _clock_lock:
+        if expected is not None and _clock_offset != expected:
+            raise ClockMoved
         _clock_offset = min(max(_clock_offset + by, timedelta(0)), MAX_CLOCK_OFFSET)
         return _clock_offset
 

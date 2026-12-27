@@ -43,6 +43,15 @@ def test_advance_then_reset(api, seeded, tenant):
     assert deps.get_clock() < datetime.now(UTC) + timedelta(seconds=5)
 
 
+def test_a_repeated_step_moves_the_clock_once(api, seeded, tenant):
+    h = _hq(api, seeded, tenant)
+    step = {"advance_seconds": 3600, "expected_offset_seconds": 0}
+    assert api.post("/admin/clock", headers=h, json=step).json()["offset_seconds"] == 3600
+    again = api.post("/admin/clock", headers=h, json=step)
+    assert again.status_code == 409
+    assert api.get("/admin/clock", headers=h).json()["offset_seconds"] == 3600
+
+
 def test_offset_is_bounded_and_never_goes_backwards(api, seeded, tenant):
     h = _hq(api, seeded, tenant)
     cap = int(deps.MAX_CLOCK_OFFSET.total_seconds())
