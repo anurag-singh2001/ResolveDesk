@@ -5,7 +5,7 @@ import { ApiError } from "../api/client";
 import { api } from "../api/endpoints";
 import { busyWords } from "../components/ActionNote";
 import { Skeleton, SkeletonCard, SkeletonGroup } from "../components/states";
-import { Alert, Button, Card, ErrorState, Field, PageHeader, inputClass, useInvalidFocus } from "../components/ui";
+import { Alert, Button, Card, ErrorState, PageError, Field, PageHeader, inputClass, useInvalidFocus } from "../components/ui";
 import { RemedyChoice } from "../components/RemedyChoice";
 import { categoryLabel } from "../lib/format";
 import { formatPaise } from "../lib/money";
@@ -72,8 +72,8 @@ export function ReportProblemPage() {
       </SkeletonGroup>
     );
   }
-  if (order.error || !order.data) return <ErrorState error={order.error} onRetry={order.reload} />;
-  if (cats.error || !cats.data) return <ErrorState error={cats.error} onRetry={cats.reload} />;
+  if (order.error || !order.data) return <PageError error={order.error} what="this order" onRetry={order.reload} />;
+  if (cats.error || !cats.data) return <PageError error={cats.error} what="the form" onRetry={cats.reload} />;
   const o = order.data;
   const { categories, free_text } = cats.data;
 

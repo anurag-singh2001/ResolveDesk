@@ -70,7 +70,7 @@ export function LoginPage() {
   const businessName = (slug: string) => businesses?.find((b) => b.slug === slug)?.name ?? slug;
 
   return (
-    <div className="flex min-h-screen flex-col bg-background lg:flex-row">
+    <main className="flex min-h-screen flex-col bg-background lg:flex-row">
       <div className="flex flex-1 items-center justify-center px-4 py-10 sm:px-6">
         <div className="w-full max-w-sm">
           <Logo />
@@ -149,6 +149,6 @@ export function LoginPage() {
           </div>
         </aside>
       )}
-    </div>
+    </main>
   );
 }

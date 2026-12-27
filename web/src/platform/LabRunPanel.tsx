@@ -144,6 +144,7 @@ export function LabRunPanel({ tenant, ids, scratch }: { tenant: string; ids: str
   }, [status, result, error, starting.message, reload]);
   // "Run" is off while a run is going, so it cannot take the focus back from the confirm step.
   useFocusWhenLost(outcome, asking === null);
+  useFocusWhenLost(outcome, status === "succeeded"); // "Check again" found it
 
   // What a later read says about a request that is still unanswered, also after coming back here.
   const waiting = sent !== null && !preparing && (status === "idle" || unclear);

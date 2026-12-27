@@ -9,10 +9,11 @@ import { Section, SkeletonCard } from "../components/states";
 import { Alert, Badge, Button, Card, Dl, EmptyState, ErrorState, PageHeader } from "../components/ui";
 import { formatDateTime, humanize } from "../lib/format";
 import { formatPaise } from "../lib/money";
+import { roleLabel } from "../lib/roles";
 import { hashTargetClass, useHashTarget } from "../lib/useHashTarget";
 import { useAction } from "../lib/useAction";
 import { useApi } from "../lib/useApi";
-import { useFocusWhenLost } from "../lib/useFocusWhenLost";
+import { useFocusWhenLost, useKeepFocus } from "../lib/useFocusWhenLost";
 import { useAuth } from "../auth/session";
 import { ManualSpendPanel } from "./ManualSpendPanel";
 import { RoiPanel } from "./RoiPanel";
@@ -27,7 +28,8 @@ export function pct(bp: number): string {
 /** The server's own words for a refusal, e.g. why this approver can't count (a 403 included). */
 function refusal(action: { status: string; error: unknown }): string | null {
   const { error } = action;
-  return action.status === "refused" && error instanceof ApiError && typeof error.detail === "string" ? error.detail : null;
+  if (action.status !== "refused" || !(error instanceof ApiError) || typeof error.detail !== "string") return null;
+  return `${error.detail.charAt(0).toUpperCase()}${error.detail.slice(1).replace(/\.$/, "")}.`;
 }
 
 type CampaignDecision = "approved" | "rejected";
@@ -35,7 +37,7 @@ type CampaignDecision = "approved" | "rejected";
 /** Who approved or rejected so far. Roles stay visible: one approval must come from an HQ owner. */
 function person(a: CampaignApproval): string {
   const who = a.by_me ? "You" : a.name;
-  return who ? `${who} (${humanize(a.role)})` : humanize(a.role);
+  return who ? `${who} (${roleLabel(a.role)})` : roleLabel(a.role);
 }
 
 function Decide({ campaign, onAnswer, onStale }: { campaign: Campaign; onAnswer: (c: Campaign) => void; onStale: () => void }) {
@@ -52,6 +54,7 @@ function Decide({ campaign, onAnswer, onStale }: { campaign: Campaign; onAnswer:
     guarded: true, // the server keeps one decision per person and campaign
   });
   const { status, result } = decide;
+  useKeepFocus(box, decide.busy);
   useEffect(() => {
     if (status === "succeeded" && result) onAnswer(result);
     if (status === "refused") onStale();
@@ -89,7 +92,6 @@ function Decide({ campaign, onAnswer, onStale }: { campaign: Campaign; onAnswer:
                   decide.reset();
                   void decide.start(asking).then(() => setAsking(null));
                 }}
-                returnFocusRef={box}
               >
                 {asking === "approved"
                   ? `The offer goes to ${campaign.treatment_n} customers, up to ${formatPaise(campaign.budget_paise)} in total, as soon as the last approval needed is in. You cannot take your approval back.`
@@ -250,6 +252,8 @@ function SignalCard({ signal, location }: { signal: GrowthSignal; location: stri
     if (made) setCampaignId(made);
   }, [made]);
   useFocusWhenLost(box, campaignId !== null);
+  const proposing = useRef<HTMLDivElement>(null);
+  useKeepFocus(proposing, propose.busy);
   const findings = signal.diagnosis.findings ?? [];
   const hypotheses = signal.diagnosis.hypotheses ?? [];
 
@@ -260,7 +264,7 @@ function SignalCard({ signal, location }: { signal: GrowthSignal; location: stri
           <h2 className="font-montserrat text-sm font-semibold text-foreground">{location}: repeat customers down</h2>
           <p className="mt-0.5 text-sm text-muted-foreground">
             {pct(signal.baseline_bp)} before ({signal.baseline_n} orders), {pct(signal.recent_bp)} now ({signal.recent_n} orders),
-            down {pct(signal.drop_bp)} points.
+            down {pct(signal.drop_bp).replace("%", "")} points.
           </p>
         </div>
         <Badge>{humanize(signal.status)}</Badge>
@@ -287,7 +291,7 @@ function SignalCard({ signal, location }: { signal: GrowthSignal; location: stri
           <CampaignPanel signalId={signal.id} campaignId={campaignId} location={location} />
         </div>
       ) : (
-        <div className="mt-4 space-y-3">
+        <div ref={proposing} tabIndex={-1} className="mt-4 space-y-3">
           <ActionNote action={propose} text={refusal(propose)} />
           <Button
             variant="soft"
@@ -355,8 +359,10 @@ export function GrowthPage() {
           ) : undefined
         }
       />
-      <div role="status" className="empty:hidden">
-        {status === "succeeded" && !result?.lost && <p className="mb-4 text-sm text-muted-foreground">Signals are up to date.</p>}
+      <div className="empty:hidden">
+        <p role="status" className={status === "succeeded" && !result?.lost ? "mb-4 text-sm text-muted-foreground" : "sr-only"}>
+          {status === "succeeded" && !result?.lost ? "Signals are up to date." : ""}
+        </p>
         {status === "succeeded" && result?.lost && (
           <div className="mb-4">
             <Alert tone="warning">We got no answer to the refresh. This is what is saved now. You can refresh again.</Alert>

@@ -1,13 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { developerMode } from "../lib/developerMode";
 import { useClientMode } from "../lib/clientMode";
 import { api } from "../api/endpoints";
-import { ApiError, errorMessage } from "../api/client";
+import { ApiError } from "../api/client";
 import type { ChaosSettings, ClockState, SweepReport } from "../api/types";
 import { Alert, Button, Card, ErrorState, Field, Loading, PageHeader, inputClass } from "../components/ui";
 import { ActionNote } from "../components/ActionNote";
 import { SkeletonCard, Updating } from "../components/states";
+import { useKeepFocus } from "../lib/useFocusWhenLost";
 import { useAction } from "../lib/useAction";
 import { useApi } from "../lib/useApi";
 import { PartnerWebhooksCard } from "./PartnerWebhooksCard";
@@ -60,18 +61,21 @@ function useChaos(onSaved: () => Promise<void>) {
   const save = async (service: string, settings: Partial<ChaosSettings>) => {
     action.reset();
     await action.start(service, settings);
-    await reread();
   };
-  const recheck = async () => {
-    await action.recheck();
-    await reread();
-  };
-  return { action, save, recheck, saves };
+  // Only once it is saved: until then the fields keep what was typed.
+  const { status } = action;
+  useEffect(() => {
+    if (status === "succeeded") void reread();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status]);
+  return { action, save, saves };
 }
 
 function ServiceCard({ service, current, onSaved }: { service: string; current: ChaosSettings; onSaved: () => Promise<void> }) {
   const [draft, setDraft] = useState<Draft>(toDraft(current));
-  const { action, save, recheck, saves } = useChaos(onSaved);
+  const { action, save, saves } = useChaos(onSaved);
+  const box = useRef<HTMLDivElement>(null);
+  useKeepFocus(box, action.busy);
   const { busy, status } = action;
   const [resetting, setResetting] = useState(false);
   // By value: another card's save re-reads every service, and must not undo what is typed here.
@@ -111,9 +115,9 @@ function ServiceCard({ service, current, onSaved }: { service: string; current: 
         <div className="mt-3 empty:hidden">
           <ActionNote action={action} />
         </div>
-        <div className="mt-4 flex flex-wrap items-center gap-2">
+        <div ref={box} tabIndex={-1} className="mt-4 flex flex-wrap items-center gap-2">
           {status === "unknown" ? (
-            <Button type="button" variant="outline" aria-label={`Check ${service} again`} onClick={() => void recheck()}>
+            <Button type="button" variant="outline" aria-label={`Check ${service} again`} onClick={() => void action.recheck()}>
               Check again
             </Button>
           ) : (
@@ -195,6 +199,8 @@ function ClockCard() {
     if (status === "refused") api.clock().then((now) => (setState(now), setOldTime(false)), () => setOldTime(true));
   }, [status, result]);
   const locked = status === "unknown";
+  const box = useRef<HTMLDivElement>(null);
+  useKeepFocus(box, move.busy);
   const go = (label: string, seconds: number | null) => {
     if (!shown) return;
     setPressed(label);
@@ -213,10 +219,7 @@ function ClockCard() {
         <Loading label="Loading clock…" />
       ) : error != null && shown == null ? (
         <div className="mt-3">
-          <Alert>{errorMessage(error)}</Alert>
-          <Button className="mt-2" variant="outline" onClick={reload}>
-            Retry
-          </Button>
+          <ErrorState title="We couldn't read the clock." error={error} onRetry={reload} />
         </div>
       ) : (
         <>
@@ -226,6 +229,7 @@ function ClockCard() {
               (offset {shown?.offset_seconds ?? 0}s)
             </span>
           </p>
+          <div ref={box} tabIndex={-1}>
           <div className="mt-3 flex flex-wrap gap-2">
             {CLOCK_STEPS.map(([label, secs]) => (
               <Button key={label} variant="outline" disabled={(move.busy && pressed !== label) || locked} loading={move.busy && pressed === label} busyLabel="Moving…" onClick={() => go(label, secs)}>
@@ -236,8 +240,6 @@ function ClockCard() {
               Reset clock
             </Button>
           </div>
-        </>
-      )}
       <div className="mt-3 space-y-2 empty:hidden">
         <ActionNote action={move} />
         {status === "unknown" && (
@@ -247,6 +249,9 @@ function ClockCard() {
         )}
         {oldTime && <Alert tone="warning">We couldn't read the clock, so the time above may be old.</Alert>}
       </div>
+          </div>
+        </>
+      )}
     </Card>
   );
 }
@@ -255,6 +260,8 @@ export function DevPage() {
   const clientMode = useClientMode();
   const { data, error, loading, refreshing, refreshError, reload } = useApi(() => api.chaos(), []);
   const presets = useChaos(reload);
+  const presetBox = useRef<HTMLDivElement>(null);
+  useKeepFocus(presetBox, presets.action.busy);
   const [pressed, setPressed] = useState("");
   // "lost": no answer came, and nothing here can say what the sweep did.
   const sweep = useAction<[], SweepReport | "lost">({
@@ -265,7 +272,7 @@ export function DevPage() {
 
   return (
     <>
-      <PageHeader title="Demo controls" subtitle="For demos only. Break the pretend providers on purpose and watch the system recover. Each control says what it changes. Affects your business only." />
+      <PageHeader title="Demo controls" subtitle="For demos only. Break the pretend providers on purpose and watch the system recover. Each control says what it changes. Affects your business only, except the clock, which every business on this server shares." />
       {developerMode && !clientMode && <Link className="mb-4 inline-block text-sm underline underline-offset-4" to="/docs">Developer docs</Link>}
       {loading ? (
         <div className="space-y-6">
@@ -283,6 +290,7 @@ export function DevPage() {
             <p className="mt-1 text-sm text-muted-foreground">
               Makes a pretend provider fail in one chosen way. Changes the mock providers only; no real money or message moves.
             </p>
+            <div ref={presetBox} tabIndex={-1}>
             <div className="mt-3 flex flex-wrap gap-2">
               {PRESETS.filter((p) => data && p.service in data).map((p) => (
                 <Button
@@ -302,10 +310,11 @@ export function DevPage() {
             <div className="mt-3 space-y-2 empty:hidden">
               <ActionNote action={presets.action} />
               {presets.action.status === "unknown" && (
-                <Button variant="outline" onClick={() => void presets.recheck()}>
+                <Button variant="outline" onClick={() => void presets.action.recheck()}>
                   Check again
                 </Button>
               )}
+            </div>
             </div>
             <span role="status" className="text-sm text-muted-foreground">
               {presets.action.status === "succeeded" ? `Saved for ${presets.action.result}.` : ""}

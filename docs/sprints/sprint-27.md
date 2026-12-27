@@ -26,3 +26,10 @@ Branch: `feature/S27-ui-screens`, from the end of Sprint 26. Rules and "closes o
 - **Safety review of the scenario lab and Channels:** no path to a second paid run without a new confirmation. Three must-fix findings, all fixed: unsaved scenario text stayed after sign-out; a repeated channel request read as saved although the server keeps the first; a new scenario could overwrite a file while the list had not loaded. A new test also found that following the lab link again lost unsaved text; fixed.
 - **Open, needs the owner:** the server cannot recognise a repeated paid lab run. It needs a request key, stored in the database. Not built, because it was not among the approved server changes.
 - Web tests: 810 run, 809 passed; the one failure was the lost text above. The platform and Channels tests pass after the fix (110).
+- **S27.6 final check, 27 December.** The ui-reviewer checked every screen in the main demo roles of both businesses, and the platform portal with a fake session. First result: fail, with four must-fix findings and no false claim or automatic resend. Fixed and rechecked in Chrome with every write answered inside the page:
+  - Customer header scrolled sideways at 640 to 650 px. The recheck also found 405 px. No overflow now at the widths measured from 320 to 1024 px.
+  - Focus was lost in Privacy requests, "Run the AI again" and Demo controls. One shared hook (`useKeepFocus`) now keeps it on the next control after Cancel, a lost answer, a check or a refusal.
+  - Demo controls dropped typed values after a lost answer. They stay until the save is confirmed.
+- The smaller findings are fixed too: heading on a missing case or order, linked errors in the spend form, a failed "who decided" read, link heights, sign-in landmark and wording.
+- Web tests after the fixes: 812 passed. Type check clean.
+- **Not checked:** a screen reader, a real phone, Hindi text, printing, a real platform sign-in, and Growth with a real signal (the demo data has none).

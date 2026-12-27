@@ -61,8 +61,19 @@ function approvedText(action: string, execution: string): string {
 
 /** For a proposal that is not waiting: who decided it, if someone has and this person may see it. */
 function WhoDecided({ proposalId }: { proposalId: string }) {
-  const { data, loading } = useApi(() => api.decision(proposalId), [proposalId]);
-  if (loading) return <>Checking who decided…</>;
+  const { data, loading, error, reload } = useApi(() => api.decision(proposalId), [proposalId]);
+  const [retrying, retry] = useRetry(reload);
+  if (loading || retrying) return <>Checking who decided…</>;
+  if (error && !(error instanceof ApiError && error.status === 404)) {
+    return (
+      <>
+        We couldn't check who decided.{" "}
+        <button type="button" onClick={retry} className={linkClass}>
+          Try again
+        </button>
+      </>
+    );
+  }
   if (!data) return <>It may already have been decided, or it's outside your outlets.</>;
   return (
     <>

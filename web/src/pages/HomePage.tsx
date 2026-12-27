@@ -72,7 +72,7 @@ function NeedsYou({ data }: { data: HomeResponse["needs_you"] }) {
       <ul className="divide-y divide-border" aria-label="Most urgent first">
         {data.items.map((item) => (
           <li key={`${item.kind}-${item.id}`} className="py-2.5 first:pt-0 last:pb-0" data-testid="needs-item" data-kind={item.kind}>
-            <Link to={needsLink(item)} className="block min-w-0 rounded-md text-sm font-medium text-foreground underline-offset-2 hover:underline">
+            <Link to={needsLink(item)} className="flex min-h-6 min-w-0 items-center rounded-md text-sm font-medium text-foreground underline-offset-2 hover:underline">
               <span className="break-words">{needsTitle(item)}</span>
             </Link>
             <div className="mt-0.5 flex flex-wrap items-center gap-y-1 text-xs text-muted-foreground">{itemMeta(item)}</div>
@@ -204,7 +204,7 @@ function FixThisWeek({ data }: { data: HomeResponse["fix_this_week"] }) {
           </ul>
         </div>
       )}
-      <Link to={`/growth#signal-${encodeURIComponent(s.id)}`} className="mt-3 inline-block text-sm font-medium text-foreground underline underline-offset-2">
+      <Link to={`/growth#signal-${encodeURIComponent(s.id)}`} className="mt-3 inline-flex min-h-6 items-center text-sm font-medium text-foreground underline underline-offset-2">
         Open this signal
       </Link>
     </div>

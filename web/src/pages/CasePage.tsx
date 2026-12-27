@@ -20,7 +20,7 @@ import { CustomerOffer } from "../components/CustomerOffer";
 import { CaseRemedyChoice } from "../components/RemedyChoice";
 import { RemedyBasis, SourceLinks } from "../components/DecisionSources";
 import { StaffReplyPanel } from "../components/StaffReplyPanel";
-import { Button, Card, Dl, ErrorState, Loading, PageHeader, ScrollRegion, Spinner, cx, inputClass } from "../components/ui";
+import { Button, Card, Dl, ErrorState, PageError, Loading, PageHeader, ScrollRegion, Spinner, cx, inputClass } from "../components/ui";
 import { categoryLabel, formatDateTime, humanize, shortId } from "../lib/format";
 import { formatPaise } from "../lib/money";
 import { isStaff } from "../lib/roles";
@@ -31,7 +31,7 @@ import { newKey } from "../lib/newKey";
 import { useAction } from "../lib/useAction";
 import type { CheckResult } from "../lib/useAction";
 import { decidedText } from "../lib/decided";
-import { useFocusWhenLost } from "../lib/useFocusWhenLost";
+import { useKeepFocus, useFocusWhenLost } from "../lib/useFocusWhenLost";
 import { useApi } from "../lib/useApi";
 import { usePolling } from "../lib/usePolling";
 
@@ -161,6 +161,8 @@ function RerunAi({ caseId, onStarted }: { caseId: string; onStarted: () => void 
   const [asking, setAsking] = useState(false);
   const started = useRef<HTMLParagraphElement>(null);
   useFocusWhenLost(started, status === "succeeded");
+  const box = useRef<HTMLDivElement>(null);
+  useKeepFocus(box, rerun.busy);
   useEffect(() => {
     if (status === "succeeded" || status === "refused") onStarted();
     // Once per answer; `onStarted` is a new function on every render.
@@ -176,7 +178,7 @@ function RerunAi({ caseId, onStarted }: { caseId: string; onStarted: () => void 
           The AI is running again. This page updates by itself.
         </p>
       ) : (
-        <div className="mt-3 space-y-3">
+        <div ref={box} tabIndex={-1} className="mt-3 space-y-3">
           <ActionNote action={rerun} />
           {asking && (
             <ConfirmPanel
@@ -357,7 +359,7 @@ function CaseDetail({ caseId }: { caseId: string }) {
   const historyLate = useDelayed(staff && !kase.loading && timeline.loading, 2000);
   if (staff && (kase.loading || (kase.data && timeline.loading && !historyLate))) return <CaseSkeleton conversation={conversation} />;
   if (kase.loading) return <Loading label="Loading case…" />;
-  if (kase.error || !kase.data) return <ErrorState error={kase.error} onRetry={kase.reload} />;
+  if (kase.error || !kase.data) return <PageError error={kase.error} what="this case" onRetry={kase.reload} />;
   const c = kase.data;
   // No "Updating" sign: this page re-reads every few seconds. Only a failure is worth a word.
   const refreshError = kase.refreshError ?? timeline.refreshError;

@@ -157,6 +157,19 @@ describe("privacy requests queue", () => {
     expect(calls.filter((c) => c.method === "POST")).toHaveLength(2);
   });
 
+  it("keeps the keyboard on the decision after Escape and after a refusal", async () => {
+    setup("hq_owner", { status: 409, body: { detail: "changed" } });
+    renderApp("/privacy-requests");
+    const user = userEvent.setup();
+    await user.click((await screen.findAllByRole("button", { name: "Review" }))[0]);
+    await user.click(await screen.findByRole("button", { name: "Approve erasure" }));
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("button", { name: "Approve erasure" })).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Approve erasure" }));
+    await user.click(screen.getByRole("button", { name: /Erase now/ }));
+    expect(await screen.findByRole("button", { name: "Review again" })).toHaveFocus();
+  });
+
   it("allows one decision at a time, and no other review while one is open", async () => {
     const { calls } = setup();
     renderApp("/privacy-requests");

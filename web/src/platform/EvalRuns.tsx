@@ -97,7 +97,7 @@ export function LoadMore({ paged, label }: { paged: Paged<unknown, unknown>; lab
         </Button>
       )}
       <p ref={end} tabIndex={-1} aria-live="polite" className="sr-only">
-        {rows} rows shown{done ? ", which is all of them" : ""}
+        {rows} {rows === 1 ? "row" : "rows"} shown{done ? ", which is all of them" : ""}
       </p>
     </div>
   );

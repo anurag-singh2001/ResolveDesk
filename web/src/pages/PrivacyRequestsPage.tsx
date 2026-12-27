@@ -8,6 +8,7 @@ import { Alert, Badge, Button, Card, EmptyState, PageHeader, ScrollRegion, input
 import { formatDateTime } from "../lib/format";
 import { type ActionState, useAction } from "../lib/useAction";
 import { useApi } from "../lib/useApi";
+import { useKeepFocus } from "../lib/useFocusWhenLost";
 import { hashTargetClass, useHashTarget } from "../lib/useHashTarget";
 
 const REMOVE_LABEL: Record<string, string> = {
@@ -31,7 +32,7 @@ const KEEP_LABEL: Record<string, string> = {
 };
 
 function daysLeftText(item: PrivacyQueueItem): string {
-  if (item.overdue) return `${Math.abs(item.days_left)} days late`;
+  if (item.overdue) return Math.abs(item.days_left) === 1 ? "1 day late" : `${Math.abs(item.days_left)} days late`;
   return item.days_left === 1 ? "1 day left" : `${item.days_left} days left`;
 }
 
@@ -89,6 +90,8 @@ function RejectRequest({ itemId, onDone, blocked, onBusy }: { itemId: string; on
   useSettled(action, confirming, onDone, onBusy);
   const { status } = action;
   const locked = action.busy || status === "unknown";
+  const box = useRef<HTMLDivElement>(null);
+  useKeepFocus(box, action.busy);
 
   return (
     <div className="mt-6 space-y-3 border-t border-border pt-4">
@@ -106,6 +109,7 @@ function RejectRequest({ itemId, onDone, blocked, onBusy }: { itemId: string; on
           ))}
         </select>
       </div>
+      <div ref={box} tabIndex={-1} className="space-y-3">
       <ActionNote action={action} />
       {confirming ? (
         <ConfirmPanel
@@ -131,6 +135,7 @@ function RejectRequest({ itemId, onDone, blocked, onBusy }: { itemId: string; on
           Reject…
         </Button>
       )}
+      </div>
     </div>
   );
 }
@@ -185,6 +190,8 @@ function Review({ item, onDone, onClose, onBusy }: { item: PrivacyQueueItem; onD
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [approving, rejecting]);
   const { status } = approve;
+  const box = useRef<HTMLDivElement>(null);
+  useKeepFocus(box, approve.busy || review.refreshing);
 
   async function reviewAgain() {
     approve.reset();
@@ -224,8 +231,8 @@ function Review({ item, onDone, onClose, onBusy }: { item: PrivacyQueueItem; onD
               <p className="mt-4 text-xs text-muted-foreground">
                 This review is valid until {formatDateTime(data.expires_at)}. If the customer's data changes first, you will be asked to review again.
               </p>
-              <div className="mt-3 space-y-3">
-                <ActionNote action={approve} text={status === "idle" && approve.message ? "Your approval has not gone through so far. Review again before you approve." : undefined} />
+              <div ref={box} tabIndex={-1} className="mt-3 space-y-3">
+                {(stale || status !== "idle") && <ActionNote action={approve} text={status === "idle" && approve.message ? "Your approval has not gone through so far. Review again before you approve." : undefined} />}
                 {stale && !confirming && !approve.message && <Alert tone="warning">These are still the old counts. Review again before you approve.</Alert>}
                 {confirming ? (
                   <ConfirmPanel

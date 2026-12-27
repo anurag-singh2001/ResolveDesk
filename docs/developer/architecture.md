@@ -70,6 +70,7 @@ Rules live in `.claude/skills/ui-standards/SKILL.md`. Use these before writing a
 | Read data | `lib/useApi.ts`; `keepPrevious` for filters only; show `refreshError` |
 | Loading, empty, error, no match, offline | `components/states.tsx` (`Section`, skeletons, `Updating`, `NoMatch`) |
 | A write that matters | `lib/useAction.ts` with a read-only `check`; set `guarded` only when the server refuses duplicates |
+| Keyboard focus through an action | `useKeepFocus(box, busy)` in `lib/useFocusWhenLost.ts`; `PageError` when a page's record did not load |
 | A low-risk choice | `lib/useOptimistic.ts`; never money, approvals, campaigns, policy, consent or privacy |
 | "Did my send arrive?" | `lib/arrived.ts` with a key lookup (`/customer/sent/{key}`, `/policies/uploads/{key}`); one `newKey()` per form until the server answers |
 | Confirm step | `components/ConfirmPanel.tsx` |

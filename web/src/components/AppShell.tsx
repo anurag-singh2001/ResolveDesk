@@ -140,15 +140,16 @@ function Shell() {
             <Logo />
           </Link>
           <span className="hidden h-5 w-px bg-border sm:block" aria-hidden="true" />
-          <span className="hidden min-w-0 truncate text-sm text-muted-foreground min-[405px]:block" data-testid="business-name">
+          <span className="hidden min-w-0 truncate text-sm text-muted-foreground min-[440px]:block" data-testid="business-name">
             {businessName}
           </span>
           <div className="ml-auto flex min-w-0 items-center gap-1 sm:gap-3">
-            <div className="hidden min-w-0 text-right sm:block">
+            {/* From here up there is room for the name; below, Help is a tab and the page itself is what counts. */}
+            <div className="hidden min-w-0 text-right md:block">
               <div className="truncate text-sm font-medium text-foreground">{me.name}</div>
             </div>
             <Badge tone="neutral" className="hidden md:inline-flex">{roleLabel(me.role)}</Badge>
-            <NavLink to="/help" className="hidden rounded-md px-2.5 py-1.5 text-sm text-muted-foreground transition-colors duration-200 hover:text-foreground sm:inline-flex">
+            <NavLink to="/help" className="hidden rounded-md px-2.5 py-1.5 text-sm text-muted-foreground transition-colors duration-200 hover:text-foreground md:inline-flex">
               Help
             </NavLink>
             {me.role === "customer" && <NotificationBell />}

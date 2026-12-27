@@ -5,7 +5,7 @@ import { OrderStatusBadge } from "../components/badges";
 import { OrderCaseUpdates, OrderUpdatesNotice } from "../components/OrderCaseUpdates";
 import { useCustomerUpdates } from "../components/CustomerUpdates";
 import { Skeleton, SkeletonCard, SkeletonGroup } from "../components/states";
-import { Card, Dl, ErrorState, PageHeader, ScrollRegion, cx, numClass, tableClass, tdClass, thClass } from "../components/ui";
+import { Card, Dl, PageError, PageHeader, ScrollRegion, cx, numClass, tableClass, tdClass, thClass } from "../components/ui";
 import { formatDateTime } from "../lib/format";
 import { formatPaise } from "../lib/money";
 import { useApi } from "../lib/useApi";
@@ -34,7 +34,7 @@ export function OrderDetailPage() {
       </SkeletonGroup>
     );
   }
-  if (error || !o) return <ErrorState error={error} onRetry={reload} />;
+  if (error || !o) return <PageError error={error} what="this order" onRetry={reload} />;
 
   return (
     <>

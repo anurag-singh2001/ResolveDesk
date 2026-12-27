@@ -1,6 +1,6 @@
 import { Children, cloneElement, forwardRef, isValidElement, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type { ButtonHTMLAttributes, ReactElement, ReactNode } from "react";
-import { errorMessage } from "../api/client";
+import { ApiError, errorMessage } from "../api/client";
 import type { Tone } from "../lib/stages";
 
 export function cx(...parts: Array<string | false | null | undefined>): string {
@@ -276,6 +276,20 @@ export function PageHeader({
       </div>
       {actions && <div className="flex shrink-0 gap-2">{actions}</div>}
     </div>
+  );
+}
+
+/** Instead of a page whose record did not load. It has the page's heading, so arriving here is
+ * announced; asking again is offered only where it can help. */
+export function PageError({ error, what, onRetry }: { error: unknown; /** e.g. "this case" */ what: string; onRetry?: () => unknown }) {
+  if (error instanceof ApiError && error.status === 404) {
+    return <PageHeader title={`We couldn't find ${what}`} subtitle="It may not exist, or you may not have access to it." />;
+  }
+  return (
+    <>
+      <PageHeader title={`We couldn't load ${what}`} />
+      <ErrorState error={error} title="Nothing to show yet." onRetry={onRetry} />
+    </>
   );
 }
 

@@ -86,7 +86,7 @@ export function BrandSignalsPage() {
         title="Brand signals"
         subtitle="Repeat-customer rate for each brand across all its locations. Read-only."
         actions={
-          <Link to="/growth" className="text-sm underline-offset-2 hover:underline">
+          <Link to="/growth" className="inline-flex min-h-6 items-center text-sm underline-offset-2 hover:underline">
             Location signals
           </Link>
         }

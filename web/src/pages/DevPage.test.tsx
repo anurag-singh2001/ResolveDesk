@@ -182,6 +182,17 @@ describe("demo clock and sweep after a lost answer", () => {
     expect(screen.queryByTestId("sweep-result")).not.toBeInTheDocument();
   });
 
+  it("keeps the typed value when an answer is lost and nothing was saved", async () => {
+    setup("hq_owner", { "GET /admin/chaos": { body: chaos }, "POST /admin/chaos": { status: 502 } });
+    renderApp("/demo");
+    const input = within(await screen.findByRole("form", { name: "Chaos settings for payment" })).getByLabelText("Error rate");
+    await userEvent.clear(input);
+    await userEvent.type(input, "0.5");
+    await userEvent.click(screen.getByRole("button", { name: "Apply payment" }));
+    expect(await screen.findByText(/has not gone through so far/)).toBeInTheDocument();
+    expect(input).toHaveValue(0.5);
+  });
+
   it("clears a typed value on Reset even when nothing was saved before", async () => {
     setup("hq_owner", { "GET /admin/chaos": { body: chaos }, "POST /admin/chaos": { body: chaos } });
     renderApp("/demo");

@@ -149,7 +149,7 @@ describe("growth page", () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Approve campaign" }));
     await user.click(screen.getByRole("button", { name: "Yes, approve" }));
-    expect(await screen.findByText("you already approved this campaign")).toBeInTheDocument();
+    expect(await screen.findByText("You already approved this campaign.")).toBeInTheDocument();
   });
 
   it("gives the reason when a person may not approve, and says when HQ must still approve", async () => {
@@ -210,7 +210,7 @@ describe("growth page", () => {
     });
     renderApp("/growth");
     expect(await screen.findByText("1 of 2: Dev Shah (Franchisee owner)")).toBeInTheDocument();
-    expect(screen.getByText("Hq owner")).toBeInTheDocument(); // the account was erased
+    expect(screen.getAllByText("HQ owner").length).toBeGreaterThan(1); // the header, and here: the account was erased
     expect(screen.queryByRole("button", { name: "Approve campaign" })).not.toBeInTheDocument();
   });
 
