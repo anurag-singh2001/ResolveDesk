@@ -9,6 +9,13 @@ Developers record decisions, verification and follow-up here. Expand recent Git 
 - **Verification** — see `docs/sprints/sprint-27.md`. Migration 0044 (scenario lab request keys, S27.9); run `make migrate` before this version starts.
 - **Next** — integration tests on the test database, reviews, the final full check, then merge.
 
+## 2026-12-27 · Fix: the PDF upload check always said "not found" (branch feature/S26-ui-screens)
+
+- **Change** — `GET /policies/uploads/{key}` is declared before `/policies/{doc_key}/{section}`, which was answering for it. Affected: HQ owners.
+- **Why** — found by the Sprint 26 database tests, before release. After a lost answer the page would always say the draft had not arrived.
+- **Verification** — `tests/unit/test_route_order.py` checks every API route answers its own address; it failed before the fix and passes after. Database result: `docs/sprints/sprint-26.md`.
+- **Next** — full suite, then release.
+
 ## 2026-12-27 · Sprint 26 staff and customer screens (branch feature/S26-ui-screens, in progress)
 
 - **Change** — request keys on customer reports, replies and PDF uploads with "did it arrive?" lookups; the saved choice is returned; erasure and retention clear customer message keys. Cases, case page, Dashboard, Segments, Orders, Report a problem, Policies, Privacy, export and Help use the shared states. Category saves on a button; propose, close, revoke and erase ask first. Affected: every role.
