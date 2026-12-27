@@ -46,7 +46,7 @@ Neither lane edits other pages. Existing names and props keep working.
 
 ## Evidence
 - Baseline on d2dbbcf, 27 December: 49 web test files, 443 tests passed; type check clean.
-- Built and reviewed 27 December: S25.0 to S25.8. Waiting for the owner's review; not merged.
+- Built and reviewed 27 December: S25.0 to S25.8. The owner approved the approval page on 27 December.
 - Final web run: 62 files, 653 tests passed. Type check clean, production build passes, axe not in the build.
 - Layout shift at 1280x800, before and after: customer orders 0.917 to 0.004, customer case 0.66 to 0, privacy 1.062 to 0, export 0.913 to 0, policies 0.99 to 0.077, help 0.958 to 0.045, manager approval 0.574 to 0.001, manager dashboard 0.965 to 0. Local development server, so indicative.
 - axe: no serious or critical issue on login, queue, approval, cases, customer orders, customer case, privacy, export and dashboard, in both themes.
@@ -58,11 +58,15 @@ Neither lane edits other pages. Existing names and props keep working.
 - API tests on the copy, for both businesses: the whole file passed (32), then the 26 spend tests passed again after two race tests were added.
 - Isolation tests on the copy: the five files that touch migrations, RLS and this table: 264 passed, 1 skipped. Unit tests: 2,890 passed. Web: 62 files, 661 passed; production build passes.
 - Safety review: no blockers. One should-fix (the form could say "Saved" for an earlier amount) is fixed with a test.
-- Browser, on the copy: with the answer lost, one send, "Check again" and one entry, by keyboard only. This found that a busy button lost keyboard focus; fixed in the shared button. No hidden controls or sideways scroll at 320, 390 and 640 px. axe clean in both themes. Not checked: real 200% zoom, the reduced-motion setting.
+- Browser, on the copy: with the answer lost, one send, "Check again" and one entry, by keyboard only. This found that a busy button lost keyboard focus; fixed in the shared button. No hidden controls or sideways scroll at 320, 390 and 640 px. axe clean in both themes. Real 200% scale and reduced motion: see below.
+
+### 200% scale and reduced motion, 27 December
+- Separate Chrome at device scale 2 in a 640 px wide window (what 200% zoom gives at 1280 px), with Chrome's reduced-motion switch on. Real Tab keys, signed in as a manager and as two customers.
+- Queue, approval, cases, staff and customer case, orders, order, privacy, export, policies and help: every tab stop visible with a focus ring, no sideways scroll, no animation over 0.01 ms. Growth was checked at 640 px width only. No write left the page.
 
 ## Carried to later stories
 - S26.2: the Segments table cannot be scrolled by keyboard. Go through the dashboard's axe "needs review" items.
 - S27.2: campaign calendar bars are under 3:1 in light.
 - S27.4: "Review again" on a privacy request does not turn Approve back on.
 - S27.5: the platform portal needs the time limit and unknown-outcome handling.
-- S27.6: names are cut in the header between 640 and 768 px; real 200% zoom, reduced motion and screen readers.
+- S27.6: names are cut in the header between 640 and 768 px; screen readers and real phones.

@@ -349,14 +349,14 @@ The owner confirmed PDF scope and own-case customer access on 2026-12-13. The in
 - [x] S24.7 Docs, B13 walkthrough, safety review (1 SP) — Done-when: handbook, owner guide, DECISIONS, work log, run-sheet step, safety review clean [verified 26 Dec, 684ab22, 9cbce37, 756585c, 177420e: docs/demo/demo-run-sheet.md step present, docs check passes]
 
 ## Sprint 25 · UI polish: foundation and approvals -- approved 27 Dec 2026 (full text in docs/sprints/sprint-25.md)
-- [~] S25.0 axe in a real browser (2 SP, ui-builder) — Done-when: runs on a page in both themes, reports contrast, absent from the production build
-- [~] S25.1 Arriving on a page, with page transitions (5 SP, ui-builder) — Done-when: title, heading focus, scroll top and restore, full return address, offline reload keeps the session
-- [~] S25.2 Tokens and contrast (3 SP, ui-builder) — Done-when: measured ratios meet the minimums in both themes
-- [~] S25.3a Loading and refresh (5 SP, ui-builder) — Done-when: skeletons, Updating, offline sign, old content kept, layout shift 0.1 or less
-- [~] S25.3b Shared empty states and section errors (3 SP, ui-builder) — Done-when: one failed section offers Try again and never takes down the page
-- [~] S25.4 Buttons, fields and confirm panels (5 SP, ui-builder) — Done-when: pressed and busy styles, linked errors, Escape and focus return
-- [~] S25.5 Safe actions and low-risk optimistic updates (5 SP, ui-builder, safety review) — Done-when: unknown is not failed, re-read before retry, no automatic resend
-- [~] S25.6 Filters in the address (3 SP, ui-builder) — Done-when: survive Back and refresh, Clear filters
-- [~] S25.7 Approval queue polish (3 SP, ui-builder) — Done-when: all queue states, filters survive Back, refresh keeps the list
-- [~] S25.8 Approval page polish (5 SP, ui-builder, safety review) — Done-when: queued is not sent, waiting for the customer is not already decided, owner reviews screenshots
-- [~] S25.10 Manual spend saved once, was S27.3 (3 SP, builder, safety review) — Done-when: a repeated save returns the first entry; any migration and rollback tested on a copy first
+- [x] S25.0 axe in a real browser (2 SP, ui-builder) — Done-when: runs on a page in both themes, reports contrast, absent from the production build [verified 27 Dec, 466b3c4 and ff432b2: evidence in docs/sprints/sprint-25.md]
+- [x] S25.1 Arriving on a page, with page transitions (5 SP, ui-builder) — Done-when: title, heading focus, scroll top and restore, full return address, offline reload keeps the session [verified 27 Dec, 466b3c4 and ff432b2: evidence in docs/sprints/sprint-25.md]
+- [x] S25.2 Tokens and contrast (3 SP, ui-builder) — Done-when: measured ratios meet the minimums in both themes [verified 27 Dec, 466b3c4 and ff432b2: evidence in docs/sprints/sprint-25.md]
+- [x] S25.3a Loading and refresh (5 SP, ui-builder) — Done-when: skeletons, Updating, offline sign, old content kept, layout shift 0.1 or less [verified 27 Dec, 466b3c4 and ff432b2: evidence in docs/sprints/sprint-25.md]
+- [x] S25.3b Shared empty states and section errors (3 SP, ui-builder) — Done-when: one failed section offers Try again and never takes down the page [verified 27 Dec, 466b3c4 and ff432b2: evidence in docs/sprints/sprint-25.md]
+- [x] S25.4 Buttons, fields and confirm panels (5 SP, ui-builder) — Done-when: pressed and busy styles, linked errors, Escape and focus return [verified 27 Dec, 466b3c4 and ff432b2: evidence in docs/sprints/sprint-25.md]
+- [x] S25.5 Safe actions and low-risk optimistic updates (5 SP, ui-builder, safety review) — Done-when: unknown is not failed, re-read before retry, no automatic resend [verified 27 Dec, 466b3c4 and ff432b2: evidence in docs/sprints/sprint-25.md]
+- [x] S25.6 Filters in the address (3 SP, ui-builder) — Done-when: survive Back and refresh, Clear filters [verified 27 Dec, 466b3c4 and ff432b2: evidence in docs/sprints/sprint-25.md]
+- [x] S25.7 Approval queue polish (3 SP, ui-builder) — Done-when: all queue states, filters survive Back, refresh keeps the list [verified 27 Dec, 466b3c4 and ff432b2: evidence in docs/sprints/sprint-25.md]
+- [x] S25.8 Approval page polish (5 SP, ui-builder, safety review) — Done-when: queued is not sent, waiting for the customer is not already decided, owner reviews screenshots [verified 27 Dec, 466b3c4 and ff432b2: evidence in docs/sprints/sprint-25.md]
+- [x] S25.10 Manual spend saved once, was S27.3 (3 SP, builder, safety review) — Done-when: a repeated save returns the first entry; any migration and rollback tested on a copy first [verified 27 Dec, 466b3c4 and ff432b2: evidence in docs/sprints/sprint-25.md]

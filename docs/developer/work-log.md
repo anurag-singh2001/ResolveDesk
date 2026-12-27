@@ -7,13 +7,13 @@ Developers record decisions, verification and follow-up here. Expand recent Git 
 - **Change** — `POST /growth/spend` takes an `idempotency_key`; migration 0043 adds the column and unique index. The form checks the list after a lost answer. Also: the approval page drops "No expiry yet" once decided, and empty states show a document icon. Affected: HQ owners, approvers.
 - **Why** — a second click or a retry added the same money twice, and entries cannot be deleted.
 - **Verification** — see `docs/sprints/sprint-25.md`. Migration, rollback and API tests ran on a temporary copy of the database, not on the demo or test database.
-- **Next** — run `make migrate` on the demo database before this version starts. Browser checks of the form at real 200% zoom and with reduced motion on.
+- **Next** — run `make migrate` on the demo database before this version starts. Then Sprint 26 (staff and customer screens).
 
 ## 2026-12-27 · S25.0 to S25.8 UI foundation, approval queue and approval page (branch feature/S25-ui-polish)
 
 - **Change** — shared loading, empty, error, offline and unknown states; page titles, heading focus and scroll restore; filters in the address; contrast tokens; confirm steps; axe in development. The approval queue and approval page use all of it. Pages that reload after a write now say when a refresh failed. Affected: every role.
 - **Why** — the audit found a refund described as sent when it was only queued, lost responses shown as failures, and layout shift near 0.9 on seven pages.
-- **Verification** — web tests, type check and production build pass (counts in `docs/sprints/sprint-25.md`); axe is absent from the build. Browser review passed for S25.0 to S25.8 after one fix round, with all writes answered inside the page. Safety review clean for S25.5 and S25.8. Not checked: real browser zoom (a 640 px frame stood in), the operating system's reduced-motion setting, screen readers, real phones, a successful remedy switch.
+- **Verification** — web tests, type check and production build pass (counts in `docs/sprints/sprint-25.md`); axe is absent from the build. Browser review passed for S25.0 to S25.8 after one fix round, with all writes answered inside the page. Safety review clean for S25.5 and S25.8. Real 200% scale and reduced motion passed on 27 December. Not checked: screen readers, real phones, a successful remedy switch.
 - **Bug found on the way** — the handbook search lost letters typed just after the page opened; this also made one test fail now and then.
 - **Next** — owner review of the approval page, then S25.10 (manual spend saved once).
 
