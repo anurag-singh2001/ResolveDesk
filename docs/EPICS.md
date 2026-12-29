@@ -59,7 +59,9 @@ Definition of Done (all must hold before `[x]`):
 | 22 | 2026-12-26 → 2026-12-31 · 38 SP | Carryovers and v3 release: clean-clone check, regression, benchmark follow-ups, uplift pack reload, cleanup, S12/S13 close-out; release merge to main on 31 Dec; see docs/sprints/sprint-22.md |
 | 23 | Closed 2026-12-26 · 28 SP | HQ home and Channels: 28 SP verified (S23.H5 closed 26 Dec with the B11/B12 recording). Released to main (0ab4af0); see docs/sprints/sprint-23.md |
 | 24 | Closed 2026-12-26 · 9 SP | Simulated delivery-partner webhooks: 9 SP verified. Released to main (0ab4af0); see docs/sprints/sprint-24.md |
-| 25 | Active from 2026-12-27 · 42 SP | UI polish: shared foundation, approval queue and approval page; see docs/sprints/sprint-25.md |
+| 25 | Closed 2026-12-27 · 42 SP | UI polish: shared foundation, approval queue and approval page. Released to main (a844840); see docs/sprints/sprint-25.md |
+| 26 | Closed 2026-12-28 · 32 SP | UI polish: staff and customer screens. Released to main (96e2043); see docs/sprints/sprint-26.md |
+| 27 | Closed 2026-12-29 · 27 SP | UI polish: owner modules, platform portal and the final check; see docs/sprints/sprint-27.md |
 
 ---
 
@@ -362,20 +364,20 @@ The owner confirmed PDF scope and own-case customer access on 2026-12-13. The in
 - [x] S25.10 Manual spend saved once, was S27.3 (3 SP, builder, safety review) — Done-when: a repeated save returns the first entry; any migration and rollback tested on a copy first [verified 27 Dec, 466b3c4 and ff432b2: evidence in docs/sprints/sprint-25.md]
 
 ## Sprint 26 · UI polish: staff and customer screens -- approved 27 Dec 2026 (full text in docs/sprints/sprint-26.md)
-- [~] S26.1 Cases and case page (5 SP, ui-builder, safety review) — Done-when: a failed poll keeps forms and typed text, a resent staff reply cannot message twice, category saves only on confirm
-- [~] S26.2 Dashboard and Segments (5 SP, ui-builder) — Done-when: stable charts, no overflow after rotation, section errors with Try again, tables scroll by keyboard
-- [~] S26.3 Policies and PDFs (5 SP, builder, safety review) — Done-when: a retry makes no second draft, confirm before revoke, larger contents links
-- [~] S26.4 Orders, order detail, report a problem (5 SP, builder, safety review) — Done-when: no jump, Back keeps the place, a repeated report counts once, a lost response is not called a failure
-- [~] S26.5 Customer case page (5 SP, builder, safety review) — Done-when: shows the saved choice, failed offers are visible, a repeated reply counts once
-- [~] S26.6 Privacy, export, policies, help (5 SP, ui-builder, safety review) — Done-when: busy state on consent, no jumps, no overflow at 320 px
-- [~] S26.7 Audit of the franchisee view and platform portal (2 SP, ui-reviewer) — Done-when: findings listed before Sprint 27 starts
+- [x] S26.1 Cases and case page (5 SP, ui-builder, safety review) — Done-when: a failed poll keeps forms and typed text, a resent staff reply cannot message twice, category saves only on confirm [verified 29 Dec, 96e2043: evidence in docs/sprints/sprint-26.md]
+- [x] S26.2 Dashboard and Segments (5 SP, ui-builder) — Done-when: stable charts, no overflow after rotation, section errors with Try again, tables scroll by keyboard [verified 29 Dec, 96e2043: evidence in docs/sprints/sprint-26.md]
+- [x] S26.3 Policies and PDFs (5 SP, builder, safety review) — Done-when: a retry makes no second draft, confirm before revoke, larger contents links [verified 29 Dec, 96e2043: evidence in docs/sprints/sprint-26.md]
+- [x] S26.4 Orders, order detail, report a problem (5 SP, builder, safety review) — Done-when: no jump, Back keeps the place, a repeated report counts once, a lost response is not called a failure [verified 29 Dec, 96e2043: evidence in docs/sprints/sprint-26.md]
+- [x] S26.5 Customer case page (5 SP, builder, safety review) — Done-when: shows the saved choice, failed offers are visible, a repeated reply counts once [verified 29 Dec, 96e2043: evidence in docs/sprints/sprint-26.md]
+- [x] S26.6 Privacy, export, policies, help (5 SP, ui-builder, safety review) — Done-when: busy state on consent, no jumps, no overflow at 320 px [verified 29 Dec, 96e2043: evidence in docs/sprints/sprint-26.md]
+- [x] S26.7 Audit of the franchisee view and platform portal (2 SP, ui-reviewer) — Done-when: findings listed before Sprint 27 starts [verified 29 Dec, 96e2043: evidence in docs/sprints/sprint-26.md]
 
 ### Sprint 27 — owner modules, platform portal and final check (27 SP, from 27 December 2026)
-- [~] S27.1 Home, Insights, Channels (3 SP, ui-builder) — Done-when: skeletons, busy refresh, tables scroll by keyboard
-- [~] S27.2 Growth, calendar, brand signals (5 SP, safety review) — Done-when: confirm before a decision, a lost answer is checked and never resent
-- [~] S27.8 Show who decided, was S25.9 (3 SP, server, safety review) — Done-when: staff see who decided and when, in scope only
-- [~] S27.4 Privacy requests and Demo controls (3 SP, server, safety review) — Done-when: Review again works, a repeated clock step moves once
-- [~] S27.5 Platform portal (3 SP, ui-builder) — Done-when: no second paid run after a lost answer, tables scroll by keyboard
-- [~] S27.9 One paid lab run per request (2 SP, server, safety review) — Done-when: a repeated request, also after a restart, starts no second run; migration and rollback tested
-- [ ] S27.6 Final full check (5 SP, ui-reviewer) — Done-when: every screen and role passes
-- [ ] S27.7 Docs and close (3 SP) — Done-when: docs check passes and the release notes are written
+- [x] S27.1 Home, Insights, Channels (3 SP, ui-builder) — Done-when: skeletons, busy refresh, tables scroll by keyboard [verified 29 Dec, ce59381: evidence in docs/sprints/sprint-27.md]
+- [x] S27.2 Growth, calendar, brand signals (5 SP, safety review) — Done-when: confirm before a decision, a lost answer is checked and never resent [verified 29 Dec, ce59381: evidence in docs/sprints/sprint-27.md]
+- [x] S27.8 Show who decided, was S25.9 (3 SP, server, safety review) — Done-when: staff see who decided and when, in scope only [verified 29 Dec, ce59381: evidence in docs/sprints/sprint-27.md]
+- [x] S27.4 Privacy requests and Demo controls (3 SP, server, safety review) — Done-when: Review again works, a repeated clock step moves once [verified 29 Dec, ce59381: evidence in docs/sprints/sprint-27.md]
+- [x] S27.5 Platform portal (3 SP, ui-builder) — Done-when: no second paid run after a lost answer, tables scroll by keyboard [verified 29 Dec, ce59381: evidence in docs/sprints/sprint-27.md]
+- [x] S27.9 One paid lab run per request (2 SP, server, safety review) — Done-when: a repeated request, also after a restart, starts no second run; migration and rollback tested [verified 29 Dec, ce59381: evidence in docs/sprints/sprint-27.md]
+- [x] S27.6 Final full check (5 SP, ui-reviewer) — Done-when: every screen and role passes [verified 29 Dec, ce59381: evidence in docs/sprints/sprint-27.md]
+- [x] S27.7 Docs and close (3 SP) — Done-when: docs check passes and the release notes are written [verified 29 Dec, ce59381: evidence in docs/sprints/sprint-27.md]

@@ -2,12 +2,19 @@
 
 Developers record decisions, verification and follow-up here. Expand recent Git activity for commits on the current branch. See the sprint notes in `docs/sprints/` for the full acceptance history.
 
-## 2026-12-27 · Sprint 27 owner modules, platform portal and final check (branch feature/S27-ui-screens, in progress)
+## 2026-12-29 · Close Sprints 25, 26 and 27 (UI polish)
+
+- **Change** — Docs only. Ticked S26.1 to S26.7 and S27.1 to S27.9, recorded the release evidence and added the v5 release notes. No code change since ce59381.
+- **Why** — the last database tests and the full server suite have passed.
+- **Verification** — migration 0044 upgrade, rollback and upgrade on the test database; full server suite 5,271 passed, 0 failed. Details: `docs/sprints/sprint-27.md`.
+- **Next** — run `make migrate` on any database before this version starts. Not checked: a screen reader, a real phone, Hindi text, printing, a real platform sign-in.
+
+## 2026-12-27 · Sprint 27 owner modules, platform portal and final check (branch feature/S27-ui-screens)
 
 - **Change** — staff see who decided a proposal or campaign and when; a demo clock step states where it starts and a repeat is refused; Growth, calendar, brand signals, Privacy requests and Demo controls use the shared states, confirm steps and a read-only check after a lost answer. Affected: staff roles.
 - **Why** — a lost answer to a campaign or erasure decision looked like a failure, and "Review again" left Approve switched off.
 - **Verification** — see `docs/sprints/sprint-27.md`. Migration 0044 (scenario lab request keys, S27.9); run `make migrate` before this version starts.
-- **Next** — integration tests on the test database, reviews, the final full check, then merge.
+- **Next** — closed in the 29 December entry above.
 
 ## 2026-12-27 · Fix: the PDF upload check always said "not found" (branch feature/S26-ui-screens)
 

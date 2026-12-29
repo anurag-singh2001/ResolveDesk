@@ -1,6 +1,6 @@
 # Sprint 25 · UI polish: shared foundation and approvals
 
-**Status: active from 27 December 2026 · 42 SP · approved by the owner on 27 December · first of three UI polish sprints (25, 26, 27)**
+**Status: closed 27 December 2026 · started 27 December 2026 · 42 SP · approved by the owner on 27 December · first of three UI polish sprints (25, 26, 27)**
 
 Goal: every screen gets the same honest loading, empty, error and success behaviour, and the approval queue and approval page are the first to use all of it.
 
@@ -63,6 +63,9 @@ Neither lane edits other pages. Existing names and props keep working.
 ### 200% scale and reduced motion, 27 December
 - Separate Chrome at device scale 2 in a 640 px wide window (what 200% zoom gives at 1280 px), with Chrome's reduced-motion switch on. Real Tab keys, signed in as a manager and as two customers.
 - Queue, approval, cases, staff and customer case, orders, order, privacy, export, policies and help: every tab stop visible with a focus ring, no sideways scroll, no animation over 0.01 ms. Growth was checked at 640 px width only. No write left the page.
+
+### Release, 27 December
+- Released to `test`, then `main`, at a844840. Continuous integration green on both (runs 52133903696 and 52134215270). Migration 0043 is needed.
 
 ## Carried to later stories
 - S26.2: the Segments table cannot be scrolled by keyboard. Go through the dashboard's axe "needs review" items.
